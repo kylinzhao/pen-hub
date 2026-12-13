@@ -3,10 +3,13 @@
 The lookups happen in the pen's stock app, which cannot reach the hub. How
 they leave the pen is still open (docs/brief.md N1). The door they come in
 by is not: whatever carries them posts them to `/api/lookups` in batches,
-idempotent by id, and the backend reads `/api/words` and `/api/history`.
+idempotent by id, and the backend reads `/api/words` and `/api/history`,
+as JSON or as a CSV or Excel file.
 """
 
 import asyncio
+import csv
+import io
 import json
 import os
 import time
@@ -15,6 +18,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
+from openpyxl import load_workbook
 
 from tests.http import call
 
@@ -83,22 +87,6 @@ TEN_LOOKUPS = [
 async def book(hub_factory, tmp_path):
     """A hub whose lookup log is this test's own file."""
     return await hub_factory(lookups_path=str(tmp_path / "lookups.jsonl"))
-
-
-@pytest.fixture
-def hub_in_shanghai():
-    """The hub reads a bare time in its own zone. The test says which."""
-    before = os.environ.get("TZ")
-    os.environ["TZ"] = "Asia/Shanghai"
-    time.tzset()
-    try:
-        yield
-    finally:
-        if before is None:
-            os.environ.pop("TZ", None)
-        else:
-            os.environ["TZ"] = before
-        time.tzset()
 
 
 async def post_batch(hub, records: list, headers: dict | None = None) -> tuple[int, dict]:
@@ -283,7 +271,13 @@ async def test_the_lookups_survive_a_restart(hub_factory, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "method, path", [("GET", "/api/words"), ("GET", "/api/history"), ("POST", "/api/lookups")]
+    "method, path",
+    [
+        ("GET", "/api/words"),
+        ("GET", "/api/history"),
+        ("GET", "/api/words/export.xlsx"),
+        ("POST", "/api/lookups"),
+    ],
 )
 async def test_the_record_doors_ask_for_the_token(hub_factory, method, path):
     hub = await hub_factory(api_token="s3cret")
@@ -295,3 +289,107 @@ async def test_the_record_doors_ask_for_the_token(hub_factory, method, path):
         assert (anonymous[0], presented[0]) == (401, 200)
     finally:
         await hub.stop()
+
+
+@pytest.fixture
+def hub_in_shanghai():
+    """The hub reads a bare time, and writes an export, in its own zone. The test says which."""
+    before = os.environ.get("TZ")
+    os.environ["TZ"] = "Asia/Shanghai"
+    time.tzset()
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = before
+        time.tzset()
+
+
+def scanned_at(second: int) -> str:
+    """08:00 and `second` seconds UTC on 2026-12-13, as the hub in Shanghai writes it out."""
+    return f"2026-12-13T16:00:{second:02d}+08:00"
+
+
+def word_sheet() -> list[list]:
+    """The word book as a spreadsheet shows it: a header, then the ten words newest first."""
+    rows = [["text", "detail", "first_seen", "last_seen", "times"]]
+    for second, (_, text, detail) in reversed(list(enumerate(WORDS))):
+        rows.append([text, detail, scanned_at(second), scanned_at(second), 1])
+    return rows
+
+
+def history_sheet() -> list[list]:
+    rows = [["looked_up_at", "kind", "text", "detail", "source"]]
+    for second, (_, text, detail) in reversed(list(enumerate(WORDS))):
+        rows.append([scanned_at(second), "word", text, detail, "stock-app"])
+    return rows
+
+
+SHEETS = [
+    pytest.param("words", word_sheet, id="word-book"),
+    pytest.param("history", history_sheet, id="history"),
+]
+
+
+def fetch_file(url: str) -> tuple[int, str | None, str | None, bytes]:
+    request = urllib.request.Request(url)
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return (
+                response.status,
+                response.headers.get("Content-Type"),
+                response.headers.get("Content-Disposition"),
+                response.read(),
+            )
+    except urllib.error.HTTPError as error:
+        return error.code, None, None, error.read()
+
+
+async def download(hub, path: str) -> tuple[int, str | None, str | None, bytes]:
+    return await asyncio.to_thread(fetch_file, f"{hub.http_url}{path}")
+
+
+@pytest.mark.parametrize("name, sheet", SHEETS)
+async def test_the_csv_opens_with_the_chinese_intact(book, hub_in_shanghai, name, sheet):
+    await post_batch(book, TEN_LOOKUPS)
+
+    status, content_type, disposition, body = await download(book, f"/api/{name}/export.csv")
+
+    assert status == 200
+    assert content_type == "text/csv; charset=utf-8"
+    assert disposition == f'attachment; filename="{name}.csv"'
+    assert body.startswith(b"\xef\xbb\xbf"), "the byte-order mark Excel needs to read UTF-8"
+    opened = csv.reader(io.StringIO(body.decode("utf-8-sig")))
+    assert list(opened) == [[str(cell) for cell in row] for row in sheet()]
+
+
+@pytest.mark.parametrize("name, sheet", SHEETS)
+async def test_the_excel_file_opens_with_the_right_rows(book, hub_in_shanghai, name, sheet):
+    await post_batch(book, TEN_LOOKUPS)
+
+    status, content_type, disposition, body = await download(book, f"/api/{name}/export.xlsx")
+
+    assert status == 200
+    assert content_type == ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    assert disposition == f'attachment; filename="{name}.xlsx"'
+    sheet_of = load_workbook(io.BytesIO(body)).active
+    assert [list(row) for row in sheet_of.values] == sheet()
+
+
+async def test_an_export_is_the_whole_search_and_not_one_page_of_it(book, hub_in_shanghai):
+    await post_batch(book, TEN_LOOKUPS)
+
+    _, _, _, body = await download(book, "/api/words/export.csv?q=a&limit=1")
+
+    rows = list(csv.reader(io.StringIO(body.decode("utf-8-sig"))))
+    assert [row[0] for row in rows[1:]] == ["hat", "grape", "cat", "banana", "apple"], (
+        "every word with an a in it, newest first"
+    )
+
+    _, _, _, body = await download(book, "/api/words/export.csv?q=zzz")
+    rows = list(csv.reader(io.StringIO(body.decode("utf-8-sig"))))
+    assert rows == [["text", "detail", "first_seen", "last_seen", "times"]], (
+        "a header and nothing under it"
+    )

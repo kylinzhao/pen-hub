@@ -1,8 +1,9 @@
 # pen-hub
 
-A small service for a home server that gives a Sogou TR205 pen three things
+A small service for a home server that gives a Sogou TR205 pen four things
 over the house Wi-Fi: a voice assistant backed by [Hermes](https://hermesagent.com/docs/user-guide/features/api-server),
-a voice memo button, and read-aloud of any text.
+a voice memo button, read-aloud of any text, and the word book and the
+history of what the child looked up.
 
 The pen needs the [vibe-coding-wand](https://github.com/DocWorkBox/vibe-coding-wand)
 dual-boot firmware and must be in its wand (HUD) mode. pen-hub speaks the
@@ -75,10 +76,30 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `GET /api/memos` | The recent voice memos, newest first |
 | `POST /api/memos` | File a memo, body `{"text": "..."}`, honours `Idempotency-Key` |
 | `POST /api/speak` | Read `{"text": "..."}` aloud on the connected pen |
+| `POST /api/lookups` | Add lookups to the log, in a batch. Answers `{"added": n, "known": m}` |
+| `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
+| `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
+| `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` |
 
 When `PEN_HUB_API_TOKEN` is set, every `/api/*` request needs
 `Authorization: Bearer <token>`. The pen's own ports cannot carry a token;
 that is the wire protocol's shape, not this hub's choice.
+
+A lookup record is what `POST /api/lookups` takes inside `{"lookups": [...]}`:
+
+| Field | What it is |
+| --- | --- |
+| `id` | The sender's own stable id. A record whose id is already in the log is not written again. |
+| `kind` | `word` or `sentence` |
+| `text` | What the pen scanned |
+| `detail` | The definition or the translation. It can be empty or absent. |
+| `looked_up_at` | ISO 8601. A time without an offset is read as the hub's local time. |
+| `source` | What carried the lookup off the pen, such as `stock-app` |
+
+The word book lists every scanned word once, newest first. A scanned
+sentence is in the history only. `q` searches the text and the detail
+without regard to case. `limit` defaults to 50 and `offset` to 0, and the
+answer carries `total`. An export is the whole search, not one page of it.
 
 ## Settings
 
@@ -96,6 +117,7 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `hermes_timeout_s` | `60.0` | One Hermes request is a full agent run, so this is long |
 | `code_input_route` | `memo` | What a VOL+ push-to-talk does: `memo` or `agent` |
 | `memos_path` | `data/memos.jsonl` | Where memos are appended |
+| `lookups_path` | `data/lookups.jsonl` | Where lookups are appended |
 | `api_token` | (empty) | When set, `/api/*` requires it |
 | `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory |
 | `asr_num_threads` | `2` | ONNX threads per decode; a hub decodes one clip at a time |
@@ -120,6 +142,8 @@ hub sent that falls outside the contract.
 | `src/pen_hub/wav.py` | The WAV gate: the chunk table the pen's writer pads, and the shape the pen records |
 | `src/pen_hub/sensevoice.py` | The speech-to-text port on SenseVoiceSmall int8 |
 | `src/pen_hub/config.py` | Settings, overridable with `PEN_HUB_<FIELD>` |
+| `src/pen_hub/records.py` | The lookup log on one JSONL file, and the word book and the history read from it |
+| `src/pen_hub/exports.py` | The word book and the history as CSV and as Excel |
 | `src/pen_hub/__main__.py` | `python -m pen_hub` |
 | `scripts/fetch_sensevoice.py` | Downloads the model, verifying size and sha256 |
 | `sim/` | A simulated pen, a fake Hermes, a fake speech-to-text. Never imported by the hub |
@@ -134,7 +158,8 @@ hub sent that falls outside the contract.
 
 - **Python 3.11.** The upstream firmware tools, Hermes, and the speech and
   text-to-speech libraries the hub will use are Python. A unit that needs a
-  library adds it; so far that is sherpa-onnx and numpy for the recogniser.
+  library adds it; so far that is sherpa-onnx and numpy for the recogniser,
+  and openpyxl for the Excel export.
 - **Speech recognition runs on the hub's CPU, in a worker thread.** SenseVoice
   decodes a whole clip in one shot; the decode goes off the event loop the way
   the Hermes HTTP calls do, and one adapter decodes one clip at a time.

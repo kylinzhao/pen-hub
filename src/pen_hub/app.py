@@ -39,6 +39,7 @@ from typing import TypeVar
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.discovery import DiscoveryResponder
+from pen_hub.exports import LOOKUP_COLUMNS, WORD_COLUMNS, Column, csv_file, xlsx_file
 from pen_hub.http import Gate, HttpServer, Request, Response, Router
 from pen_hub.memos import JsonlMemoStore
 from pen_hub.ports import Agent, ChatTurn, Memo, SpeechToText
@@ -109,6 +110,10 @@ class Hub:
         self._router.add("POST", "/api/lookups", self._api_lookups_post)
         self._router.add("GET", "/api/words", self._api_words)
         self._router.add("GET", "/api/history", self._api_history)
+        self._router.add("GET", "/api/words/export.csv", self._api_words_csv)
+        self._router.add("GET", "/api/words/export.xlsx", self._api_words_xlsx)
+        self._router.add("GET", "/api/history/export.csv", self._api_history_csv)
+        self._router.add("GET", "/api/history/export.xlsx", self._api_history_xlsx)
         self._http = HttpServer(self._router)
         self._tcp_server: asyncio.AbstractServer | None = None
         self._discovery_transport: asyncio.DatagramTransport | None = None
@@ -352,6 +357,43 @@ class Hub:
                 "limit": limit,
                 "offset": offset,
             },
+        )
+
+    async def _api_words_csv(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._lookups.words, WORD_COLUMNS, csv_file, "words.csv"
+        )
+
+    async def _api_words_xlsx(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._lookups.words, WORD_COLUMNS, xlsx_file, "words.xlsx"
+        )
+
+    async def _api_history_csv(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._lookups.history, LOOKUP_COLUMNS, csv_file, "history.csv"
+        )
+
+    async def _api_history_xlsx(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._lookups.history, LOOKUP_COLUMNS, xlsx_file, "history.xlsx"
+        )
+
+    async def _exported(
+        self,
+        request: Request,
+        rows_of: Callable[[str], Awaitable[Sequence[_Row]]],
+        columns: Sequence[Column],
+        write: Callable[[Sequence[Column], Sequence[_Row]], tuple[bytes, str]],
+        filename: str,
+    ) -> Response:
+        # The whole search and not one page of it: limit and offset are for the screen.
+        body, content_type = write(columns, await rows_of(request.query.get("q", "")))
+        return Response(
+            200,
+            body,
+            content_type,
+            (("Content-Disposition", f'attachment; filename="{filename}"'),),
         )
 
 

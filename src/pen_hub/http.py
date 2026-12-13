@@ -1,8 +1,9 @@
-"""The hub's HTTP door: one route table, JSON in and out, one request per connection.
+"""The hub's HTTP door: one route table, one request per connection.
 
-It runs on the same event loop as the pen transport, so a handler can touch
-hub state without locks and await the hub's async ports directly. Clients
-that call from other threads (the tests use `asyncio.to_thread`) are answered
+JSON in and out, except for the file downloads under /api/. It runs on the
+same event loop as the pen transport, so a handler can touch hub state
+without locks and await the hub's async ports directly. Clients that call
+from other threads (the tests use `asyncio.to_thread`) are answered
 concurrently by the loop. New routes are added in one place: `Router.add`.
 """
 
@@ -38,6 +39,8 @@ class Response:
     status: int
     body: bytes = b""
     content_type: str = "application/json"
+    # Headers beyond the two every answer carries, such as a download's Content-Disposition.
+    headers: tuple[tuple[str, str], ...] = ()
 
     @classmethod
     def json(cls, status: int, payload: object) -> Response:
@@ -166,6 +169,7 @@ async def _write(writer: asyncio.StreamWriter, response: Response) -> None:
         [
             f"HTTP/1.1 {response.status} {_phrase(response.status)}",
             f"Content-Type: {response.content_type}",
+            *(f"{name}: {value}" for name, value in response.headers),
             f"Content-Length: {len(response.body)}",
             "Connection: close",
             "",
