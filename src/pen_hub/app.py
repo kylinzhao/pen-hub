@@ -292,6 +292,8 @@ class Hub:
             return
         if isinstance(intent, launcher.TakePhoto):
             if session.busy:
+                # The same one voice at a time as an entry: a turn is in flight,
+                # so no photo is queued over it.
                 await self._send(session, wand.TtsSpeak(text=BUSY_SPEECH))
                 return
             look = await self._captures.open()

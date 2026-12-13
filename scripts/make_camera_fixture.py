@@ -1,10 +1,10 @@
 """Render what the pen's camera sees of one printed line, as a frame for the checks.
 
 The camera shows a strip about 35 px tall and 500 px wide across the middle of its
-640×480 frame (docs/verification.md, 23:23). This draws one line of Chinese and
-English in such a strip with headless Chrome, turns the picture into the NV12
-frame the pen posts, and keeps it zlib-compressed, because 460,800 raw bytes
-would not belong in the repository. Runs once; Chrome's rendering is not
+640×480 frame (measured on the pen on 2026-12-13 at 23:23). This draws one line of
+Chinese and English in such a strip with headless Chrome, turns the picture into
+the NV12 frame the pen posts, and keeps it zlib-compressed, because 460,800 raw
+bytes would not belong in the repository. Runs once; Chrome's rendering is not
 guaranteed to repeat byte for byte.
 
     uv run python scripts/make_camera_fixture.py
