@@ -72,6 +72,12 @@ class Settings:
     # The pen's own port cannot carry one, so it stays open to the LAN.
     api_token: str = ""
 
+    # The hash of the owner's passphrase, as `python -m pen_hub.owner_hash` prints
+    # it: scrypt$N$r$p$<hex salt>$<hex hash>. The owner's backend asks for the
+    # passphrase because it shows the child's records and can make the pen speak
+    # (brief section 8). While this is empty, the backend stays shut.
+    owner_password_hash: str = ""
+
 
 def settings_from_env(env: Mapping[str, str] | None = None) -> Settings:
     """Start from the defaults and apply the PEN_HUB_<FIELD> overrides found in `env`."""

@@ -1,0 +1,233 @@
+"""The owner's backend as HTML pages, drawn by the hub with the standard library only.
+
+One inline style sheet and one inline owl, and nothing from outside: no build
+step, no script, and no asset a phone at home has to fetch. The owl is this
+project's own drawing. A form posts back to the hub. Every string that reaches
+a page from a store or from a form goes through `esc`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import datetime
+from html import escape
+from urllib.parse import urlencode
+
+from pen_hub.http import Response
+from pen_hub.records import Word
+
+esc = escape
+
+TITLE = "词典笔后台"
+FIRST_PAGE = "/words"
+PAGES: tuple[tuple[str, str], ...] = (("/words", "生词本"),)
+PAGE_PATHS = frozenset(path for path, _ in PAGES)
+ROWS_PER_PAGE = 50
+
+UNCONFIGURED = (
+    "还没有设置口令，这个后台不开放。在服务器上设置好 PEN_HUB_OWNER_PASSWORD_HASH 之后再打开。"
+)
+
+# What a refused login says, by what refused it: the status, then the line.
+REFUSALS = {
+    "wrong": (401, "口令不对，请再输一次。"),
+    "shut_out": (429, "错的次数太多，请过一分钟再试。"),
+}
+
+INK = "#4b3b27"
+OWL = (
+    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="38" height="38" '
+    'role="img" aria-label="猫头鹰">'
+    f'<path d="M13 12.5 8.5 4l9.5 4M35 12.5 39.5 4 30 8" fill="#f8efd9" stroke="{INK}" '
+    'stroke-width="1.7" stroke-linejoin="round"/>'
+    f'<path d="M24 6.5C14.5 6.5 9 15 9 26.5 9 37.5 15.5 43 24 43s15-5.5 15-16.5'
+    f'C39 15 33.5 6.5 24 6.5Z" fill="#f8efd9" stroke="{INK}" stroke-width="1.7"/>'
+    f'<circle cx="17" cy="20.5" r="7" fill="#fdf7e7" stroke="{INK}" stroke-width="1.3"/>'
+    f'<circle cx="31" cy="20.5" r="7" fill="#fdf7e7" stroke="{INK}" stroke-width="1.3"/>'
+    f'<circle cx="17" cy="20.5" r="3.3" fill="{INK}"/>'
+    f'<circle cx="31" cy="20.5" r="3.3" fill="{INK}"/>'
+    '<circle cx="18.2" cy="19.3" r="1" fill="#fff"/>'
+    '<circle cx="32.2" cy="19.3" r="1" fill="#fff"/>'
+    f'<path d="M24 25 21.2 28.5 24 32.5l2.8-4Z" fill="#d49a3a" stroke="{INK}" '
+    'stroke-width="1.2" stroke-linejoin="round"/>'
+    f'<path d="M12 26c-2 5.5.5 10.5 4.5 12.5M36 26c2 5.5-.5 10.5-4.5 12.5" fill="none" '
+    f'stroke="{INK}" stroke-width="1.3" stroke-linecap="round"/>'
+    f'<path d="M20.5 43.5v3M23 43.5v3M25 43.5v3M27.5 43.5v3" stroke="{INK}" '
+    'stroke-width="1.5" stroke-linecap="round"/>'
+    "</svg>"
+)
+
+STYLE = """
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#fcf9f2;color:#3c3223;
+font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.top{display:flex;align-items:center;gap:.65rem;padding:.55rem 1rem;background:#ecddb8;
+border-bottom:1px solid #d0bd90}
+.top h1{flex:1;margin:0;font-size:1.05rem;font-weight:600;letter-spacing:.06em}
+main{max-width:46rem;margin:0 auto;padding:0 1rem 2.5rem}
+.narrow{max-width:22rem}
+nav{display:flex;flex-wrap:wrap;gap:.1rem 1.2rem;padding:.6rem 0;border-bottom:1px solid #e8ddc2}
+nav a{color:inherit;text-decoration:none;padding:.05rem 0}
+nav a[aria-current=page]{font-weight:700;box-shadow:inset 0 -2px 0 #b08f52}
+h2{margin:1.2rem 0 .6rem;font-size:1.1rem}
+p{margin:.6rem 0}
+a{color:inherit;text-underline-offset:.15em}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:.4rem .45rem;border-bottom:1px solid #eee5cf;
+overflow-wrap:anywhere}
+td.word{white-space:nowrap}
+th{font-size:.85rem;font-weight:600;color:#77684e;white-space:nowrap}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.time{font-variant-numeric:tabular-nums;font-size:.9rem;color:#5d4f39}
+.nowrap{white-space:nowrap}
+.row{display:flex;gap:.5rem;margin:.8rem 0}
+.row input{flex:1;min-width:0}
+.stack{max-width:22rem}
+label{display:block;margin-bottom:.3rem;font-size:.9rem;color:#5d4f39}
+textarea,input[type=search],input[type=url],input[type=password]{width:100%;padding:.55rem .7rem;
+font:inherit;color:inherit;background:#fff;border:1px solid #cdbc95;border-radius:.35rem}
+button{padding:.45rem 1.1rem;font:inherit;color:#fff;background:#5a4a31;border:0;
+border-radius:.35rem}
+.row button{padding:.55rem .9rem}
+.stack button{margin-top:.7rem}
+.ghost{padding:0;font:inherit;font-size:.9rem;color:#3c3223;background:none;border:0;
+text-decoration:underline}
+.tools{font-size:.9rem;color:#5d4f39}
+.notice{padding:.5rem .8rem;background:#f3e3ba;border-radius:.35rem}
+.empty{color:#6c5d44}
+.alone{margin:2.5rem 1rem;font-size:1.05rem}
+"""
+
+
+def unconfigured() -> Response:
+    """The whole backend while no passphrase is set, on every path: one line."""
+    return _page(f'<p class="alone">{UNCONFIGURED}</p>', status=503)
+
+
+def login(*, then: str = FIRST_PAGE, refusal: str = "", retry_after_s: int = 0) -> Response:
+    """The login page, asked for again after a `refusal` from REFUSALS."""
+    status, notice = REFUSALS.get(refusal, (200, ""))
+    form = (
+        '<form method="post" action="/login" class="stack">\n'
+        f'<input type="hidden" name="next" value="{esc(then)}">\n'
+        '<label for="passphrase">请输入口令</label>\n'
+        '<input id="passphrase" type="password" name="passphrase" autocomplete="current-password"'
+        ' autocapitalize="none" spellcheck="false" required>\n'
+        '<button type="submit">进入</button>\n'
+        "</form>"
+    )
+    if notice:
+        form += f'\n<p class="notice" role="alert">{notice}</p>'
+    headers = (("Retry-After", str(retry_after_s)),) if retry_after_s else ()
+    return _page(
+        f'{_header()}\n<main class="narrow">{form}</main>',
+        title="请输入口令",
+        status=status,
+        headers=headers,
+    )
+
+
+def words(rows: Sequence[Word], *, q: str, offset: int) -> Response:
+    """One page of the word book, `rows` being the whole search newest first. A window
+    past the end shows the last words there are."""
+    if offset >= len(rows):
+        offset = max(0, len(rows) - ROWS_PER_PAGE)
+    shown = rows[offset : offset + ROWS_PER_PAGE]
+    body = [_search("/words", q, "搜索单词或释义"), _exports("words", q)]
+    if shown:
+        body += [
+            "<table>\n<thead><tr><th>单词</th><th>释义</th><th>最近查询</th>"
+            '<th class="num">次数</th></tr></thead>\n<tbody>',
+            *(
+                "<tr>"
+                f'<td class="word">{esc(word.text)}</td>'
+                f"<td>{esc(word.detail)}</td>"
+                f'<td class="time">{_clock(word.last_seen)}</td>'
+                f'<td class="num">{word.times}</td>'
+                "</tr>"
+                for word in shown
+            ),
+            "</tbody>\n</table>",
+        ]
+    else:
+        body.append(
+            f'<p class="empty">没有找到含“{esc(q)}”的词。</p>'
+            if q
+            else '<p class="empty">还没有查过的词。</p>'
+        )
+    body.append(_pager("/words", q, offset, len(shown), len(rows)))
+    return _page(_frame("/words", "\n".join(body)), title="生词本")
+
+
+def _frame(page: str, body: str) -> str:
+    links = []
+    for path, name in PAGES:
+        current = ' aria-current="page"' if path == page else ""
+        links.append(f'<a href="{path}"{current}>{name}</a>')
+    return f"{_header(leaving=True)}\n<main>\n<nav>{''.join(links)}</nav>\n{body}\n</main>"
+
+
+def _header(*, leaving: bool = False) -> str:
+    leave = '<form method="post" action="/logout"><button class="ghost">退出</button></form>'
+    return f'<header class="top">{OWL}<h1>{TITLE}</h1>{leave if leaving else ""}</header>'
+
+
+def _search(path: str, q: str, placeholder: str) -> str:
+    return (
+        f'<form method="get" action="{path}" class="row">\n'
+        f'<input type="search" name="q" value="{esc(q)}" placeholder="{placeholder}"'
+        ' aria-label="搜索">\n'
+        '<button type="submit">搜索</button>\n</form>'
+    )
+
+
+def _exports(api: str, q: str) -> str:
+    query = f"?{esc(urlencode({'q': q}))}" if q else ""
+    links = "、".join(
+        f'<a href="/api/{api}/export.{kind}{query}">{name}</a>'
+        for kind, name in (("csv", "CSV"), ("xlsx", "Excel"))
+    )
+    return f'<p class="tools">导出：{links}</p>'
+
+
+def _pager(path: str, q: str, offset: int, shown: int, total: int) -> str:
+    def link(to: int, name: str) -> str:
+        query = esc(urlencode({key: value for key, value in (("q", q), ("offset", to)) if value}))
+        return f'<a href="{path}{"?" if query else ""}{query}">{name}</a>'
+
+    links = []
+    if offset > 0:
+        links.append(link(max(0, offset - ROWS_PER_PAGE), "较新的"))
+    if offset + shown < total:
+        links.append(link(offset + ROWS_PER_PAGE, "更早的"))
+    where = f"第 {offset + 1} 到 {offset + shown} 条，" if links else ""
+    return f'<p class="tools">{where}共 {total} 条。{" ".join(links)}</p>'
+
+
+def _clock(moment: datetime) -> str:
+    """A time as the clock on the wall shows it, in the hub's own zone."""
+    local = moment.astimezone()
+    date, time = local.strftime("%m-%d"), local.strftime("%H:%M")
+    if local.year != datetime.now().year:
+        date = local.strftime("%Y-%m-%d")
+    return f'<span class="nowrap">{date}</span> <span class="nowrap">{time}</span>'
+
+
+def _page(body: str, *, title: str = TITLE, status: int = 200, headers: tuple = ()) -> Response:
+    document = (
+        "<!doctype html>\n"
+        '<html lang="zh-CN">\n<head>\n'
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"<title>{esc(title)}</title>\n"
+        f"<style>{STYLE}</style>\n"
+        "</head>\n"
+        f"<body>\n{body}\n</body>\n</html>\n"
+    )
+    return Response(
+        status,
+        document.encode("utf-8"),
+        "text/html; charset=utf-8",
+        (*headers, ("Cache-Control", "no-store")),
+    )

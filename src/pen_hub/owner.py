@@ -1,16 +1,26 @@
-"""The hash of the owner's passphrase, which is all the hub ever holds of it.
+"""The owner's lock: the hash of the passphrase, the sessions a login opens,
+and the bound on guessing.
 
-`python -m pen_hub.owner_hash` asks for the passphrase twice and prints its
-hash, for `PEN_HUB_OWNER_PASSWORD_HASH`. The form is `scrypt$N$r$p$<hex salt>$
-<hex hash>`: it names its own cost, so a hash made on one machine verifies on
-another. scrypt is slow on purpose. A guess costs the guesser the same time the
-hub spends on the right answer.
+The hub never holds the passphrase. It holds `settings.owner_password_hash`,
+the form `scrypt$N$r$p$<hex salt>$<hex hash>` that `python -m
+pen_hub.owner_hash` prints. scrypt is slow on purpose. A guess costs the
+guesser the same time the hub spends on the right answer. While the setting
+is empty nobody can sign in, and with nobody signed in the backend stays shut.
+
+A login opens a session: a token the browser carries in the `pen_hub_owner`
+cookie and the hub keeps here, so a session ends with the hub or after twelve
+hours without a look. Ten failed logins within a minute from one address shut
+that address out for a minute.
+
+Both clocks are the caller's `now`, the hub's `time.monotonic()`, so every
+rule here can be checked without waiting for it to pass.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import math
 import re
 import secrets
 
@@ -24,6 +34,12 @@ SALT_BYTES = 16
 KEY_BYTES = 32
 
 _FORM = re.compile(r"scrypt\$([0-9]+)\$([0-9]+)\$([0-9]+)\$((?:[0-9a-f]{2})+)\$((?:[0-9a-f]{2})+)")
+
+COOKIE = "pen_hub_owner"
+TOKEN_BYTES = 32
+IDLE_S = 12 * 60 * 60
+MINUTE_S = 60.0
+FAILURES_THAT_SHUT_OUT = 10
 
 
 def hash_passphrase(secret: str, *, n: int = SCRYPT_N) -> str:
@@ -58,3 +74,62 @@ def _scrypt(secret: str, salt: bytes, n: int, r: int, p: int, length: int) -> by
     return hashlib.scrypt(
         secret.encode("utf-8"), salt=salt, n=n, r=r, p=p, maxmem=memory, dklen=length
     )
+
+
+class Sessions:
+    """The logins this run has opened: each cookie's token and when it was last seen."""
+
+    def __init__(self) -> None:
+        self._last_seen: dict[str, float] = {}
+
+    def open(self, now: float) -> str:
+        """A session just opened. Answers the token its cookie carries: random bytes,
+        and what stands between the LAN and the child's records."""
+        for token, seen in list(self._last_seen.items()):
+            if now - seen >= IDLE_S:
+                del self._last_seen[token]
+        token = secrets.token_urlsafe(TOKEN_BYTES)
+        self._last_seen[token] = now
+        return token
+
+    def holds(self, token: str, now: float) -> bool:
+        """Whether `token` names a session not yet twelve hours idle. A look is a visit."""
+        seen = self._last_seen.get(token)
+        if seen is None or now - seen >= IDLE_S:
+            return False
+        self._last_seen[token] = now
+        return True
+
+    def close(self, token: str) -> None:
+        self._last_seen.pop(token, None)
+
+
+class Lockout:
+    """The failed logins from each address. Ten within a minute shut that address
+    out for a minute."""
+
+    def __init__(self) -> None:
+        self._failures: dict[str, list[float]] = {}
+        self._shut_until: dict[str, float] = {}
+
+    def shut_out(self, address: str, now: float) -> bool:
+        """Whether `address` is inside the minute its tenth failure started."""
+        return self._shut_until.get(address, 0.0) > now
+
+    def retry_after(self, address: str, now: float) -> int:
+        """The seconds until `address` may try again, rounded up."""
+        return max(0, math.ceil(self._shut_until.get(address, 0.0) - now))
+
+    def failed(self, address: str, now: float) -> None:
+        """A login from `address` failed at `now`."""
+        fresh = [moment for moment in self._failures.get(address, ()) if now - moment < MINUTE_S]
+        if len(fresh) == FAILURES_THAT_SHUT_OUT - 1:
+            # The minute starts at this failure, and nothing is carried past its end.
+            del self._failures[address]
+            self._shut_until[address] = now + MINUTE_S
+        else:
+            self._failures[address] = [*fresh, now]
+
+    def forgiven(self, address: str) -> None:
+        """`address` signed in, so its earlier failures count for nothing."""
+        self._failures.pop(address, None)
