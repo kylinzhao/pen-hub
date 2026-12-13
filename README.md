@@ -1,8 +1,9 @@
 # pen-hub
 
-A small service for a home server that gives a Sogou TR205 pen three things
+A small service for a home server that gives a Sogou TR205 pen four things
 over the house Wi-Fi: a voice assistant backed by [Hermes](https://hermesagent.com/docs/user-guide/features/api-server),
-a voice memo button, and read-aloud of any text.
+a voice memo button, read-aloud of any text, and the word book and the
+history of what the child looked up.
 
 The pen needs the [vibe-coding-wand](https://github.com/DocWorkBox/vibe-coding-wand)
 dual-boot firmware and must be in its wand (HUD) mode. pen-hub speaks the
@@ -26,7 +27,8 @@ uv run ruff check . && uv run ruff format --check .
 `tests/e2e/` holds one test per requirement and passes against the real hub.
 One test loads the real speech model and transcribes the fixtures in
 `tests/fixtures/asr/`; it skips with a clear reason when `models/sensevoice/`
-has not been fetched.
+has not been fetched. Every test runs from a directory of its own, so a test
+that builds a hub never writes into this checkout's `data/`.
 
 ## Get the model
 
@@ -74,11 +76,36 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `GET /api/status` | Whether a pen is connected, and its battery |
 | `GET /api/memos` | The recent voice memos, newest first |
 | `POST /api/memos` | File a memo, body `{"text": "..."}`, honours `Idempotency-Key` |
-| `POST /api/speak` | Read `{"text": "..."}` aloud on the connected pen |
+| `POST /api/speak` | Read `{"text": "..."}` aloud on the connected pen, and keep it for the pen's 朗读 page |
+| `GET /api/readaloud` | Every text pushed through `POST /api/speak`, newest first |
+| `POST /api/lookups` | Add lookups to the log, in a batch. Answers `{"added": n, "known": m}` |
+| `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
+| `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
+| `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` |
 
 When `PEN_HUB_API_TOKEN` is set, every `/api/*` request needs
 `Authorization: Bearer <token>`. The pen's own ports cannot carry a token;
 that is the wire protocol's shape, not this hub's choice.
+
+A lookup record is what `POST /api/lookups` takes inside `{"lookups": [...]}`:
+
+| Field | What it is |
+| --- | --- |
+| `id` | The sender's own stable id. A record whose id is already in the log is not written again. |
+| `kind` | `word` or `sentence` |
+| `text` | What the pen scanned |
+| `detail` | The definition or the translation. It can be empty or absent. |
+| `looked_up_at` | ISO 8601. A time without an offset is read as the hub's local time. |
+| `source` | What carried the lookup off the pen, such as `stock-app` |
+
+The word book lists every scanned word once, newest first. A scanned
+sentence is in the history only. `q` searches the text and the detail
+without regard to case. `limit` defaults to 50 and `offset` to 0, and the
+answer carries `total`. An export is the whole search, not one page of it.
+
+One record that is not a lookup refuses the whole batch with 422, and
+nothing is written. The error names the record, as `lookups[3] needs a
+non-empty text string`.
 
 ## Settings
 
@@ -99,10 +126,30 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `answer_max_chars` | `80` | The most an answer may run to, after Markdown and emoji are removed. A longer answer is cut after a sentence ender. The default `answer_prompt` names 80, so change both together |
 | `code_input_route` | `memo` | What a VOL+ push-to-talk does: `memo` or `agent` |
 | `memos_path` | `data/memos.jsonl` | Where memos are appended |
+| `lookups_path` | `data/lookups.jsonl` | Where lookups are appended |
+| `readaloud_path` | `data/readaloud.jsonl` | Where pushed read-alouds are appended |
 | `api_token` | (empty) | When set, `/api/*` requires it |
 | `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory |
 | `asr_num_threads` | `2` | ONNX threads per decode; a hub decodes one clip at a time |
 | `asr_language` | `auto` | SenseVoice language hint; `zh` forces Chinese |
+
+## The pen's function list
+
+The home screen is a QML file on the pen (`docs/research/wand-protocol.md`,
+section 11). It reaches the hub through one action, `switch_conversation
+{id, title}`, which the pen daemon forwards verbatim. The hub answers with
+the `state` that puts a page on the screen, or with the speech that reads
+one entry.
+
+| Id the pen sends | What the hub does |
+| --- | --- |
+| `launcher:read`, `launcher:words:<page>`, `launcher:history:<page>` | Sends one `state`. `conversation_title` is 朗读, 生词本 or 历史记录. `focus` is one line of guidance. `conversations` holds the page's four rows. `last_text` reads `第 a/b 页`, or `还没有记录` when the list is empty. |
+| `read:<id>`, `word:<id>`, `history:<id>` | Reads that entry on the pen, after a `state` that says 正在朗读. A word is read for its meaning, or as the word when it has none. While a push-to-talk turn is in flight, the pen gets the busy sentence instead. |
+
+A list named without a page is its first page. A page past the last one
+shows the last one. Any other id is ignored. A row of `conversations` is
+`{"id", "title", "sub"}`. `title` is at most 16 characters and `sub` at most
+28, because the screen is 320×170. Send the row's `id` back to have it read.
 
 ## Drive a hub the way the pen does
 
@@ -123,6 +170,10 @@ hub sent that falls outside the contract.
 | `src/pen_hub/wav.py` | The WAV gate: the chunk table the pen's writer pads, and the shape the pen records |
 | `src/pen_hub/sensevoice.py` | The speech-to-text port on SenseVoiceSmall int8 |
 | `src/pen_hub/config.py` | Settings, overridable with `PEN_HUB_<FIELD>` |
+| `src/pen_hub/records.py` | The lookup log on one JSONL file, and the word book and the history read from it |
+| `src/pen_hub/exports.py` | The word book and the history as CSV and as Excel |
+| `src/pen_hub/readaloud.py` | The pushed read-alouds on one JSONL file |
+| `src/pen_hub/launcher.py` | What the hub answers when the function list asks for a page, or for one entry to be read |
 | `src/pen_hub/__main__.py` | `python -m pen_hub` |
 | `scripts/fetch_sensevoice.py` | Downloads the model, verifying size and sha256 |
 | `sim/` | A simulated pen, a fake Hermes, a fake speech-to-text. Never imported by the hub |
@@ -137,7 +188,8 @@ hub sent that falls outside the contract.
 
 - **Python 3.11.** The upstream firmware tools, Hermes, and the speech and
   text-to-speech libraries the hub will use are Python. A unit that needs a
-  library adds it; so far that is sherpa-onnx and numpy for the recogniser.
+  library adds it; so far that is sherpa-onnx and numpy for the recogniser,
+  and openpyxl for the Excel export.
 - **Speech recognition runs on the hub's CPU, in a worker thread.** SenseVoice
   decodes a whole clip in one shot; the decode goes off the event loop the way
   the Hermes HTTP calls do, and one adapter decodes one clip at a time.

@@ -1,8 +1,9 @@
-"""The hub's HTTP door: one route table, JSON in and out, one request per connection.
+"""The hub's HTTP door: one route table, one request per connection.
 
-It runs on the same event loop as the pen transport, so a handler can touch
-hub state without locks and await the hub's async ports directly. Clients
-that call from other threads (the tests use `asyncio.to_thread`) are answered
+JSON in and out, except for the file downloads under /api/. It runs on the
+same event loop as the pen transport, so a handler can touch hub state
+without locks and await the hub's async ports directly. Clients that call
+from other threads (the tests use `asyncio.to_thread`) are answered
 concurrently by the loop. New routes are added in one place: `Router.add`.
 """
 
@@ -13,9 +14,9 @@ import contextlib
 import json
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http import HTTPStatus
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +30,8 @@ class Request:
     path: str
     headers: dict[str, str]
     body: bytes
+    # Each query parameter's first value, already unescaped.
+    query: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +39,8 @@ class Response:
     status: int
     body: bytes = b""
     content_type: str = "application/json"
+    # Headers beyond the two every answer carries, such as a download's Content-Disposition.
+    headers: tuple[tuple[str, str], ...] = ()
 
     @classmethod
     def json(cls, status: int, payload: object) -> Response:
@@ -126,28 +131,30 @@ class HttpServer:
     async def _one_request(self, reader: asyncio.StreamReader) -> Response | None:
         async with asyncio.timeout(REQUEST_READ_TIMEOUT_S):
             head = await reader.readuntil(b"\r\n\r\n")
-            method, path, headers = _parse_head(head)
+            method, path, query, headers = _parse_head(head)
             length = int(headers.get("content-length") or 0)
             if length > MAX_BODY_BYTES:
                 raise ValueError("body too large")
             body = await reader.readexactly(length) if length else b""
-        request = Request(method=method, path=path, headers=headers, body=body)
+        request = Request(method=method, path=path, headers=headers, body=body, query=query)
         return await self._router.dispatch(request)
 
 
-def _parse_head(head: bytes) -> tuple[str, str, dict[str, str]]:
+def _parse_head(head: bytes) -> tuple[str, str, dict[str, str], dict[str, str]]:
     lines = head.decode("latin-1").split("\r\n")
     parts = lines[0].split()
     if len(parts) != 3:
         raise ValueError("bad request line")
-    method, target, _version = parts
+    method, request_target, _version = parts
+    url = urlsplit(request_target)
     headers: dict[str, str] = {}
     for line in lines[1:]:
         if not line or ":" not in line:
             continue
         key, value = line.split(":", 1)
         headers[key.strip().lower()] = value.strip()
-    return method.upper(), urlsplit(target).path, headers
+    query = {name: values[0] for name, values in parse_qs(url.query).items()}
+    return method.upper(), url.path, query, headers
 
 
 def _phrase(status: int) -> str:
@@ -162,6 +169,7 @@ async def _write(writer: asyncio.StreamWriter, response: Response) -> None:
         [
             f"HTTP/1.1 {response.status} {_phrase(response.status)}",
             f"Content-Type: {response.content_type}",
+            *(f"{name}: {value}" for name, value in response.headers),
             f"Content-Length: {len(response.body)}",
             "Connection: close",
             "",

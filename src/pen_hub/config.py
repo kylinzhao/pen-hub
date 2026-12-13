@@ -55,6 +55,10 @@ class Settings:
     # What a push-to-talk in code_input mode does. VOL+ sends this mode by default.
     code_input_route: CodeInputRoute = "memo"
     memos_path: str = "data/memos.jsonl"
+    # The lookups the pen's stock app reports: the word book and the history.
+    lookups_path: str = "data/lookups.jsonl"
+    # Every text pushed through /api/speak: the pen's 朗读 page.
+    readaloud_path: str = "data/readaloud.jsonl"
 
     # Speech-to-text: sherpa-onnx SenseVoiceSmall int8. The directory holds
     # model.int8.onnx and tokens.txt; a relative path resolves against the

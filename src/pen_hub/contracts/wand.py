@@ -320,6 +320,9 @@ class State(HostMessage):  # main.rs:1082-1159
     # These two are cleared by an empty string, not by None.
     queued_text: str | None = None
     conversation_title: str | None = None
+    # main.rs:1140-1142 — any JSON array, handed to the screen with every string
+    # stripped of the glyphs the pen's font lacks. Absent keeps the pen's value.
+    conversations: list[Any] | None = None
     notify_on_complete: NotifyMode | None = None
     notify_on_approval: NotifyMode | None = None
     mode: WandMode | None = None
@@ -438,6 +441,12 @@ def _string_values(value: Any) -> dict[str, str]:
     return {k: v for k, v in value.items() if isinstance(k, str) and isinstance(v, str)}
 
 
+def _array_or_none(raw: dict[str, Any], key: str) -> list[Any] | None:
+    # The pen takes the value only when it is an array (main.rs:1140).
+    value = raw.get(key)
+    return value if isinstance(value, list) else None
+
+
 _HOST_PARSERS: dict[str, Parser] = {
     "state": lambda raw: State(
         status=_str(raw, "status", "idle"),
@@ -448,6 +457,7 @@ _HOST_PARSERS: dict[str, Parser] = {
         last_text=_str_or_none(raw, "last_text"),
         queued_text=_str_or_none(raw, "queued_text"),
         conversation_title=_str_or_none(raw, "conversation_title"),
+        conversations=_array_or_none(raw, "conversations"),
         notify_on_complete=_notify_mode(raw, "notify_on_complete"),
         notify_on_approval=_notify_mode(raw, "notify_on_approval"),
         mode=_wand_mode(raw, "mode"),
