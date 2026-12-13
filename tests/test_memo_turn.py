@@ -1,25 +1,19 @@
-"""Unit checks for the memo voice turn and its place in the route table.
-
-The turn: transcribe, file with source "pen", confirm out loud. Nothing
-heard and storage failures become sentences, like the agent route. The busy
-refusal lives in the shared push-to-talk dispatch, so it is checked there.
-"""
-
 import asyncio
 
 from pen_hub.app import BUSY_SPEECH, Hub, PenSession
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.memos import JsonlMemoStore
+from pen_hub.ports import Memo
 from pen_hub.turns import MEMO_FAILED, NOT_HEARD, run_memo_turn
 from sim.fake_asr import FakeASR, wav_for
 
 
 class FailingStore:
-    async def add(self, text: str, *, source: str):  # noqa: ANN201 - test double
+    async def add(self, text: str, *, source: str) -> Memo:
         raise OSError("disk full")
 
-    async def recent(self, limit: int = 20):
+    async def recent(self, limit: int = 20) -> list[Memo]:
         return []
 
 
@@ -88,5 +82,5 @@ async def test_a_second_push_to_talk_during_a_turn_gets_the_busy_refusal(tmp_pat
     replies = [wand.parse_host_line(line) for line in lines]
     spoken = [m.text for m in replies if isinstance(m, wand.TtsSpeak)]
     assert spoken == [BUSY_SPEECH]
-    assert session.turn_task is in_flight  # the running turn was not preempted
+    assert session.turn_task is in_flight
     in_flight.cancel()

@@ -2,13 +2,6 @@
 
 File shape: one JSON object per line, oldest line first —
 `{"id": ..., "text": ..., "source": ..., "created_at": <ISO 8601 UTC>}`.
-
-Ownership: this store is the only writer of the file, and the hub touches it
-only from the event loop, so there are no locks. Each `add` is one small
-append on the loop thread; the whole file is read once, at `load()` (the hub
-calls it at start) or lazily on first use, so a memo survives a restart by
-construction. `recent` returns newest first. A line that does not decode is
-skipped, so a torn write never takes the store down.
 """
 
 from __future__ import annotations
@@ -27,11 +20,11 @@ log = logging.getLogger(__name__)
 
 
 class JsonlMemoStore:
-    """Appends every memo as one line and remembers them in file order."""
+    """Appends every memo as one line and lists them newest first."""
 
     def __init__(self, path: str | Path) -> None:
         self._path = Path(path)
-        self._memos: list[Memo] = []  # oldest first, mirrors the file
+        self._memos: list[Memo] = []
         self._loaded = False
 
     async def load(self) -> None:

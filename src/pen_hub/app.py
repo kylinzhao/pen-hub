@@ -9,9 +9,8 @@ State and its single owners:
   by the hub because Hermes is stateless;
 - the memo file — a `JsonlMemoStore` on `settings.memos_path`, the only
   writer of that file, touched only from the loop;
-- idempotency keys for `POST /api/memos` — `Hub._memo_keys`, at the HTTP
-  boundary because the MemoStore port has no key parameter; in memory only,
-  so a repeated key after a hub restart files again;
+- idempotency keys for `POST /api/memos` — `Hub._memo_keys_this_run`, at the HTTP
+  boundary;
 - `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice.
 
 Inbound pen messages go through `Hub._pen_handlers`, a table keyed by the
@@ -77,7 +76,7 @@ class Hub:
         self._conn_tasks: set[asyncio.Task[None]] = set()
         self._stopped = False
         self._memos = JsonlMemoStore(settings.memos_path)
-        self._memo_keys: dict[str, asyncio.Task[Memo]] = {}
+        self._memo_keys_this_run: dict[str, asyncio.Task[Memo]] = {}
         self._pen_handlers: dict[type, Callable[[PenSession, wand.PenMessage], Awaitable[None]]] = {
             wand.Hello: self._on_hello,
             wand.Heartbeat: self._on_heartbeat,
@@ -252,17 +251,15 @@ class Hub:
         return Response.json(201, _memo_json(memo))
 
     async def _file_once(self, key: str, text: str) -> Memo:
-        """One memo per key, even when the same key arrives while the first is writing."""
-        task = self._memo_keys.get(key)
+        task = self._memo_keys_this_run.get(key)
         if task is None:
             task = asyncio.create_task(self._memos.add(text, source="api"))
-            self._memo_keys[key] = task
+            self._memo_keys_this_run[key] = task
         try:
             return await task
         except Exception:
-            # A failed write must not poison the key: the next request retries.
-            if self._memo_keys.get(key) is task:
-                del self._memo_keys[key]
+            if self._memo_keys_this_run.get(key) is task:
+                del self._memo_keys_this_run[key]
             raise
 
 
@@ -276,7 +273,6 @@ def _memo_json(memo: Memo) -> dict[str, str]:
 
 
 def _usable_text(body: bytes) -> str | None:
-    """The `text` of a JSON body, stripped and non-empty; None when there is none."""
     try:
         payload = json.loads(body)
     except ValueError:

@@ -1,10 +1,3 @@
-"""Unit checks for the /api/memos door: status codes, list order, idempotency keys.
-
-The hub is started the same way `Hub.start` builds its HTTP door — the same
-router behind a real loopback server — minus the pen TCP and discovery, so no
-fake Hermes or pen simulator is needed.
-"""
-
 import asyncio
 import json
 import urllib.error
@@ -112,3 +105,28 @@ async def test_different_keys_file_two_memos(api):
     await asyncio.to_thread(call, url, file_body("二"), {"Idempotency-Key": "b"})
 
     assert [memo["text"] for memo in await get_memos(api)] == ["二", "一"]
+
+
+async def test_a_key_is_forgotten_when_the_hub_restarts(tmp_path):
+    settings = Settings(memos_path=str(tmp_path / "memos.jsonl"))
+    headers = {"Idempotency-Key": "same-request"}
+
+    async def file_on_a_fresh_hub() -> str:
+        hub = Hub(settings, asr=FakeASR(), agent=None)
+        server = HttpServer(hub._router)
+        await server.start("127.0.0.1", 0)
+        try:
+            _, body = await asyncio.to_thread(
+                call,
+                f"http://127.0.0.1:{server.address[1]}/api/memos",
+                file_body("交电费"),
+                headers,
+            )
+            return json.loads(body)["id"]
+        finally:
+            await server.stop()
+
+    first = await file_on_a_fresh_hub()
+    second = await file_on_a_fresh_hub()
+
+    assert first != second

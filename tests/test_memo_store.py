@@ -1,8 +1,3 @@
-"""Unit checks for the memo store: the file shape, the reload, the order.
-
-No hub, no network — a store pointed at a tmp_path file.
-"""
-
 import json
 
 import pytest
