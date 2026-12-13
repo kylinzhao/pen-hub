@@ -3,7 +3,8 @@
 A small service for a home server that gives a Sogou TR205 pen four things
 over the house Wi-Fi: a voice assistant backed by [Hermes](https://hermesagent.com/docs/user-guide/features/api-server),
 a voice memo button, read-aloud of any text, and the word book and the
-history of what the child looked up.
+history of what the child looked up. On the server it also serves the
+owner's backend, five pages behind a passphrase.
 
 The pen needs the [vibe-coding-wand](https://github.com/DocWorkBox/vibe-coding-wand)
 dual-boot firmware and must be in its wand (HUD) mode. pen-hub speaks the
@@ -91,11 +92,14 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `POST /api/pen/capture/<id>` | One NV12 frame of 640 by 480 for that capture, 460,800 bytes. Answers `{"ok": true, "chars": n}` with the characters read in it, or 410 once the capture is over |
 | `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
-| `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` |
+| `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` and `/api/memos/` |
 
 When `PEN_HUB_API_TOKEN` is set, every `/api/*` request needs
 `Authorization: Bearer <token>`. The pen's own ports cannot carry a token;
-that is the wire protocol's shape, not this hub's choice.
+that is the wire protocol's shape, not this hub's choice. `/api/*` takes a
+second credential too, the session cookie of a browser that has given the
+passphrase. That is how a page of the owner's backend links to an export.
+When a passphrase is set and no token is, `/api/*` needs the cookie.
 
 A lookup record is what `POST /api/lookups` takes inside `{"lookups": [...]}`:
 
@@ -144,6 +148,68 @@ go in. Only a body that is not JSON, or has no `lookups` array, is answered
 The detail has no phonetics. The pen's font lacks those glyphs, and the pen
 reads a word's detail aloud.
 
+## The owner's backend
+
+The backend is five pages on the hub's HTTP port. A parent opens them in a
+browser at home to see the child's word book, history and voice memos, to
+make the pen read, and to see whether the pen and Hermes are working. The
+pages ask for a passphrase, because they show the child's records and can
+make the pen speak (`docs/brief.md` section 8).
+
+### Set the passphrase
+
+The hub never holds the passphrase. It holds a hash of it, in
+`PEN_HUB_OWNER_PASSWORD_HASH`. The hash has the form
+`scrypt$N$r$p$<hex salt>$<hex hash>`, so it names its own cost, and a hash
+made on one machine verifies on another.
+
+1. Run `uv run python -m pen_hub.owner_hash` in a Terminal where nobody else
+   can see the screen. It asks for the passphrase twice and does not echo
+   what you type. It takes no argument, so the passphrase stays out of a
+   shell history and of a process list.
+2. Put the line it printed into the hub's environment, in single quotes:
+
+   ```sh
+   PEN_HUB_OWNER_PASSWORD_HASH='scrypt$65536$8$1$<hex salt>$<hex hash>'
+   ```
+
+   `deploy/203/run-service.sh` reads the environment file with `sh`. Without
+   the single quotes, `sh` expands each `$`, and the hub never sees the hash.
+
+Do not type the passphrase into the Hermes chat. The chat is a record of
+what it was given. Run the command in a Terminal on the home server, or on
+any Mac that has this checkout.
+
+While `PEN_HUB_OWNER_PASSWORD_HASH` is empty, the backend stays shut. Every
+page, and every `/api/` request from a browser, answers with one line that
+says no passphrase is configured.
+
+### Use the pages
+
+Open `http://<the hub>:<http_port>/` and type the passphrase.
+
+| Page | What it shows | What you can do there |
+| --- | --- | --- |
+| 生词本, `/words` | Every scanned word once, newest first, with its meaning, when it was last looked up and how many times | Search the word and the meaning. Download the word book as CSV or Excel |
+| 历史记录, `/history` | Every lookup, newest first, with its time, what was scanned and what it means | Search. Download the history as CSV or Excel |
+| 速记, `/memos` | Every voice memo, newest first, with its time | Download the memos as CSV or Excel |
+| 推送朗读, `/readaloud` | Whether the pen is connected, and every text pushed to it | Paste a text for the pen to read. Paste a link, read its text in a preview, cut or correct it, then confirm. Read a pushed text again |
+| 状态, `/status` | Whether the pen is connected and its battery, whether Hermes answers, and whether the revival gateway answers on this machine | Check again |
+
+A page shows 50 rows, and the link under the table leads to the next 50. An
+export holds the whole list, or the whole search.
+
+A login sets the cookie `pen_hub_owner`. It carries 32 random bytes, and it
+is `HttpOnly` and `SameSite=Strict`. The hub keeps sessions in memory, so a
+session ends when the hub stops, after twelve hours without a request, or at
+**退出**. A wrong passphrase runs the same scrypt as a right one and gets the
+login page again. Ten wrong passphrases within a minute from one address
+shut that address out for a minute.
+
+The text of a link keeps what the page shows, in its order. The menus around
+an article come with the article, so cut them in the preview before you
+confirm. A preview holds the first 2000 characters of a page.
+
 ## Settings
 
 Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
@@ -176,6 +242,9 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `ffmpeg_path` | `ffmpeg` | The program that turns what `say` read into MP3. A name is looked up on PATH |
 | `revival_certs_dir` | `data/revival-certs` | The gateway's certificate set. A relative path resolves against the working directory |
 | `revival_fail_texts` | four sentences | What the pen says when Hermes fails, by language code. 问百科 reads `zh`. 对话翻译 reads the target language, and `en` when it has no entry. Give it as JSON |
+| `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory. The revival gateway hears zh, en, ja, ko and yue with it too |
+| `owner_password_hash` | (empty) | The hash of the owner's passphrase, as `python -m pen_hub.owner_hash` prints it. While it is empty, the owner's backend stays shut |
+| `gateway_test_url` | `http://127.0.0.1/tr/wifi/test.do` | The revival gateway's test address. The 状态 page reads 运行中 when it answers 204, and 未运行 when nothing answers |
 | `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory. The revival gateway hears zh, en, ja, ko and yue with it too |
 | `asr_num_threads` | `2` | ONNX threads per decode; a hub decodes one clip at a time |
 | `asr_language` | `auto` | SenseVoice language hint; `zh` forces Chinese |
@@ -268,7 +337,11 @@ hub sent that falls outside the contract.
 | `src/pen_hub/sensevoice.py` | The speech-to-text port on SenseVoiceSmall int8 |
 | `src/pen_hub/config.py` | Settings, overridable with `PEN_HUB_<FIELD>` |
 | `src/pen_hub/records.py` | The lookup log on one JSONL file, and the word book and the history read from it |
-| `src/pen_hub/exports.py` | The word book and the history as CSV and as Excel |
+| `src/pen_hub/exports.py` | The word book, the history and the memos as CSV and as Excel |
+| `src/pen_hub/owner.py` | The owner's lock, which is the hash of the passphrase, the sessions a login opens, and the bound on guessing |
+| `src/pen_hub/owner_hash.py` | `python -m pen_hub.owner_hash`, which prints the hash of a passphrase you type |
+| `src/pen_hub/pages.py` | The owner's backend as HTML pages, drawn with the standard library only |
+| `src/pen_hub/webtext.py` | A web page as the text a person reads, for the link an owner pushes |
 | `src/pen_hub/readaloud.py` | The pushed read-alouds on one JSONL file |
 | `src/pen_hub/launcher.py` | What the hub answers when the function list asks for a page, or for one entry to be read |
 | `src/pen_hub/camera.py` | The frame the pen's camera takes, NV12 640 by 480, and how to get its pixels |

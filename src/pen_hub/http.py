@@ -1,10 +1,11 @@
 """The hub's HTTP door: one route table, one request per connection.
 
-JSON in and out, except for the file downloads under /api/. It runs on the
-same event loop as the pen transport, so a handler can touch hub state
-without locks and await the hub's async ports directly. Clients that call
-from other threads (the tests use `asyncio.to_thread`) are answered
-concurrently by the loop. New routes are added in one place: `Router.add`.
+JSON in and out, except for the file downloads under /api/ and the owner's
+pages. It runs on the same event loop as the pen transport, so a handler can
+touch hub state without locks and await the hub's async ports directly.
+Clients that call from other threads (the tests use `asyncio.to_thread`) are
+answered concurrently by the loop. New routes are added in one place:
+`Router.add`.
 """
 
 from __future__ import annotations
@@ -46,6 +47,8 @@ class Request:
     query: dict[str, str] = field(default_factory=dict)
     # What follows the path of a route that ends in `/*`.
     rest: str = ""
+    # The address the request came from, or "" when the socket named none.
+    peer: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +62,11 @@ class Response:
     @classmethod
     def json(cls, status: int, payload: object) -> Response:
         return cls(status=status, body=json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+
+    @classmethod
+    def redirect(cls, location: str) -> Response:
+        """A 303, so that a browser follows it with a GET even after it posted a form."""
+        return cls(303, headers=(("Location", location),))
 
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -143,7 +151,7 @@ class HttpServer:
         response: Response | None = None
         try:
             try:
-                response = await self._one_request(reader)
+                response = await self._one_request(reader, writer)
             except (
                 ConnectionError,
                 asyncio.IncompleteReadError,
@@ -160,7 +168,9 @@ class HttpServer:
             with contextlib.suppress(Exception):
                 await writer.wait_closed()
 
-    async def _one_request(self, reader: asyncio.StreamReader) -> Response | None:
+    async def _one_request(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> Response | None:
         async with asyncio.timeout(REQUEST_READ_TIMEOUT_S):
             head = await reader.readuntil(b"\r\n\r\n")
             method, path, query, headers = _parse_head(head)
@@ -168,7 +178,15 @@ class HttpServer:
             if length > MAX_BODY_BYTES:
                 raise ValueError("body too large")
             body = await reader.readexactly(length) if length else b""
-        request = Request(method=method, path=path, headers=headers, body=body, query=query)
+        peer = writer.get_extra_info("peername")
+        request = Request(
+            method=method,
+            path=path,
+            headers=headers,
+            body=body,
+            query=query,
+            peer=peer[0] if isinstance(peer, tuple) else "",
+        )
         return await self._router.dispatch(request)
 
 

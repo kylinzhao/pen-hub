@@ -20,10 +20,14 @@ State and its single owners:
 - `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice;
 - the Hermes verdict behind `/healthz` — asked of the agent on each request and
   never stored; a hub built with no agent reads as down;
-- the API-token decision — `_bearer_gate(settings.api_token)`, installed on the
-  router; with no token configured it passes everything;
 - the photo recogniser — `Hub._reader`, a `PhotoToText` or None; `Hub.start`
-  puts macOS Vision there, and a hub built with none reads every photo as empty.
+  puts macOS Vision there, and a hub built with none reads every photo as empty;
+- the owner's sessions — an `owner.Sessions` on the hub, in memory and touched
+  only from the loop, so each ends with the run or after twelve hours idle;
+- the failed logins from each address — an `owner.Lockout` on the hub, touched
+  only from the loop;
+- who may pass the HTTP door — `_owner_gate`, installed on the router, reading
+  the bearer token, the passphrase's hash and the sessions.
 
 Inbound pen messages go through `Hub._pen_handlers`, a table keyed by the
 contract type; push-to-talk modes go through the route tables in `_route`
@@ -40,15 +44,26 @@ import asyncio
 import contextlib
 import json
 import logging
+import time
+import urllib.error
+import urllib.request
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import TypeVar
+from urllib.parse import parse_qs, quote
 
-from pen_hub import capture, launcher
+from pen_hub import capture, launcher, owner, pages, webtext
 from pen_hub.camera import FRAME_BYTES
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.discovery import DiscoveryResponder
-from pen_hub.exports import LOOKUP_COLUMNS, WORD_COLUMNS, Column, csv_file, xlsx_file
+from pen_hub.exports import (
+    LOOKUP_COLUMNS,
+    MEMO_COLUMNS,
+    WORD_COLUMNS,
+    Column,
+    csv_file,
+    xlsx_file,
+)
 from pen_hub.http import Gate, HttpServer, Request, Response, Router, bearer_matches
 from pen_hub.memos import JsonlMemoStore
 from pen_hub.ports import Agent, ChatTurn, Memo, PhotoToText, SpeechToText
@@ -68,6 +83,10 @@ WELCOME_FOCUS = "家里的助手已就绪"
 BUSY_SPEECH = "我还在想，请稍等。"
 # Rows in one page of `GET /api/words` and `GET /api/history` when the caller names no limit.
 DEFAULT_LIMIT = 50
+# What a browser reaches without a session. It is how one signs in, and how one signs out.
+OPEN_PAGES = frozenset({"/", "/login", "/logout"})
+# As long as Hermes is given to answer /healthz.
+GATEWAY_PROBE_S = 3.0
 
 # main.rs:280-295 — the daemon's own defaults; pushing them keeps the two
 # voice slots pinned regardless of what the pen was configured with before.
@@ -78,7 +97,7 @@ KEY_BINDINGS = {"vol_up": "ptt_code_input", "vol_down": "ptt_agent_chat", "power
 MAX_LINE_BYTES = 32 * 1024 * 1024
 
 TurnHandler = Callable[["PenSession", bytes], Awaitable[None]]
-_Row = TypeVar("_Row", Lookup, Word)
+_Row = TypeVar("_Row", Lookup, Word, Memo)
 
 
 class PenSession:
@@ -133,10 +152,33 @@ class Hub:
             "agent": self._conversation_turn,
             "memo": self._memo_turn,
         }
-        self._router = Router(gate=_bearer_gate(settings.api_token))
+        self._sessions = owner.Sessions()
+        self._lockout = owner.Lockout()
+        if settings.owner_password_hash and not owner.is_a_hash(settings.owner_password_hash):
+            log.warning(
+                "PEN_HUB_OWNER_PASSWORD_HASH is not what python -m pen_hub.owner_hash "
+                "prints, so nobody can sign in. In the environment file it goes in "
+                "single quotes, because sh expands the $ signs."
+            )
+        self._router = Router(
+            gate=_owner_gate(settings.api_token, settings.owner_password_hash, self._sessions)
+        )
+        self._router.add("GET", "/", self._page_root)
+        self._router.add("POST", "/login", self._page_login)
+        self._router.add("POST", "/logout", self._page_logout)
+        self._router.add("GET", "/words", self._page_words)
+        self._router.add("GET", "/history", self._page_history)
+        self._router.add("GET", "/memos", self._page_memos)
+        self._router.add("GET", "/readaloud", self._page_readaloud)
+        self._router.add("POST", "/readaloud/text", self._page_speak_text)
+        self._router.add("POST", "/readaloud/link", self._page_preview)
+        self._router.add("POST", "/readaloud/again", self._page_speak_again)
+        self._router.add("GET", "/status", self._page_status)
         self._router.add("GET", "/healthz", self._api_healthz)
         self._router.add("GET", "/api/status", self._api_status)
         self._router.add("GET", "/api/memos", self._api_memos_get)
+        self._router.add("GET", "/api/memos/export.csv", self._api_memos_csv)
+        self._router.add("GET", "/api/memos/export.xlsx", self._api_memos_xlsx)
         self._router.add("POST", "/api/memos", self._api_memos_post)
         self._router.add("POST", "/api/speak", self._api_speak)
         self._router.add("POST", "/api/lookups", self._api_lookups_post)
@@ -373,6 +415,99 @@ class Hub:
     def _latest_pen(self) -> PenSession | None:
         return list(self._pens.values())[-1] if self._pens else None
 
+    def _signed_in(self, request: Request) -> bool:
+        return self._sessions.holds(_cookie(request, owner.COOKIE), time.monotonic())
+
+    async def _page_root(self, request: Request) -> Response:
+        then = _after_login(request.query.get("next", ""))
+        if self._signed_in(request):
+            return Response.redirect(then)
+        return pages.login(then=then)
+
+    async def _page_login(self, request: Request) -> Response:
+        form = _form(request.body)
+        then = _after_login(form.get("next", ""))
+        address = request.peer
+        now = time.monotonic()
+        if self._lockout.shut_out(address, now):
+            return pages.login(
+                then=then, refusal="shut_out", retry_after_s=self._lockout.retry_after(address, now)
+            )
+        # Right and wrong take the same scrypt, so the time a login takes tells a
+        # guesser nothing. It runs off the loop, where the pen does not wait for it.
+        known = await asyncio.to_thread(
+            owner.verifies, self.settings.owner_password_hash, form.get("passphrase", "")
+        )
+        if known:
+            self._lockout.forgiven(address)
+            return _let_in(then, self._sessions.open(time.monotonic()))
+        self._lockout.failed(address, time.monotonic())
+        return pages.login(then=then, refusal="wrong")
+
+    async def _page_logout(self, request: Request) -> Response:
+        self._sessions.close(_cookie(request, owner.COOKIE))
+        return Response(
+            303,
+            headers=(
+                ("Location", "/"),
+                ("Set-Cookie", f"{owner.COOKIE}=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/"),
+            ),
+        )
+
+    async def _page_words(self, request: Request) -> Response:
+        q, offset = _window(request.query)
+        return pages.words(await self._lookups.words(q), q=q, offset=offset)
+
+    async def _page_history(self, request: Request) -> Response:
+        q, offset = _window(request.query)
+        return pages.history(await self._lookups.history(q), q=q, offset=offset)
+
+    async def _page_memos(self, request: Request) -> Response:
+        _, offset = _window(request.query)
+        return pages.memos(await self._memos.matching(), offset=offset)
+
+    async def _page_readaloud(self, request: Request) -> Response:
+        pen = self._latest_pen()
+        return pages.read_aloud(
+            connected=pen is not None,
+            battery=pen.battery if pen else None,
+            pushed=await self._readalouds.recent(),
+            outcome=request.query.get("result", ""),
+        )
+
+    async def _page_speak_text(self, request: Request) -> Response:
+        text = _form(request.body).get("text", "").strip()
+        if not text:
+            return Response.redirect("/readaloud?result=empty")
+        return _after_reading(await self._pushed(text))
+
+    async def _page_preview(self, request: Request) -> Response:
+        url = _form(request.body).get("url", "").strip()
+        try:
+            text = await webtext.fetch(url)
+        except webtext.Unreadable:
+            return Response.redirect("/readaloud?result=bad-link")
+        return pages.preview(
+            url=url, text=text[: webtext.MAX_CHARS], cut=len(text) > webtext.MAX_CHARS
+        )
+
+    async def _page_speak_again(self, request: Request) -> Response:
+        wanted = _form(request.body).get("id", "")
+        kept = [item for item in await self._readalouds.recent() if item.id == wanted]
+        if not kept:
+            return Response.redirect("/readaloud?result=gone")
+        return _after_reading(await self._speak_on_pen(kept[0].text))
+
+    async def _page_status(self, request: Request) -> Response:
+        agent = self._agent
+        pen = self._latest_pen()
+        return pages.status(
+            connected=pen is not None,
+            battery=pen.battery if pen else None,
+            hermes=agent is not None and await agent.healthy(),
+            gateway=await _answered(self.settings.gateway_test_url),
+        )
+
     async def _api_status(self, request: Request) -> Response:
         pen = self._latest_pen()
         return Response.json(
@@ -402,17 +537,30 @@ class Hub:
         text = _usable_text(request.body)
         if text is None:
             return Response.json(422, {"error": 'the body needs a non-empty "text" string'})
+        chunks = await self._pushed(text)
+        if chunks is None:
+            return Response.json(409, {"error": "no pen is connected"})
+        return Response.json(202, {"chunks": chunks})
+
+    async def _speak_on_pen(self, text: str) -> int | None:
+        """Have the pen read `text`. Answers how many pieces it took, or None when no
+        pen is connected."""
         pen = self._latest_pen()
         if pen is None:
-            return Response.json(409, {"error": "no pen is connected"})
+            return None
         # The pen is half-duplex with no barge-in, so a read-aloud joins the
         # same one-voice-at-a-time rule a push-to-talk turn is admitted by.
         if pen.turn_task is not None:
             await pen.turn_task
-        chunks = await self._speak_to(pen, text)
-        # Kept once the pen has it, so that the 朗读 page lists what the pen really read.
-        await self._readalouds.add(text)
-        return Response.json(202, {"chunks": chunks})
+        return await self._speak_to(pen, text)
+
+    async def _pushed(self, text: str) -> int | None:
+        """Have the pen read `text`, and keep it once the pen has it, so that the 朗读
+        page lists what the pen really read. Reading a kept text again is not a push."""
+        chunks = await self._speak_on_pen(text)
+        if chunks is not None:
+            await self._readalouds.add(text)
+        return chunks
 
     async def _api_capture_wait(self, request: Request) -> Response:
         """The helper's long poll: held until a capture is waiting for its photo, or
@@ -497,6 +645,16 @@ class Hub:
             },
         )
 
+    async def _api_memos_csv(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._memos.matching, MEMO_COLUMNS, csv_file, "memos.csv"
+        )
+
+    async def _api_memos_xlsx(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._memos.matching, MEMO_COLUMNS, xlsx_file, "memos.xlsx"
+        )
+
     async def _api_words_csv(self, request: Request) -> Response:
         return await self._exported(
             request, self._lookups.words, WORD_COLUMNS, csv_file, "words.csv"
@@ -552,6 +710,9 @@ def _default_reader() -> PhotoToText | None:
     return VisionReader()
 
 
+_NO_BEARER = Response.json(401, {"error": "missing or wrong bearer token"})
+
+
 def _bearer_gate(token: str) -> Gate:
     """The router hook for the LAN door. With no token configured everything
     passes; with one, every /api/ request needs `Authorization: Bearer <token>`."""
@@ -561,9 +722,121 @@ def _bearer_gate(token: str) -> Gate:
             return None
         if bearer_matches(request.headers, token):
             return None
-        return Response.json(401, {"error": "missing or wrong bearer token"})
+        return _NO_BEARER
 
     return gate
+
+
+def _owner_gate(token: str, owner_hash: str, sessions: owner.Sessions) -> Gate:
+    """The router hook for the HTTP door, which the API and the owner's pages share.
+    The door reads each caller by what it carries:
+
+    - a program with the bearer token reaches `/api/` whatever else is configured;
+    - the owner's browser, signed in with its `pen_hub_owner` cookie, reaches the
+      pages and `/api/`;
+    - anybody else is sent to the login page. While no passphrase is configured
+      nobody can sign in, so every page is one line saying so, and so is `/api/`
+      for a browser. A program without a token keeps the door the hub has when
+      no token is set.
+
+    A request is read as a browser's when its User-Agent starts with `Mozilla/`,
+    which is how every mainstream browser introduces itself. `/healthz` is open.
+    """
+
+    programs = _bearer_gate(token)
+
+    def gate(request: Request) -> Response | None:
+        path = request.path
+        if path == "/healthz":
+            return None
+        on_api = path.startswith("/api/")
+        browser = _from_browser(request)
+        if on_api and token and programs(request) is None:
+            return None
+        if not owner_hash:
+            return programs(request) if on_api and not browser else pages.unconfigured()
+        signed_in = sessions.holds(_cookie(request, owner.COOKIE), time.monotonic())
+        if on_api:
+            if signed_in:
+                return None
+            return _NO_BEARER if not browser else Response.redirect("/")
+        if signed_in or path in OPEN_PAGES:
+            return None
+        return Response.redirect(_back_to_login(path))
+
+    return gate
+
+
+async def _answered(url: str) -> int | None:
+    """The status a GET on `url` is answered with, or None when nothing answers in time."""
+    try:
+        return await asyncio.to_thread(_status_of, url)
+    except OSError:
+        return None
+
+
+def _status_of(url: str) -> int:
+    try:
+        with urllib.request.urlopen(url, timeout=GATEWAY_PROBE_S) as response:
+            return response.status
+    except urllib.error.HTTPError as failure:
+        return failure.code
+
+
+def _after_reading(sent: int | None) -> Response:
+    """Back to the 推送朗读 page, which says how the reading went."""
+    return Response.redirect(f"/readaloud?result={'sent' if sent is not None else 'no-pen'}")
+
+
+def _let_in(then: str, token: str) -> Response:
+    # SameSite=Strict keeps the cookie off a request another site's page makes
+    # with this browser, which is what stops one from pushing a read-aloud.
+    return Response(
+        303,
+        headers=(
+            ("Location", then),
+            ("Set-Cookie", f"{owner.COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/"),
+        ),
+    )
+
+
+def _after_login(page: str) -> str:
+    """Where a login sends the browser. Only one of the backend's own pages, never a
+    path somebody put into a link."""
+    return page if page in pages.PAGES else pages.FIRST_PAGE
+
+
+def _back_to_login(path: str) -> str:
+    back = f"?next={quote(path)}" if path in pages.PAGES else ""
+    return f"/{back}"
+
+
+def _from_browser(request: Request) -> bool:
+    return request.headers.get("user-agent", "").casefold().startswith("mozilla/")
+
+
+def _cookie(request: Request, name: str) -> str:
+    """One cookie a browser sent. Empty when it sent none by that name."""
+    for part in request.headers.get("cookie", "").split(";"):
+        key, found, value = part.strip().partition("=")
+        if found and key == name:
+            return value
+    return ""
+
+
+def _form(body: bytes) -> dict[str, str]:
+    """The fields of a form a browser posted, each already unescaped."""
+    fields = parse_qs(body.decode("utf-8", errors="replace"))
+    return {name: values[0] for name, values in fields.items()}
+
+
+def _window(query: Mapping[str, str]) -> tuple[str, int]:
+    """A page's search and offset. A window that makes no sense is the first page."""
+    try:
+        q, _, offset = _search(query)
+    except ValueError:
+        return query.get("q", "").strip(), 0
+    return q, offset
 
 
 def _memo_json(memo: Memo) -> dict[str, str]:

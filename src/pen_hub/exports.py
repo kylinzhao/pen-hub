@@ -1,6 +1,7 @@
-"""The word book and the history as files: CSV, and Excel through openpyxl.
+"""The word book, the history and the memos as files: CSV, and Excel through
+openpyxl.
 
-Both carry every row of one search, in the order the list shows them. A
+Each carries every row of one search, in the order the list shows them. A
 time is written in the hub's own zone with its offset, because the person
 who opens the file reads it off the clock on the wall.
 """
@@ -35,6 +36,11 @@ LOOKUP_COLUMNS: tuple[Column, ...] = (
     ("text", lambda lookup: lookup.text),
     ("detail", lambda lookup: lookup.detail),
     ("source", lambda lookup: lookup.source),
+)
+
+MEMO_COLUMNS: tuple[Column, ...] = (
+    ("created_at", lambda memo: _wall_clock(memo.created_at)),
+    ("text", lambda memo: memo.text),
 )
 
 
