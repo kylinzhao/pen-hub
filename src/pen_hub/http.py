@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlsplit
@@ -22,6 +23,17 @@ log = logging.getLogger(__name__)
 
 REQUEST_READ_TIMEOUT_S = 10.0
 MAX_BODY_BYTES = 8 * 1024 * 1024
+
+
+def bearer_matches(headers: Mapping[str, str], token: str) -> bool:
+    """Whether the headers carry `token` as a bearer token. With no token configured
+    it is False for everyone, so a door that has no token is shut, not open."""
+    scheme, _, presented = headers.get("authorization", "").partition(" ")
+    return (
+        bool(token)
+        and scheme.casefold() == "bearer"
+        and hmac.compare_digest(presented.encode("utf-8"), token.encode("utf-8"))
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -29,18 +29,20 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from fastapi import FastAPI
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from starlette.requests import Request
 from starlette.routing import Route
 
 from pen_hub.config import Settings, settings_from_env
 from pen_hub.hermes import HermesAgent
+from pen_hub.http import bearer_matches
 from pen_hub.turns import fit_answer
 
 if TYPE_CHECKING:
@@ -182,6 +184,28 @@ async def _no_clock(_: Request) -> Response:
     return Response(status_code=404)
 
 
+async def _revival_status(request: Request) -> JSONResponse:
+    """Replaces revival_status (sogou_revival_server.py:945-955). Its answer carried
+    the last 40 entries of the gateway's log to any caller on all four ports, and
+    that log holds every question, transcript and translation. The entries now
+    go only to a caller that carries the hub's API token."""
+    st = request.app.state.revival
+    cfg = load_runtime_settings()
+    status: dict[str, Any] = {
+        "ok": True,
+        "uptime_sec": round(time.time() - st.started_at, 1),
+        "bound_ports": st.bound_ports,
+        "asr_backend": st.asr.backend_name,
+        "llm_configured": bool(cfg["gemini_api_key"] or cfg["openai_api_key"]),
+        "edge_tts_voice": cfg["edge_tts_voice"],
+        "counters": st.counters,
+    }
+    if bearer_matches(request.headers, settings.api_token):
+        status["recent_logs"] = list(st.recent_logs)
+    # A plain Route does not turn a dict into a response the way app.get did.
+    return JSONResponse(status)
+
+
 _upstream_app = upstream.create_revival_app
 
 
@@ -199,6 +223,9 @@ def create_revival_app(state: Any = None) -> FastAPI:
         i for i, route in enumerate(routes) if getattr(route, "path", None) == "/free/common/time"
     )
     routes[at] = Route("/free/common/time", _no_clock, methods=["GET", "POST"])
+    for path in ("/health", "/api/revival/status"):
+        at = next(i for i, route in enumerate(routes) if getattr(route, "path", None) == path)
+        routes[at] = Route(path, _revival_status, methods=["GET"])
     return app
 
 

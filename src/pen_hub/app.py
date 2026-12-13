@@ -38,7 +38,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hmac
 import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -50,7 +49,7 @@ from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.discovery import DiscoveryResponder
 from pen_hub.exports import LOOKUP_COLUMNS, WORD_COLUMNS, Column, csv_file, xlsx_file
-from pen_hub.http import Gate, HttpServer, Request, Response, Router
+from pen_hub.http import Gate, HttpServer, Request, Response, Router, bearer_matches
 from pen_hub.memos import JsonlMemoStore
 from pen_hub.ports import Agent, ChatTurn, Memo, PhotoToText, SpeechToText
 from pen_hub.readaloud import JsonlReadAloudStore, ReadAloud
@@ -560,10 +559,7 @@ def _bearer_gate(token: str) -> Gate:
     def gate(request: Request) -> Response | None:
         if not token or not request.path.startswith("/api/"):
             return None
-        scheme, _, presented = request.headers.get("authorization", "").partition(" ")
-        if scheme.casefold() == "bearer" and hmac.compare_digest(
-            presented.encode("utf-8"), token.encode("utf-8")
-        ):
+        if bearer_matches(request.headers, token):
             return None
         return Response.json(401, {"error": "missing or wrong bearer token"})
 
