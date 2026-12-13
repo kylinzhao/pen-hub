@@ -37,7 +37,12 @@ old=$(cat "$WORK/busy" 2>/dev/null)
 echo $$ > "$WORK/busy"
 trap 'rm -f "$WORK/busy"' EXIT
 
+# The journal goes with the copy, so SQLite can roll back a write that was in
+# progress. A copy that fails its check is left alone until the next minute.
+rm -f "$WORK/db.copy-journal"
+[ -f "$DB-journal" ] && cp "$DB-journal" "$WORK/db.copy-journal" 2>/dev/null
 cp "$DB" "$WORK/db.copy" 2>/dev/null || exit 0
+[ "$(sqlite3 "$WORK/db.copy" 'pragma integrity_check' 2>/dev/null)" = "ok" ] || exit 0
 while :; do
     last=$(cat "$CURSOR" 2>/dev/null)
     case "$last" in ''|*[!0-9]*) last=0 ;; esac
