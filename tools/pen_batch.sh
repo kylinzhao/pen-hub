@@ -32,6 +32,8 @@ PULL_DIR="${PULL_DIR:-/tmp/pen-lane/pull}"
 MAC_BACKUPS="${MAC_BACKUPS:-/Users/zhaoliang/guazi/work/sogou-wand/pen-backups}"
 PEN_BAK=/userdata/vibewand/pen-hub-bak
 DONE="PEN-BATCH-DONE"
+# The scratch directory is global because the EXIT trap runs outside the functions.
+SCRATCH=""
 
 log() { echo "[$(date '+%H:%M:%S')] $*"; }
 die() { echo "$*" >&2; exit 1; }
@@ -62,16 +64,16 @@ stage() {
   [ -n "$MAC_IP" ] || die "cannot determine Mac IP"
   lsof -nP -iTCP:9073 -sTCP:LISTEN >/dev/null 2>&1 || die "nothing serves on 9073: python3 -m http.server 9073 --bind 0.0.0.0 --directory $SERVE"
   rm -rf "${SERVE:?}/${name:?}"; mkdir -p "$SERVE/$name"
-  local tmp; tmp=$(mktemp -d -t pen_batch); trap 'rm -rf "$tmp"' EXIT
+  SCRATCH=$(mktemp -d -t pen_batch); trap 'rm -rf "$SCRATCH"' EXIT
   { echo "b=/tmp/pen-batch/$name; rm -rf \"\$b\"; mkdir -p \"\$b\" || exit 3"
     for i in "${IDX[@]}"; do
       echo "curl -fsS -m 120 -o \"\$b/$(basename "${LOCAL[$i]}")\" http://$MAC_IP:9073/$name/$i || { echo \"FETCH-FAILED $i rc=\$?\"; exit 3; }"
     done
     for i in "${IDX[@]}"; do echo "echo \"$i \$(sha256sum \"\$b/$(basename "${LOCAL[$i]}")\" | cut -c1-64)\""; done
     echo "echo $DONE; exit"
-  } >"$tmp/stage.sh"
+  } >"$SCRATCH/stage.sh"
   for i in "${IDX[@]}"; do cp "${LOCAL[$i]}" "$SERVE/$name/$i"; done
-  local out; out=$(sh_ "$(cat "$tmp/stage.sh")")
+  local out; out=$(sh_ "$(cat "$SCRATCH/stage.sh")")
   printf '%s\n' "$out" | grep -qx "$DONE" || { printf '%s\n' "$out"; die "the pen could not fetch the batch: nothing was written"; }
   local bad=0 i got
   for i in "${IDX[@]}"; do
@@ -108,7 +110,7 @@ echo $DONE; exit"
 
 cmd_apply() {
   stage
-  local tmp; tmp=$(mktemp -d -t pen_batch); trap 'rm -rf "$tmp"' EXIT
+  SCRATCH=$(mktemp -d -t pen_batch); trap 'rm -rf "$SCRATCH"' EXIT
   local i bn
   mkdir -p "$MAC_BACKUPS/$name"
   # The Mac's copy of what is on the pen now, pushed by the pen over Wi-Fi.
@@ -131,8 +133,8 @@ EOF
     done
     [ -f "$dir/post.sh" ] && cat "$dir/post.sh"
     echo "sync; echo $DONE; exit"
-  } >"$tmp/install.sh"
-  local out; out=$(sh_ "$(cat "$tmp/install.sh")")
+  } >"$SCRATCH/install.sh"
+  local out; out=$(sh_ "$(cat "$SCRATCH/install.sh")")
   printf '%s\n' "$out"
   local bad=0 got
   for i in "${IDX[@]}"; do
@@ -145,7 +147,7 @@ EOF
 }
 
 cmd_rollback() {
-  local tmp; tmp=$(mktemp -d -t pen_batch); trap 'rm -rf "$tmp"' EXIT
+  SCRATCH=$(mktemp -d -t pen_batch); trap 'rm -rf "$SCRATCH"' EXIT
   local i bn
   {
     for i in "${IDX[@]}"; do
@@ -156,8 +158,8 @@ EOF
     done
     [ -f "$dir/after-rollback.sh" ] && cat "$dir/after-rollback.sh"
     echo "sync; echo $DONE; exit"
-  } >"$tmp/rollback.sh"
-  sh_ "$(cat "$tmp/rollback.sh")"
+  } >"$SCRATCH/rollback.sh"
+  sh_ "$(cat "$SCRATCH/rollback.sh")"
 }
 
 case "$cmd" in
