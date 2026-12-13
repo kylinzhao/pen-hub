@@ -2,5 +2,6 @@
 # and the gateway's root CA, so none of what it builds is kept in git.
 hosts
 ca-certificates.crt
+manifest
 *.0
 *.1
