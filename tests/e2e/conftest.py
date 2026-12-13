@@ -38,18 +38,17 @@ async def hub_factory(hub_app, hermes, tmp_path) -> AsyncIterator[Callable[..., 
     started = []
 
     async def start(**overrides: object) -> object:
-        settings = Settings(
-            bind_host="127.0.0.1",
-            tcp_port=0,
-            discovery_udp_port=0,
-            http_port=0,
-            hermes_base_url=hermes.base_url,
-            hermes_api_key=hermes.api_key,
-            hermes_timeout_s=3.0,
-            memos_path=str(tmp_path / f"memos-{len(started)}.jsonl"),
-            **overrides,
-        )
-        hub = await hub_app.Hub.start(settings, asr=FakeASR())
+        defaults: dict[str, object] = {
+            "bind_host": "127.0.0.1",
+            "tcp_port": 0,
+            "discovery_udp_port": 0,
+            "http_port": 0,
+            "hermes_base_url": hermes.base_url,
+            "hermes_api_key": hermes.api_key,
+            "hermes_timeout_s": 3.0,
+            "memos_path": str(tmp_path / f"memos-{len(started)}.jsonl"),
+        }
+        hub = await hub_app.Hub.start(Settings(**{**defaults, **overrides}), asr=FakeASR())
         started.append(hub)
         return hub
 
