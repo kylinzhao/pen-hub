@@ -120,7 +120,8 @@ cmd_apply() {
     [ -f "$PULL_DIR/$name--$bn" ] && cp "$PULL_DIR/$name--$bn" "$MAC_BACKUPS/$name/$bn"
   done
   {
-    echo "set -e; b=/tmp/pen-batch/$name; bak=$PEN_BAK/$name; mkdir -p \"\$bak\"; trap 'echo FAILED near line \$LINENO' ERR"
+    # The pen's /bin/sh is busybox ash: no ERR trap, so a failure shows as the missing end line.
+    echo "set -e; b=/tmp/pen-batch/$name; bak=$PEN_BAK/$name; mkdir -p \"\$bak\""
     for i in "${IDX[@]}"; do
       bn=$(backup_name "${REMOTE[$i]}")
       cat <<EOF
