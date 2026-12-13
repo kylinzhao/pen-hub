@@ -1,0 +1,19 @@
+Run on 192.168.50.203 through Hermes (scripts/hermes_run.py), answer received 2026-12-14 01:36:49 on the dev Mac.
+Script sha256 (the envelope's own line): ea13d946887cc1ba34d71de2ba6c9ad2e4e3d79c2ddebdee7d992cc4e9df0eb6
+Output, verbatim between the envelope's sentinels:
+
+before:
+com.zhaoliang.pen-hub.hub pid=79422 last-exit=0; com.zhaoliang.pen-hub.gateway pid=79428 last-exit=0;
+tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790 udp: *:8767
+hub /healthz: {"hermes": "ok"} gateway probe: HTTP 204 01:35:47
+after bootout, nothing of ours listening: 0 port(s)
+after bootstrap:
+com.zhaoliang.pen-hub.hub pid=80777 last-exit=0; com.zhaoliang.pen-hub.gateway pid=80779 last-exit=0;
+tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790 udp: *:8767
+hub /healthz: {"hermes": "ok"} gateway probe: HTTP 204 01:36:16
+after kickstart -k:
+com.zhaoliang.pen-hub.hub pid=80982 last-exit=0; com.zhaoliang.pen-hub.gateway pid=80990 last-exit=0;
+tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790 udp: *:8767
+hub /healthz: {"hermes": "ok"} gateway probe: HTTP 204 01:36:44
+hub.log: hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+gateway.log: [SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)

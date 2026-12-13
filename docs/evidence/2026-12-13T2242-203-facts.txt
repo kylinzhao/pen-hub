@@ -1,0 +1,44 @@
+Run on 192.168.50.203 through Hermes (scripts/hermes_run.py), answer received 2026-12-13 22:42:06 on the dev Mac.
+Script sha256 (the envelope's own line): 57c8ab2211046b2daa22b94f6b76ec39175f94dc99134de8f370ab1f7d995ad2
+Output, verbatim between the envelope's sentinels:
+
+user=zhaoliang home=/Users/zhaoliang host=zhaoliagdeMBP28 shell=/bin/zsh cwd=/Users/zhaoliang/.hermes/hermes-agent
+ProductName:		macOS ProductVersion:		13.6.9 BuildVersion:		22G830  arch=x86_64
+uv=/Users/zhaoliang/.local/bin/uv
+git=/usr/bin/git
+ffmpeg=/usr/local/bin/ffmpeg
+openssl=/usr/local/bin/openssl
+python3.11=/usr/local/bin/python3.11
+python3=/usr/local/bin/python3
+pip3=/usr/local/bin/pip3
+say=/usr/bin/say
+uv 0.10.10 (8c730aaad 2026-03-13)
+/dev/disk1s2  1953902876 1405611784 523375784    73% 7254410 5233757840    0%   /System/Volumes/Data
+--- listeners
+*:1984 *:2283 *:5232 *:53 *:8000 *:8554 *:8642 *:8765 *:8788 *:8791 *:8799 *:8972 *:8990 *:9120 127.0.0.1:1025 127.0.0.1:1081 127.0.0.1:17890 127.0.0.1:19876 127.0.0.1:19877 127.0.0.1:19878 127.0.0.1:4709 127.0.0.1:49215 127.0.0.1:49379 127.0.0.1:49502 127.0.0.1:49853 127.0.0.1:52084 127.0.0.1:55085 127.0.0.1:55306 127.0.0.1:58702 127.0.0.1:58705 127.0.0.1:58707 127.0.0.1:59990 127.0.0.1:60198 127.0.0.1:61715 127.0.0.1:8088 127.0.0.1:9119 127.0.0.1:9223 192.168.50.203:8787 [::1]:1081 [::1]:9223 
+--- launch agents
+ai.hermes.gateway.plist ai.openclaw.gateway.plist.disabled com.ai-coding.cron.plist com.google.GoogleUpdater.wake.plist com.google.keystone.agent.plist com.google.keystone.xpcservice.plist com.moppy.hash-audit.plist com.moppy.nas-watchdog.plist com.moppy.probe.plist com.moppy.review-relay.plist com.moppy.review-state-snapshot.plist com.moppy.spots-sync.plist com.moppy.userdata-backup.plist com.qclaw.gold-price-daily.plist com.qclaw.gold-price-hourly.plist com.qclaw.weather-daily.plist com.synology.SynologyDrive.plist com.tencent.Lemon.trash.plist com.valvesoftware.steamclean.plist com.zhaoliang.boot-immich.plist com.zhaoliang.caffeinate-keepalive.plist com.zhaoliang.caldav-feishu-tick.plist com.zhaoliang.caldav.plist com.zhaoliang.camera-snapshot.plist com.zhaoliang.catchall-mail-tick.plist com.zhaoliang.cuoti-tracker.plist com.zhaoliang.hermes-dashboard-nginx.plist com.zhaoliang.hermes-dashboard.plist com.zhaoliang.octop-keepalive.plist com.zhaoliang.photos-gallery.plist com.zhaoliang.sing-box.plist homebrew.mxcl.mongodb-community@4.4.plist octop.plist space.zhaoliang.caldav-symlink-heal.plist 
+828	0	com.zhaoliang.caffeinate-keepalive
+99173	-15	com.zhaoliang.cuoti-tracker
+5362	-15	com.zhaoliang.photos-gallery
+57367	-9	com.zhaoliang.hermes-dashboard
+49355	-9	ai.hermes.gateway
+834	0	com.zhaoliang.caldav
+-	0	space.zhaoliang.caldav-symlink-heal
+-	0	com.zhaoliang.caldav-feishu-tick
+-	0	com.zhaoliang.boot-immich
+-	0	com.zhaoliang.octop-keepalive
+817	0	com.zhaoliang.hermes-dashboard-nginx
+819	0	com.zhaoliang.sing-box
+-	0	com.zhaoliang.catchall-mail-tick
+-	1	com.zhaoliang.camera-snapshot
+--- internet
+HTTP/2 200 
+HTTP/2 200 
+--- reaches the dev mac on 9072 (expect the pull server's refusal)
+434ab0725f04ec100a15291a000b98c64ac12a61f70eed98413ad912895d1660 14
+
+--- frameworks
+AVFoundation.framework Accelerate.framework Vision.framework VisionKit.framework 
+--- home
+/Users/zhaoliang/AIGC/ /Users/zhaoliang/Applications (Parallels)/ /Users/zhaoliang/Applications/ /Users/zhaoliang/CC/ /Users/zhaoliang/Desktop/ /Users/zhaoliang/Documents/ /Users/zhaoliang/Doubao/ /Users/zhaoliang/Downloads/ /Users/zhaoliang/Libraries/ /Users/zhaoliang/Library/ /Users/zhaoliang/Movies/ /Users/zhaoliang/Music/ /Users/zhaoliang/Nutstore Files/ /Users/zhaoliang/NutstoreCloudBridge/ /Users/zhaoliang/Oray/ /Users/zhaoliang/Parallels/ /Users/zhaoliang/Pictures/ /Users/zhaoliang/Postman/ /Users/zhaoliang/Public/ /Users/zhaoliang/Shared with me/ /Users/zhaoliang/Sunlogin Files/ /Users/zhaoliang/Sunlogin/ /Users/zhaoliang/SynologyDrive/ /Users/zhaoliang/VirtualBox VMs/ /Users/zhaoliang/bin/ 

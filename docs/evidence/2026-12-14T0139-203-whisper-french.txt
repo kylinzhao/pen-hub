@@ -1,0 +1,9 @@
+Run on 192.168.50.203 through Hermes (scripts/hermes_run.py), answer received 2026-12-14 01:39:14 on the dev Mac.
+Script sha256 (the envelope's own line): c15c5b4ac859b83aeac52c7f334a6bd1935d9169236bc520c01285510bed61f8
+Output, verbatim between the envelope's sentinels:
+
+voices: Kyoko ja_JP;Samantha en_US;Thomas fr_FR;Tingting zh_CN;
+clip: 2.342313 s
+model load 33.7 s; first decode 1.9 s (first segment at 0.0); warm decode 1.3 s
+heard: Bonjour, je voudrais un verre d'éo.
+wall 37 s in all, the model download included when it was not there
