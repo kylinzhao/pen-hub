@@ -68,3 +68,19 @@ by itself at 23:00:16.
 - How long a detached process survives a reboot of the server: launchd answers
   that for the services themselves, not for a shell script.
 - Whether Hermes's own terminal tool has an output limit below what it relays.
+
+## Two lessons from the first deploys (2026-12-14, 01:32 to 01:55)
+
+- **`launchctl bootout` returns before launchd has let the service go.** A `launchctl bootstrap` that
+  comes at once fails with exit 5. It did so twice in a row at 01:50 and 01:53, on the hub first and
+  on the gateway the second time. `deploy/203/apply.sh` now waits until `launchctl print` no longer
+  knows the label, and tries the bootstrap five times, two seconds apart.
+- **When a script fails part way, Hermes retries it and then repairs the server by hand.** It ran the
+  deploy script a second time on its own, and when that failed too it bootstrapped the gateway itself
+  and repeated the script's checks. The result was right, and the runner's verdict was NOT RUN, as it
+  should be for an output that no script printed. `scripts/hermes_run.py` now asks for one run and no
+  remedy beyond the script. The honest check is always the read-only `deploy/203/status.sh` afterwards:
+  at 01:55:41 it found release `d38dc482f7d7` with both services loaded and the pen connected.
+- The script's own EXIT trap deleted its log when errexit stopped it, so nothing between the sentinels
+  came back. A deploy that fails shows up only as NOT RUN; read the status script to learn what state
+  the server is in.
