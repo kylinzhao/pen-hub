@@ -7,9 +7,19 @@ The checkout's models/ is linked in, because the recogniser finds it by the
 same kind of relative path.
 """
 
+import zlib
 from pathlib import Path
 
 import pytest
+
+# One frame of the pen's camera with a line of Chinese and English in its strip,
+# zlib-compressed to fit the repository. scripts/make_camera_fixture.py renders it.
+CAMERA_FRAME = Path(__file__).parent / "fixtures" / "camera" / "one_line_zh_en.nv12.zlib"
+
+
+@pytest.fixture
+def camera_frame() -> bytes:
+    return zlib.decompress(CAMERA_FRAME.read_bytes())
 
 
 @pytest.fixture(autouse=True)
