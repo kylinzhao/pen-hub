@@ -8,13 +8,15 @@ way HermesAgent's HTTP does, because it would otherwise hold the event loop
 for the whole clip. Construction loads the model and blocks for seconds, so
 `Hub.start` builds this adapter in a worker thread too. A clip that carries
 no speech returns the empty string, which a voice turn answers with
-`turns.NOT_HEARD`.
+`turns.NOT_HEARD`. The revival gateway reuses the adapter from its own worker
+thread through `transcribe_blocking`.
 """
 
 from __future__ import annotations
 
 import asyncio
 import re
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -79,7 +81,10 @@ class SenseVoiceAsr:
             language=language,
             use_itn=USE_ITN,
         )
-        self._gate = asyncio.Lock()
+        # A thread lock and not an asyncio one, because the revival gateway
+        # decodes from the worker thread its WebSocket handler owns
+        # (pen_hub.revival), while the hub awaits from the event loop.
+        self._gate = threading.Lock()
 
     @classmethod
     def from_settings(cls, settings: Settings) -> SenseVoiceAsr:
@@ -90,11 +95,15 @@ class SenseVoiceAsr:
         )
 
     async def transcribe(self, wav: bytes) -> str:
+        return await asyncio.to_thread(self.transcribe_blocking, wav)
+
+    def transcribe_blocking(self, wav: bytes) -> str:
+        """The same transcript, for a caller that already runs off the event loop."""
         audio = parse_wav(wav)
         if not audio.pcm or _is_silent(audio):
             return ""
-        async with self._gate:
-            return await asyncio.to_thread(self._decode, audio)
+        with self._gate:
+            return self._decode(audio)
 
     def _decode(self, audio: PcmWav) -> str:
         # S16 LE to the float32 in [-1, 1) the recognizer feeds on.
