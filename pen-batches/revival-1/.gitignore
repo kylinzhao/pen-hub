@@ -1,0 +1,6 @@
+# make.sh <gateway ipv4> <certs dir> fills this batch from the factory files
+# and the gateway's root CA, so none of what it builds is kept in git.
+hosts
+ca-certificates.crt
+*.0
+*.1
