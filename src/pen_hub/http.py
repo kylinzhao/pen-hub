@@ -43,22 +43,33 @@ class Response:
 
 
 Handler = Callable[[Request], Awaitable[Response]]
+Gate = Callable[[Request], Response | None]
 
 
 class Router:
-    """Maps (method, path) to an async handler; anything unmatched is a 404."""
+    """Maps (method, path) to an async handler; anything unmatched is a 404.
 
-    def __init__(self) -> None:
+    The gate, when given, answers before the route table: a Response from it is
+    sent as-is and None lets the request through.
+    """
+
+    def __init__(self, gate: Gate | None = None) -> None:
         self._routes: dict[tuple[str, str], Handler] = {}
+        self._gate = gate
 
     def add(self, method: str, path: str, handler: Handler) -> None:
         self._routes[(method.upper(), path)] = handler
 
     async def dispatch(self, request: Request) -> Response:
-        handler = self._routes.get((request.method, request.path))
-        if handler is None:
-            return Response.json(404, {"error": f"no route for {request.method} {request.path}"})
         try:
+            if self._gate is not None:
+                refusal = self._gate(request)
+                if refusal is not None:
+                    return refusal
+            handler = self._routes.get((request.method, request.path))
+            if handler is None:
+                miss = f"no route for {request.method} {request.path}"
+                return Response.json(404, {"error": miss})
             return await handler(request)
         except Exception:
             log.exception("%s %s failed", request.method, request.path)

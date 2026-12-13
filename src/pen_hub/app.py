@@ -11,7 +11,9 @@ State and its single owners:
   writer of that file, touched only from the loop;
 - idempotency keys for `POST /api/memos` — `Hub._memo_keys_this_run`, at the HTTP
   boundary;
-- `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice.
+- `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice;
+- the API-token decision — `_bearer_gate(settings.api_token)`, installed on the
+  router; with no token configured it passes everything.
 
 Inbound pen messages go through `Hub._pen_handlers`, a table keyed by the
 contract type; push-to-talk modes go through the route tables in `_route`
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import logging
 from collections.abc import Awaitable, Callable
@@ -31,7 +34,7 @@ from collections.abc import Awaitable, Callable
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.discovery import DiscoveryResponder
-from pen_hub.http import HttpServer, Request, Response, Router
+from pen_hub.http import Gate, HttpServer, Request, Response, Router
 from pen_hub.memos import JsonlMemoStore
 from pen_hub.ports import Agent, ChatTurn, Memo, SpeechToText
 from pen_hub.turns import run_memo_turn, run_voice_turn
@@ -87,7 +90,7 @@ class Hub:
             "agent": self._conversation_turn,
             "memo": self._memo_turn,
         }
-        self._router = Router()
+        self._router = Router(gate=_bearer_gate(settings.api_token))
         self._router.add("GET", "/api/status", self._api_status)
         self._router.add("GET", "/api/memos", self._api_memos_get)
         self._router.add("POST", "/api/memos", self._api_memos_post)
@@ -286,6 +289,23 @@ class Hub:
             if self._memo_keys_this_run.get(key) is task:
                 del self._memo_keys_this_run[key]
             raise
+
+
+def _bearer_gate(token: str) -> Gate:
+    """The router hook for the LAN door. With no token configured everything
+    passes; with one, every /api/ request needs `Authorization: Bearer <token>`."""
+
+    def gate(request: Request) -> Response | None:
+        if not token or not request.path.startswith("/api/"):
+            return None
+        scheme, _, presented = request.headers.get("authorization", "").partition(" ")
+        if scheme.casefold() == "bearer" and hmac.compare_digest(
+            presented.encode("utf-8"), token.encode("utf-8")
+        ):
+            return None
+        return Response.json(401, {"error": "missing or wrong bearer token"})
+
+    return gate
 
 
 def _memo_json(memo: Memo) -> dict[str, str]:
