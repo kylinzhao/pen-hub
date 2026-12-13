@@ -1,0 +1,60 @@
+"""Hub settings. Each field can be overridden with PEN_HUB_<FIELD> in the environment."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, fields
+from typing import Literal, get_type_hints
+
+from pen_hub.contracts import wand
+
+CodeInputRoute = Literal["memo", "agent"]
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class Settings:
+    # Where the pen and other programs on the LAN reach the hub.
+    bind_host: str = "0.0.0.0"
+    tcp_port: int = wand.TCP_PORT
+    discovery_udp_port: int = wand.DISCOVERY_UDP_PORT
+    http_port: int = 8788
+
+    # Hermes speaks the OpenAI chat format
+    # (hermesagent.com/docs/user-guide/features/api-server).
+    hermes_base_url: str = "http://127.0.0.1:8642/v1"
+    hermes_api_key: str = ""
+    hermes_model: str = ""
+    # Every Hermes request is a full agent run, so this is longer than a plain chat call.
+    hermes_timeout_s: float = 60.0
+
+    # What a push-to-talk in code_input mode does. VOL+ sends this mode by default.
+    code_input_route: CodeInputRoute = "memo"
+    memos_path: str = "data/memos.jsonl"
+
+    # When set, /api/* requires `Authorization: Bearer <token>`.
+    # The pen's own port cannot carry one, so it stays open to the LAN.
+    api_token: str = ""
+
+
+def settings_from_env(env: Mapping[str, str] | None = None) -> Settings:
+    """Start from the defaults and apply the PEN_HUB_<FIELD> overrides found in `env`."""
+    source = os.environ if env is None else env
+    overrides: dict[str, object] = {}
+    hints = get_type_hints(Settings)
+    for f in fields(Settings):
+        raw = source.get(f"PEN_HUB_{f.name.upper()}")
+        if raw is not None:
+            overrides[f.name] = _parse(hints[f.name], raw, f.name)
+    return Settings(**overrides)
+
+
+def _parse(hint: object, raw: str, name: str) -> object:
+    try:
+        if hint is int:
+            return int(raw)
+        if hint is float:
+            return float(raw)
+    except ValueError:
+        raise ValueError(f"PEN_HUB_{name.upper()}={raw!r} is not a number") from None
+    return raw
