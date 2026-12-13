@@ -46,6 +46,9 @@ cp "$DB" "$WORK/db.copy" 2>/dev/null || exit 0
 while :; do
     last=$(cat "$CURSOR" 2>/dev/null)
     case "$last" in ''|*[!0-9]*) last=0 ;; esac
+    # A new database file numbers its rows from 1 again, below the last id the hub took.
+    top=$(sqlite3 "$WORK/db.copy" "select coalesce(max(id), 0) from history_table")
+    [ "$top" -lt "$last" ] && last=0
     sqlite3 "$WORK/db.copy" >"$WORK/body.json" "select json_object('lookups', json_group_array(json_object('pen_id', id, 'at', createTime, 'display', display, 'result', case when json_valid(description) then json(description) else null end))) from history_table where id > $last order by id limit $BATCH" || exit 0
     [ "$(wc -c <"$WORK/body.json" | tr -d ' ')" -gt 16 ] || exit 0
     newest=$(sqlite3 "$WORK/db.copy" "select max(id) from (select id from history_table where id > $last order by id limit $BATCH)")
