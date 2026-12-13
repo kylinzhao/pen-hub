@@ -44,7 +44,14 @@ from pen_hub import launcher
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.discovery import DiscoveryResponder
-from pen_hub.exports import LOOKUP_COLUMNS, WORD_COLUMNS, Column, csv_file, xlsx_file
+from pen_hub.exports import (
+    LOOKUP_COLUMNS,
+    MEMO_COLUMNS,
+    WORD_COLUMNS,
+    Column,
+    csv_file,
+    xlsx_file,
+)
 from pen_hub.http import Gate, HttpServer, Request, Response, Router
 from pen_hub.memos import JsonlMemoStore
 from pen_hub.ports import Agent, ChatTurn, Memo, SpeechToText
@@ -68,7 +75,7 @@ KEY_BINDINGS = {"vol_up": "ptt_code_input", "vol_down": "ptt_agent_chat", "power
 MAX_LINE_BYTES = 32 * 1024 * 1024
 
 TurnHandler = Callable[["PenSession", bytes], Awaitable[None]]
-_Row = TypeVar("_Row", Lookup, Word)
+_Row = TypeVar("_Row", Lookup, Word, Memo)
 
 
 class PenSession:
@@ -118,6 +125,8 @@ class Hub:
         self._router.add("GET", "/healthz", self._api_healthz)
         self._router.add("GET", "/api/status", self._api_status)
         self._router.add("GET", "/api/memos", self._api_memos_get)
+        self._router.add("GET", "/api/memos/export.csv", self._api_memos_csv)
+        self._router.add("GET", "/api/memos/export.xlsx", self._api_memos_xlsx)
         self._router.add("POST", "/api/memos", self._api_memos_post)
         self._router.add("POST", "/api/speak", self._api_speak)
         self._router.add("POST", "/api/lookups", self._api_lookups_post)
@@ -414,6 +423,16 @@ class Hub:
                 "limit": limit,
                 "offset": offset,
             },
+        )
+
+    async def _api_memos_csv(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._memos.matching, MEMO_COLUMNS, csv_file, "memos.csv"
+        )
+
+    async def _api_memos_xlsx(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._memos.matching, MEMO_COLUMNS, xlsx_file, "memos.xlsx"
         )
 
     async def _api_words_csv(self, request: Request) -> Response:
