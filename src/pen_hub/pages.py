@@ -101,10 +101,11 @@ a{color:inherit;text-underline-offset:.15em}
 table{width:100%;border-collapse:collapse}
 th,td{text-align:left;vertical-align:top;padding:.4rem .45rem;border-bottom:1px solid #eee5cf;
 overflow-wrap:anywhere}
-td.word{white-space:nowrap}
+td.word{white-space:nowrap;overflow-wrap:normal}
 th{font-size:.85rem;font-weight:600;color:#77684e;white-space:nowrap}
 .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .time{font-variant-numeric:tabular-nums;font-size:.9rem;color:#5d4f39}
+@media (min-width:22.5rem){.oneline{white-space:nowrap}}
 .nowrap{white-space:nowrap}
 .row{display:flex;gap:.5rem;margin:.8rem 0}
 .row input{flex:1;min-width:0}
@@ -114,7 +115,7 @@ label{display:block;margin-bottom:.3rem;font-size:.9rem;color:#5d4f39}
 textarea,input[type=search],input[type=url],input[type=password]{width:100%;padding:.55rem .7rem;
 font:inherit;color:inherit;background:#fff;border:1px solid #cdbc95;border-radius:.35rem}
 button{padding:.45rem 1.1rem;font:inherit;color:#fff;background:#5a4a31;border:0;
-border-radius:.35rem}
+border-radius:.35rem;white-space:nowrap}
 .row button{padding:.55rem .9rem}
 .stack button{margin-top:.7rem}
 .ghost{padding:0;font:inherit;font-size:.9rem;color:#3c3223;background:none;border:0;
@@ -383,12 +384,15 @@ def _excerpt(text: str) -> str:
 
 
 def _clock(moment: datetime) -> str:
-    """A time as the clock on the wall shows it, in the hub's own zone."""
+    """A time as the clock on the wall shows it, in the hub's own zone, and with its
+    year when the year is not this one. A short one holds one line wherever there is
+    room for it. A long one may break between the date and the time, so that a narrow
+    screen puts one under the other instead of cutting a column off."""
     local = moment.astimezone()
-    date, time = local.strftime("%m-%d"), local.strftime("%H:%M")
-    if local.year != datetime.now().year:
-        date = local.strftime("%Y-%m-%d")
-    return f'<span class="nowrap">{date}</span> <span class="nowrap">{time}</span>'
+    this_year = local.year == datetime.now().year
+    date = f"{local:%m-%d}" if this_year else f"{local:%Y-%m-%d}"
+    pieces = f'<span class="nowrap">{date}</span> <span class="nowrap">{local:%H:%M}</span>'
+    return f'<span class="oneline">{pieces}</span>' if this_year else pieces
 
 
 def _page(body: str, *, title: str = TITLE, status: int = 200, headers: tuple = ()) -> Response:
