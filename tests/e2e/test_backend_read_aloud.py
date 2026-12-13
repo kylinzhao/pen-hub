@@ -5,11 +5,14 @@ The pen's half, its 朗读 page, is checked in test_launcher.py.
 """
 
 import asyncio
+import html
 import json
-from collections.abc import AsyncIterator
+import re
+from collections.abc import AsyncIterator, Callable
 
 import pytest
 
+from pen_hub import webtext
 from pen_hub.contracts import wand
 from sim.pen_sim import PenSim
 from tests.browser import BEHIND_THE_DOOR, TOKEN, get, post, shown, sign_in, table_on
@@ -18,6 +21,20 @@ from tests.http import call
 SENTENCE = "春天来了，小燕子从南方飞回来了，它在屋檐下搭了一个窝。"
 TWO_HUNDRED = (SENTENCE * 10)[:199] + "。"
 A_SCRIPT = "<script>读不出这一段</script>"
+
+# A story as a site serves it, with a style, a script and a bar of links around it.
+A_STORY = (
+    '<!doctype html><html><head><meta charset="utf-8"><title>小马过河</title>'
+    '<style>.x::after{content: "样式里的字"}</style>'
+    '<script>var hidden = "脚本里的字"; document.write("<p>脚本写出来的段落</p>");</script>'
+    '</head><body><nav><a href="/">首页</a> <a href="/stories">故事</a></nav>'
+    "<h1>小马过河</h1><p>马棚里住着一匹老马和一匹小马。</p>"
+    "<p>小马 &amp; 妈妈来到河边。&lt;script&gt;这不是脚本&lt;/script&gt;</p></body></html>"
+)
+ITS_TEXT = (
+    "首页 故事\n小马过河\n马棚里住着一匹老马和一匹小马。\n"
+    "小马 & 妈妈来到河边。<script>这不是脚本</script>"
+)
 
 
 @pytest.fixture
@@ -143,3 +160,107 @@ async def test_a_pushed_text_with_markup_in_it_is_shown_as_text(signed_in):
 
     assert "<script>" not in page.text
     assert table_on(page.text, 3) == [[shown(item["created_at"]), A_SCRIPT, "再读一遍"]]
+
+
+@pytest.fixture
+async def site() -> AsyncIterator[Callable[[str], str]]:
+    """A website on loopback: a story, a story too long to show whole, and a picture.
+    Answers where a path is to be found."""
+    long_story = "<html><body>" + f"<p>{SENTENCE}</p>" * 100 + "</body></html>"
+    pages = {
+        "/story": ("text/html; charset=utf-8", A_STORY.encode("utf-8")),
+        "/long": ("text/html; charset=utf-8", long_story.encode("utf-8")),
+        "/picture": ("image/png", b"\x89PNG\r\n\x1a\n"),
+    }
+
+    async def answer(reader, writer) -> None:
+        head = (await reader.readuntil(b"\r\n\r\n")).decode("latin-1")
+        wanted = head.split(" ", 2)[1].split("?", 1)[0]
+        kind, body = pages.get(wanted, ("text/html; charset=utf-8", "<p>没有这一页</p>".encode()))
+        reply = f"HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {len(body)}\r\n\r\n"
+        writer.write(reply.encode("latin-1") + body)
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(answer, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        yield lambda path: f"http://127.0.0.1:{port}{path}"
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+def held_in(preview: str) -> str:
+    """The text a preview page holds, as the owner would confirm it."""
+    [held] = re.findall(r'<textarea name="text" rows="14">(.*?)</textarea>', preview, flags=re.S)
+    return html.unescape(held)
+
+
+async def test_a_link_becomes_a_preview_and_the_pen_hears_nothing_yet(signed_in, site):
+    _, browser, pen = signed_in
+
+    preview = await post(browser, "/readaloud/link", url=site("/story"))
+
+    assert preview.status == 200
+    assert held_in(preview.text) == ITS_TEXT
+    assert "样式里的字" not in preview.text and "脚本里的字" not in preview.text
+    assert '<form method="post" action="/readaloud/text"' in preview.text, "confirmed by a form"
+    assert pen.spoken() == [], "the pen waits for the owner"
+
+
+async def test_confirming_the_preview_makes_the_pen_read_what_the_owner_left(signed_in, site):
+    hub, browser, pen = signed_in
+    preview = await post(browser, "/readaloud/link", url=site("/story"))
+    left_by_the_owner = held_in(preview.text).splitlines()[2]
+
+    answer = await post(browser, "/readaloud/text", text=left_by_the_owner)
+
+    assert answer.location == "/readaloud?result=sent"
+    await pen.eventually(lambda: pen.spoken())
+    assert "".join(pen.spoken()) == left_by_the_owner
+    assert [item["text"] for item in await pushed(hub)] == [left_by_the_owner]
+
+
+async def test_a_story_too_long_to_show_whole_is_cut_at_2000_characters(signed_in, site):
+    _, browser, pen = signed_in
+
+    preview = await post(browser, "/readaloud/link", url=site("/long"))
+
+    assert len(held_in(preview.text)) == webtext.MAX_CHARS == 2000
+    assert "只取了前 2000 字" in preview.text
+    assert pen.spoken() == []
+
+
+async def test_a_preview_shows_markup_as_text(signed_in, site):
+    _, browser, _ = signed_in
+
+    preview = await post(browser, "/readaloud/link", url=site("/story?q=") + "<b>bold</b>")
+
+    assert preview.status == 200
+    assert "<script>这不是脚本" not in preview.text and "<b>bold</b>" not in preview.text
+    assert "&lt;script&gt;这不是脚本&lt;/script&gt;" in preview.text
+    assert "&lt;b&gt;bold&lt;/b&gt;" in preview.text
+
+
+@pytest.mark.parametrize(
+    "what", ["a-picture", "a-file-on-the-hub", "a-page-nobody-answers", "nothing"]
+)
+async def test_a_link_with_nothing_to_read_says_so_and_the_pen_hears_nothing(signed_in, site, what):
+    _, browser, pen = signed_in
+    url = {
+        "a-picture": site("/picture"),
+        "a-file-on-the-hub": "file:///etc/hosts",
+        "a-page-nobody-answers": site("/nope").replace("127.0.0.1", "127.0.0.2"),
+        "nothing": "",
+    }[what]
+
+    answer = await post(browser, "/readaloud/link", url=url)
+    page = await get(browser, answer.location)
+
+    assert answer.location == "/readaloud?result=bad-link"
+    assert "打不开" in page.text
+    assert "127.0.0.1" not in page.text and "etc/hosts" not in page.text, (
+        "the address is not echoed"
+    )
+    assert pen.spoken() == []

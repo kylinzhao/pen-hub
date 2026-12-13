@@ -51,6 +51,7 @@ OUTCOMES = {
     "no-pen": "笔没有连接，这一段没有读。",
     "empty": "没有可以读的文字。",
     "gone": "这一条内容已经不在了。",
+    "bad-link": "这个链接打不开，或者里面没有可以读的文字。",
 }
 EXCERPT_CHARS = 60
 
@@ -104,6 +105,7 @@ th{font-size:.85rem;font-weight:600;color:#77684e;white-space:nowrap}
 .row{display:flex;gap:.5rem;margin:.8rem 0}
 .row input{flex:1;min-width:0}
 .stack{max-width:22rem}
+.wide{max-width:none}
 label{display:block;margin-bottom:.3rem;font-size:.9rem;color:#5d4f39}
 textarea,input[type=search],input[type=url],input[type=password]{width:100%;padding:.55rem .7rem;
 font:inherit;color:inherit;background:#fff;border:1px solid #cdbc95;border-radius:.35rem}
@@ -116,7 +118,7 @@ text-decoration:underline}
 .act{white-space:nowrap}
 button.small{padding:.2rem .75rem;font-size:.9rem}
 .stack textarea{resize:vertical;min-height:7rem}
-.tools{font-size:.9rem;color:#5d4f39}
+.tools{font-size:.9rem;color:#5d4f39;overflow-wrap:anywhere}
 .notice{padding:.5rem .8rem;background:#f3e3ba;border-radius:.35rem}
 .empty{color:#6c5d44}
 .alone{margin:2.5rem 1rem;font-size:1.05rem}
@@ -210,7 +212,11 @@ def read_aloud(
         '<form method="post" action="/readaloud/text" class="stack">\n'
         '<label for="text">一段文字</label>\n'
         '<textarea id="text" name="text" rows="6" required></textarea>\n'
-        '<button type="submit">让笔朗读</button>\n</form>'
+        '<button type="submit">让笔朗读</button>\n</form>\n'
+        '<form method="post" action="/readaloud/link" class="stack">\n'
+        '<label for="url">或者一个链接，先预览，确认之后笔才读</label>\n'
+        '<input id="url" type="url" name="url" placeholder="https://" required>\n'
+        '<button type="submit">取来预览</button>\n</form>'
     )
     body = [f'<p class="pen">{pen}</p>', form, "<h2>已推送的内容</h2>"]
     if outcome in OUTCOMES:
@@ -234,6 +240,20 @@ def read_aloud(
     else:
         body.append('<p class="empty">还没有推送过内容。</p>')
     return _page(_frame("/readaloud", "\n".join(body)), title=PAGES["/readaloud"])
+
+
+def preview(*, url: str, text: str, cut: bool) -> Response:
+    """The text taken from a link, to be confirmed, cut or corrected before the pen reads it."""
+    length = f"内容较长，只取了前 {len(text)} 字。" if cut else f"一共 {len(text)} 字。"
+    body = (
+        "<h2>预览</h2>\n"
+        f'<p class="tools">来自 {esc(url)}。{length}可以先改一改，确认之后笔才开始读。</p>\n'
+        '<form method="post" action="/readaloud/text" class="stack wide">\n'
+        f'<textarea name="text" rows="14">{esc(text)}</textarea>\n'
+        '<button type="submit">确认，让笔朗读</button>\n</form>\n'
+        '<p><a href="/readaloud">不读了，回去</a></p>'
+    )
+    return _page(_frame("/readaloud", body), title=PAGES["/readaloud"])
 
 
 def _list(

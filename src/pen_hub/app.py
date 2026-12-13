@@ -46,7 +46,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import TypeVar
 from urllib.parse import parse_qs, quote
 
-from pen_hub import launcher, owner, pages
+from pen_hub import launcher, owner, pages, webtext
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.discovery import DiscoveryResponder
@@ -142,6 +142,7 @@ class Hub:
         self._router.add("GET", "/memos", self._page_memos)
         self._router.add("GET", "/readaloud", self._page_readaloud)
         self._router.add("POST", "/readaloud/text", self._page_speak_text)
+        self._router.add("POST", "/readaloud/link", self._page_preview)
         self._router.add("POST", "/readaloud/again", self._page_speak_again)
         self._router.add("GET", "/healthz", self._api_healthz)
         self._router.add("GET", "/api/status", self._api_status)
@@ -416,6 +417,16 @@ class Hub:
         if not text:
             return Response.redirect("/readaloud?result=empty")
         return _after_reading(await self._pushed(text))
+
+    async def _page_preview(self, request: Request) -> Response:
+        url = _form(request.body).get("url", "").strip()
+        try:
+            text = await webtext.fetch(url)
+        except webtext.Unreadable:
+            return Response.redirect("/readaloud?result=bad-link")
+        return pages.preview(
+            url=url, text=text[: webtext.MAX_CHARS], cut=len(text) > webtext.MAX_CHARS
+        )
 
     async def _page_speak_again(self, request: Request) -> Response:
         wanted = _form(request.body).get("id", "")
