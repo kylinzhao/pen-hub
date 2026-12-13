@@ -65,6 +65,15 @@ class Settings:
     # Every text pushed through /api/speak: the pen's 朗读 page.
     readaloud_path: str = "data/readaloud.jsonl"
 
+    # 识图朗读 (brief R10). The helper's request for work is held open this many
+    # seconds before it is told that none is wanted. Once the screen has asked, a
+    # photo is waited for this many seconds: one capture and its upload over the
+    # house Wi-Fi take a few.
+    capture_wait_s: int = 30
+    capture_timeout_s: int = 12
+    # tts.rs:247-268: the pen cuts speech at this many characters.
+    capture_max_chars: int = wand.PEN_SPEECH_MAX_CHARS
+
     # Speech-to-text: sherpa-onnx SenseVoiceSmall int8. The directory holds
     # model.int8.onnx and tokens.txt; a relative path resolves against the
     # process's working directory. `auto` lets the model pick the language

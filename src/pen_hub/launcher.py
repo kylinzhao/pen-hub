@@ -7,7 +7,8 @@ the screen wants:
 
 - `launcher:<list>` or `launcher:<list>:<page>` put one page of that list on
   the screen, the first page when none is named;
-- `read:<id>`, `word:<id>`, `history:<id>` have the pen read that entry.
+- `read:<id>`, `word:<id>`, `history:<id>` have the pen read that entry;
+- `launcher:capture` has the pen read the line its camera is on (pen_hub.capture).
 
 The hub shapes the screen only through `state`. Its `conversations` array
 reaches the QML with every string stripped of the glyphs the pen's font lacks
@@ -32,6 +33,13 @@ SUB_CHARS = 28
 READING_FOCUS = "正在朗读"
 NOTHING_YET = "还没有记录"
 
+# The capture page's own words (pen-ui/Main.qml): what to call it, what it
+# shows while the hub waits for the photo, and after it read the line or did not.
+CAPTURE_TITLE = "识图朗读"
+LOOKING_FOCUS = "正在看，请拿稳"
+READ_FOCUS = "我读到的是"
+UNREAD_FOCUS = "没有看清，再拍一次"
+
 _PAGE_NUMBER = re.compile(r"[1-9][0-9]*")
 _CUT_MARKS = "，。、；：,!?:; "
 
@@ -52,7 +60,12 @@ class ReadEntry:
     id: str
 
 
-Intent = ShowPage | ReadEntry
+@dataclass(frozen=True, kw_only=True, slots=True)
+class TakePhoto:
+    """`launcher:capture`: have the pen read the line its camera is on."""
+
+
+Intent = ShowPage | ReadEntry | TakePhoto
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -127,14 +140,21 @@ _LIST_OF_ROW_PREFIX = {which.row_prefix: name for name, which in LISTS.items()}
 
 
 def intent_of(switch_id: str) -> Intent | None:
-    """What the screen asked for. None when the id names nothing, and the hub lets it pass."""
+    """What the screen asked for. None when the id names nothing, and the hub lets it pass.
+
+    An entry's id is everything after the row's first colon. A lookup's own id
+    holds colons, as in `history:12:2026-12-13 22:17:11`, so a word book row
+    goes back to the hub as `word:history:12:2026-12-13 22:17:11`."""
     parts = switch_id.split(":")
+    if parts == ["launcher", "capture"]:
+        return TakePhoto()
     if parts[0] == "launcher" and len(parts) in (2, 3) and parts[1] in LISTS:
         page = parts[2] if len(parts) == 3 else "1"
         if _PAGE_NUMBER.fullmatch(page):
             return ShowPage(list=parts[1], number=int(page))
-    if len(parts) == 2 and parts[0] in _LIST_OF_ROW_PREFIX and parts[1]:
-        return ReadEntry(list=_LIST_OF_ROW_PREFIX[parts[0]], id=parts[1])
+    row, _, identity = switch_id.partition(":")
+    if row in _LIST_OF_ROW_PREFIX and identity:
+        return ReadEntry(list=_LIST_OF_ROW_PREFIX[row], id=identity)
     return None
 
 

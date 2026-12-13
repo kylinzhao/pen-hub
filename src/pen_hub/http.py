@@ -14,7 +14,7 @@ import contextlib
 import json
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlsplit
 
@@ -32,6 +32,8 @@ class Request:
     body: bytes
     # Each query parameter's first value, already unescaped.
     query: dict[str, str] = field(default_factory=dict)
+    # What follows the path of a route that ends in `/*`.
+    rest: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +56,9 @@ Gate = Callable[[Request], Response | None]
 class Router:
     """Maps (method, path) to an async handler; anything unmatched is a 404.
 
+    A path ending in `/*` takes everything under it, and the handler finds what
+    follows that path in `Request.rest`.
+
     The gate, when given, answers before the route table: a Response from it is
     sent as-is and None lets the request through.
     """
@@ -73,12 +78,27 @@ class Router:
                     return refusal
             handler = self._routes.get((request.method, request.path))
             if handler is None:
+                request, handler = self._under(request)
+            if handler is None:
                 miss = f"no route for {request.method} {request.path}"
                 return Response.json(404, {"error": miss})
             return await handler(request)
         except Exception:
             log.exception("%s %s failed", request.method, request.path)
             return Response.json(500, {"error": "the hub mishandled this request"})
+
+    def _under(self, request: Request) -> tuple[Request, Handler | None]:
+        """The route whose `/*` path the request falls under, with the rest of its path attached."""
+        for (method, path), handler in self._routes.items():
+            under = path.removesuffix("*")
+            if (
+                path != under
+                and method == request.method
+                and request.path.startswith(under)
+                and request.path != under
+            ):
+                return replace(request, rest=request.path[len(under) :]), handler
+        return request, None
 
 
 class HttpServer:
