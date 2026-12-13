@@ -9,6 +9,8 @@ State and its single owners:
   by the hub because Hermes is stateless;
 - the memo file — a `JsonlMemoStore` on `settings.memos_path`, the only
   writer of that file, touched only from the loop;
+- the lookup log — a `JsonlLookupStore` on `settings.lookups_path`, its only
+  writer, touched only from the loop;
 - idempotency keys for `POST /api/memos` — `Hub._memo_keys_this_run`, at the HTTP
   boundary;
 - `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice;
@@ -31,7 +33,8 @@ import contextlib
 import hmac
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from typing import TypeVar
 
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
@@ -39,12 +42,15 @@ from pen_hub.discovery import DiscoveryResponder
 from pen_hub.http import Gate, HttpServer, Request, Response, Router
 from pen_hub.memos import JsonlMemoStore
 from pen_hub.ports import Agent, ChatTurn, Memo, SpeechToText
+from pen_hub.records import JsonlLookupStore, Lookup, Word, lookups_from_json
 from pen_hub.turns import run_memo_turn, run_voice_turn
 
 log = logging.getLogger(__name__)
 
 WELCOME_FOCUS = "家里的助手已就绪"
 BUSY_SPEECH = "我还在想，请稍等。"
+# Rows in one page of `GET /api/words` and `GET /api/history` when the caller names no limit.
+DEFAULT_LIMIT = 50
 
 # main.rs:280-295 — the daemon's own defaults; pushing them keeps the two
 # voice slots pinned regardless of what the pen was configured with before.
@@ -55,6 +61,7 @@ KEY_BINDINGS = {"vol_up": "ptt_code_input", "vol_down": "ptt_agent_chat", "power
 MAX_LINE_BYTES = 32 * 1024 * 1024
 
 TurnHandler = Callable[["PenSession", bytes], Awaitable[None]]
+_Row = TypeVar("_Row", Lookup, Word)
 
 
 class PenSession:
@@ -82,6 +89,7 @@ class Hub:
         self._stopped = False
         self._memos = JsonlMemoStore(settings.memos_path)
         self._memo_keys_this_run: dict[str, asyncio.Task[Memo]] = {}
+        self._lookups = JsonlLookupStore(settings.lookups_path)
         self._pen_handlers: dict[type, Callable[[PenSession, wand.PenMessage], Awaitable[None]]] = {
             wand.Hello: self._on_hello,
             wand.Heartbeat: self._on_heartbeat,
@@ -98,6 +106,9 @@ class Hub:
         self._router.add("GET", "/api/memos", self._api_memos_get)
         self._router.add("POST", "/api/memos", self._api_memos_post)
         self._router.add("POST", "/api/speak", self._api_speak)
+        self._router.add("POST", "/api/lookups", self._api_lookups_post)
+        self._router.add("GET", "/api/words", self._api_words)
+        self._router.add("GET", "/api/history", self._api_history)
         self._http = HttpServer(self._router)
         self._tcp_server: asyncio.AbstractServer | None = None
         self._discovery_transport: asyncio.DatagramTransport | None = None
@@ -122,6 +133,7 @@ class Hub:
             local_addr=(settings.bind_host, settings.discovery_udp_port),
         )
         await hub._memos.load()
+        await hub._lookups.load()
         await hub._http.start(settings.bind_host, settings.http_port)
         log.info(
             "hub up: tcp=%d discovery=%d http=%s", hub.tcp_port, hub.discovery_port, hub.http_url
@@ -304,6 +316,44 @@ class Hub:
                 del self._memo_keys_this_run[key]
             raise
 
+    async def _api_lookups_post(self, request: Request) -> Response:
+        # The batch is read whole before a line is written, so one bad record
+        # leaves the log untouched.
+        try:
+            lookups = lookups_from_json(_json_body(request.body))
+        except ValueError as problem:
+            return Response.json(422, {"error": str(problem)})
+        added, known = await self._lookups.add_many(lookups)
+        return Response.json(200, {"added": added, "known": known})
+
+    async def _api_words(self, request: Request) -> Response:
+        return await self._listed(request, "words", self._lookups.words, _word_json)
+
+    async def _api_history(self, request: Request) -> Response:
+        return await self._listed(request, "history", self._lookups.history, _lookup_json)
+
+    async def _listed(
+        self,
+        request: Request,
+        name: str,
+        rows_of: Callable[[str], Awaitable[Sequence[_Row]]],
+        row_json: Callable[[_Row], dict[str, object]],
+    ) -> Response:
+        try:
+            q, limit, offset = _search(request.query)
+        except ValueError as problem:
+            return Response.json(422, {"error": str(problem)})
+        rows = await rows_of(q)
+        return Response.json(
+            200,
+            {
+                name: [row_json(row) for row in rows[offset : offset + limit]],
+                "total": len(rows),
+                "limit": limit,
+                "offset": offset,
+            },
+        )
+
 
 def _default_asr(settings: Settings) -> SpeechToText:
     from pen_hub.sensevoice import SenseVoiceAsr
@@ -335,6 +385,47 @@ def _memo_json(memo: Memo) -> dict[str, str]:
         "source": memo.source,
         "created_at": memo.created_at.isoformat(),
     }
+
+
+def _lookup_json(lookup: Lookup) -> dict[str, object]:
+    return {
+        "id": lookup.id,
+        "kind": lookup.kind,
+        "text": lookup.text,
+        "detail": lookup.detail,
+        "looked_up_at": lookup.looked_up_at.isoformat(),
+        "source": lookup.source,
+    }
+
+
+def _word_json(word: Word) -> dict[str, object]:
+    return {
+        "id": word.id,
+        "text": word.text,
+        "detail": word.detail,
+        "first_seen": word.first_seen.isoformat(),
+        "last_seen": word.last_seen.isoformat(),
+        "times": word.times,
+    }
+
+
+def _search(query: Mapping[str, str]) -> tuple[str, int, int]:
+    """`q`, `limit` and `offset` of a list request. Raises ValueError naming a wrong one."""
+    try:
+        limit = int(query.get("limit") or DEFAULT_LIMIT)
+        offset = int(query.get("offset") or 0)
+    except ValueError:
+        raise ValueError("limit and offset must be whole numbers") from None
+    if limit < 0 or offset < 0:
+        raise ValueError("limit and offset must be 0 or more")
+    return query.get("q", "").strip(), limit, offset
+
+
+def _json_body(body: bytes) -> object:
+    try:
+        return json.loads(body)
+    except ValueError:
+        raise ValueError("the body is not JSON") from None
 
 
 def _usable_text(body: bytes) -> str | None:
