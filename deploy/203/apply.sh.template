@@ -28,10 +28,17 @@ for svc in hub gateway; do
   mkdir -p $HOME/Library/LaunchAgents
   sed "s|__HOME__|$HOME|g" $REL/deploy/203/$LABEL.plist >$PLIST.new && mv -f $PLIST.new $PLIST
   launchctl bootout gui/$UID_/$LABEL 2>/dev/null || true
-  launchctl bootstrap gui/$UID_ $PLIST
+  # bootout returns before launchd has let the service go, and a bootstrap that
+  # comes too soon fails with exit 5 (measured 2026-12-14 01:50: twice in a row).
+  n=0; while launchctl print gui/$UID_/$LABEL >/dev/null 2>&1 && [ $n -lt 15 ]; do sleep 1; n=$((n + 1)); done
+  n=0; until launchctl bootstrap gui/$UID_ $PLIST 2>/dev/null; do
+    n=$((n + 1)); [ $n -lt 5 ] || { echo "bootstrap $LABEL failed $n times"; exit 7; }; sleep 2
+  done
 done
 echo "release $SHA installed (was $before); env $(stat -f '%Sp %z bytes' $R/shared/env)"
-sleep 4
+# The hub loads the speech model before it listens; on the server that took under 30 s.
+n=0; until curl -s -m 2 http://127.0.0.1:8790/healthz | grep -q hermes || [ $n -ge 45 ]; do sleep 1; n=$((n + 1)); done
+echo "hub answered /healthz after ${n} s"
 launchctl list | grep 'com.zhaoliang.pen-hub' | awk '{print "launchd: " $3 " pid=" $1 " last-exit=" $2}'
 echo "listening: $(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk '{print $9}' | grep -E ':(80|443|8766|8767|8780|8783|8790)$' | sort -u | tr '\n' ' ')"
 echo "hub /healthz: $(curl -s -m 4 http://127.0.0.1:8790/healthz)"
