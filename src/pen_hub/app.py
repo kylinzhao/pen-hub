@@ -1,0 +1,181 @@
+"""The Hub: one event loop owning the pen transports, the HTTP door and the voice turn.
+
+State and its single owners:
+
+- the pen connection (writer, peer, battery, mode) — a `PenSession`, held in
+  `Hub._pens`, touched only from the loop, so there are no locks;
+- whether a turn is in flight — `PenSession.turn_task`, one per session;
+- the conversation history — `PenSession.history`, one list per pen, carried
+  by the hub because Hermes is stateless;
+- `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice.
+
+Inbound pen messages go through `Hub._pen_handlers`, a table keyed by the
+contract type. Anything with no entry is ignored, which is how the pen daemon
+behaves too.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import Awaitable, Callable
+
+from pen_hub.config import Settings
+from pen_hub.contracts import wand
+from pen_hub.discovery import DiscoveryResponder
+from pen_hub.http import HttpServer, Request, Response, Router
+from pen_hub.ports import SpeechToText
+
+log = logging.getLogger(__name__)
+
+WELCOME_FOCUS = "家里的助手已就绪"
+
+# main.rs:280-295 — the daemon's own defaults; pushing them keeps the two
+# voice slots pinned regardless of what the pen was configured with before.
+KEY_BINDINGS = {"vol_up": "ptt_code_input", "vol_down": "ptt_agent_chat", "power": ""}
+
+# One ptt_audio line can carry 60 s of PCM (transport framing allows 16 MB),
+# which is around 22 MB once base64-wrapped.
+MAX_LINE_BYTES = 32 * 1024 * 1024
+
+
+class PenSession:
+    """Everything the hub knows about one pen connection."""
+
+    def __init__(self, writer: asyncio.StreamWriter, peer: tuple[str, int]) -> None:
+        self.writer = writer
+        self.peer = peer
+        self.device = "TR205"
+        self.battery: int | None = None
+        self.mode: wand.WandMode | None = None
+
+
+class Hub:
+    """Composition root: binds the three transports and owns every session."""
+
+    def __init__(self, settings: Settings, *, asr: SpeechToText) -> None:
+        self.settings = settings
+        self._asr = asr
+        self._pens: dict[tuple[str, int], PenSession] = {}
+        self._conn_tasks: set[asyncio.Task[None]] = set()
+        self._stopped = False
+        self._pen_handlers: dict[type, Callable[[PenSession, wand.PenMessage], Awaitable[None]]] = {
+            wand.Hello: self._on_hello,
+            wand.Heartbeat: self._on_heartbeat,
+            wand.Ping: self._on_ping,
+        }
+        self._router = Router()
+        self._router.add("GET", "/api/status", self._api_status)
+        self._http = HttpServer(self._router)
+        self._tcp_server: asyncio.AbstractServer | None = None
+        self._discovery_transport: asyncio.DatagramTransport | None = None
+
+    @classmethod
+    async def start(cls, settings: Settings, *, asr: SpeechToText) -> Hub:
+        hub = cls(settings, asr=asr)
+        loop = asyncio.get_running_loop()
+        hub._tcp_server = await asyncio.start_server(
+            hub._serve_pen, settings.bind_host, settings.tcp_port, limit=MAX_LINE_BYTES
+        )
+        hub._discovery_transport, _ = await loop.create_datagram_endpoint(
+            lambda: DiscoveryResponder(hub.tcp_port),
+            local_addr=(settings.bind_host, settings.discovery_udp_port),
+        )
+        await hub._http.start(settings.bind_host, settings.http_port)
+        log.info(
+            "hub up: tcp=%d discovery=%d http=%s", hub.tcp_port, hub.discovery_port, hub.http_url
+        )
+        return hub
+
+    # ------------------------------------------------------------- identity
+
+    @property
+    def tcp_port(self) -> int:
+        assert self._tcp_server is not None
+        return self._tcp_server.sockets[0].getsockname()[1]
+
+    @property
+    def discovery_port(self) -> int:
+        assert self._discovery_transport is not None
+        return self._discovery_transport.get_extra_info("sockname")[1]
+
+    @property
+    def http_url(self) -> str:
+        host, port = self._http.address
+        shown = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+        return f"http://{shown}:{port}"
+
+    async def stop(self) -> None:
+        if self._stopped:
+            return
+        self._stopped = True
+        for task in self._conn_tasks:
+            task.cancel()
+        await asyncio.gather(*self._conn_tasks, return_exceptions=True)
+        if self._discovery_transport is not None:
+            self._discovery_transport.close()
+        if self._tcp_server is not None:
+            self._tcp_server.close()
+            await self._tcp_server.wait_closed()
+        await self._http.stop()
+
+    # ---------------------------------------------------------- pen serving
+
+    async def _serve_pen(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        peer = writer.get_extra_info("peername")
+        assert isinstance(peer, tuple)
+        session = PenSession(writer=writer, peer=peer)
+        if peer in self._pens:
+            log.info("pen %s: connection replaced", peer)
+        self._pens[peer] = session
+        task = asyncio.current_task()
+        assert task is not None
+        self._conn_tasks.add(task)
+        try:
+            while raw := await reader.readline():
+                message = wand.parse_pen_line(raw)
+                await self._handle_pen_message(session, message)
+        except (ConnectionError, OSError, ValueError):
+            log.info("pen %s: connection dropped", peer)
+        finally:
+            self._conn_tasks.discard(task)
+            if self._pens.get(peer) is session:
+                del self._pens[peer]
+            writer.close()
+            with contextlib.suppress(Exception):
+                await writer.wait_closed()
+
+    async def _handle_pen_message(self, session: PenSession, message: wand.PenMessage) -> None:
+        handler = self._pen_handlers.get(type(message))
+        if handler is None:
+            log.debug("pen %s: ignoring %s", session.peer, type(message).__name__)
+            return
+        await handler(session, message)
+
+    async def _send(self, session: PenSession, message: wand.HostMessage) -> None:
+        if session.writer.is_closing():
+            return
+        session.writer.write(message.to_line().encode("utf-8"))
+        await session.writer.drain()
+
+    async def _on_hello(self, session: PenSession, hello: wand.Hello) -> None:
+        session.device = hello.device
+        session.battery = hello.battery
+        session.mode = hello.mode
+        await self._send(session, wand.State(status="idle", focus=WELCOME_FOCUS))
+        await self._send(session, wand.KeyBindings(default_mode=KEY_BINDINGS))
+
+    async def _on_heartbeat(self, session: PenSession, beat: wand.Heartbeat) -> None:
+        session.battery = beat.battery
+        session.mode = beat.mode
+
+    async def _on_ping(self, session: PenSession, ping: wand.Ping) -> None:
+        await self._send(session, wand.Pong())
+
+    # ------------------------------------------------------------ http door
+
+    async def _api_status(self, request: Request) -> Response:
+        sessions = list(self._pens.values())
+        battery = sessions[-1].battery if sessions else None
+        return Response.json(200, {"pen_connected": bool(sessions), "battery": battery})

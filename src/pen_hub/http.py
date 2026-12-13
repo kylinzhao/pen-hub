@@ -1,0 +1,160 @@
+"""The hub's HTTP door: one route table, JSON in and out, one request per connection.
+
+It runs on the same event loop as the pen transport, so a handler can touch
+hub state without locks and await the hub's async ports directly. Clients
+that call from other threads (the tests use `asyncio.to_thread`) are answered
+concurrently by the loop. New routes are added in one place: `Router.add`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from http import HTTPStatus
+from urllib.parse import urlsplit
+
+REQUEST_READ_TIMEOUT_S = 10.0
+MAX_BODY_BYTES = 8 * 1024 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class Request:
+    method: str
+    path: str
+    headers: dict[str, str]
+    body: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class Response:
+    status: int
+    body: bytes = b""
+    content_type: str = "application/json"
+
+    @classmethod
+    def json(cls, status: int, payload: object) -> Response:
+        return cls(status=status, body=json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+
+
+Handler = Callable[[Request], Awaitable[Response]]
+
+
+class Router:
+    """Maps (method, path) to an async handler; anything unmatched is a 404."""
+
+    def __init__(self) -> None:
+        self._routes: dict[tuple[str, str], Handler] = {}
+
+    def add(self, method: str, path: str, handler: Handler) -> None:
+        self._routes[(method.upper(), path)] = handler
+
+    def _allow(self, request: Request) -> bool:
+        # The token gate (resilience unit) plugs in here, before any route runs.
+        return True
+
+    async def dispatch(self, request: Request) -> Response:
+        if not self._allow(request):
+            return Response.json(401, {"error": "unauthorized"})
+        handler = self._routes.get((request.method, request.path))
+        if handler is None:
+            return Response.json(404, {"error": f"no route for {request.method} {request.path}"})
+        return await handler(request)
+
+
+class HttpServer:
+    def __init__(self, router: Router) -> None:
+        self._router = router
+        self._server: asyncio.AbstractServer | None = None
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    async def start(self, host: str, port: int) -> None:
+        self._server = await asyncio.start_server(self._serve, host, port)
+
+    @property
+    def address(self) -> tuple[str, int]:
+        assert self._server is not None
+        return self._server.sockets[0].getsockname()[:2]
+
+    async def stop(self) -> None:
+        if self._server is None:
+            return
+        self._server.close()
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+        await self._server.wait_closed()
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        self._tasks.add(task)
+        response: Response | None = None
+        try:
+            try:
+                response = await self._one_request(reader)
+            except (
+                ConnectionError,
+                asyncio.IncompleteReadError,
+                asyncio.LimitOverrunError,
+                TimeoutError,
+                ValueError,
+            ):
+                response = None
+            if response is not None:
+                await _write(writer, response)
+        finally:
+            self._tasks.discard(task)
+            writer.close()
+            with contextlib.suppress(Exception):
+                await writer.wait_closed()
+
+    async def _one_request(self, reader: asyncio.StreamReader) -> Response | None:
+        async with asyncio.timeout(REQUEST_READ_TIMEOUT_S):
+            head = await reader.readuntil(b"\r\n\r\n")
+            method, path, headers = _parse_head(head)
+            length = int(headers.get("content-length") or 0)
+            if length > MAX_BODY_BYTES:
+                raise ValueError("body too large")
+            body = await reader.readexactly(length) if length else b""
+        request = Request(method=method, path=path, headers=headers, body=body)
+        return await self._router.dispatch(request)
+
+
+def _parse_head(head: bytes) -> tuple[str, str, dict[str, str]]:
+    lines = head.decode("latin-1").split("\r\n")
+    parts = lines[0].split()
+    if len(parts) != 3:
+        raise ValueError("bad request line")
+    method, target, _version = parts
+    headers: dict[str, str] = {}
+    for line in lines[1:]:
+        if not line or ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        headers[key.strip().lower()] = value.strip()
+    return method.upper(), urlsplit(target).path, headers
+
+
+def _phrase(status: int) -> str:
+    try:
+        return HTTPStatus(status).phrase
+    except ValueError:
+        return ""
+
+
+async def _write(writer: asyncio.StreamWriter, response: Response) -> None:
+    head = "\r\n".join(
+        [
+            f"HTTP/1.1 {response.status} {_phrase(response.status)}",
+            f"Content-Type: {response.content_type}",
+            f"Content-Length: {len(response.body)}",
+            "Connection: close",
+            "",
+            "",
+        ]
+    )
+    writer.write(head.encode("latin-1") + response.body)
+    await writer.drain()
