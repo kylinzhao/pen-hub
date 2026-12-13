@@ -208,7 +208,7 @@ async def test_the_same_body_sent_again_adds_nothing(book):
     assert len(ids) == len(set(ids)) == 10
 
 
-async def test_a_row_id_the_pen_uses_again_is_a_new_lookup(book):
+async def test_a_row_id_the_pen_uses_again_is_a_new_lookup(book, hub_in_shanghai):
     await post(book, captured())
     again = {"pen_id": 1, "at": AT, "display": "apple", "result": None}
 
@@ -245,7 +245,8 @@ async def test_an_english_word_with_a_dictionary_hit_gets_its_detail_from_usual(
         V_MEANINGS,
     )
 
-    (entry,) = [data for data in captured()[5]["result"]["data"] if data["value"] == "v"]
+    (row,) = [row for row in captured() if row["pen_id"] == 6]
+    (entry,) = [data for data in row["result"]["data"] if data["value"] == "v"]
     alone = {
         "pen_id": 11,
         "at": AT,
