@@ -140,7 +140,11 @@ _LIST_OF_ROW_PREFIX = {which.row_prefix: name for name, which in LISTS.items()}
 
 
 def intent_of(switch_id: str) -> Intent | None:
-    """What the screen asked for. None when the id names nothing, and the hub lets it pass."""
+    """What the screen asked for. None when the id names nothing, and the hub lets it pass.
+
+    An entry's id is everything after the row's first colon. A lookup's own id
+    holds colons, as in `history:12:2026-12-13 22:17:11`, so a word book row
+    goes back to the hub as `word:history:12:2026-12-13 22:17:11`."""
     parts = switch_id.split(":")
     if parts == ["launcher", "capture"]:
         return TakePhoto()
@@ -148,8 +152,9 @@ def intent_of(switch_id: str) -> Intent | None:
         page = parts[2] if len(parts) == 3 else "1"
         if _PAGE_NUMBER.fullmatch(page):
             return ShowPage(list=parts[1], number=int(page))
-    if len(parts) == 2 and parts[0] in _LIST_OF_ROW_PREFIX and parts[1]:
-        return ReadEntry(list=_LIST_OF_ROW_PREFIX[parts[0]], id=parts[1])
+    row, _, identity = switch_id.partition(":")
+    if row in _LIST_OF_ROW_PREFIX and identity:
+        return ReadEntry(list=_LIST_OF_ROW_PREFIX[row], id=identity)
     return None
 
 
