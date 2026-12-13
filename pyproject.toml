@@ -8,6 +8,7 @@ dependencies = [
     "numpy>=2.4.6",
     "openpyxl>=3.1.5",
     "sherpa-onnx==2.0.4",
+    "pyobjc-framework-Vision>=12.2.2; sys_platform == 'darwin'",
 ]
 
 [dependency-groups]
