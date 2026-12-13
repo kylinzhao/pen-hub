@@ -36,11 +36,10 @@ MAX_HISTORY_MESSAGES = 40
 SCREEN_HEAD_CHARS = 24
 
 # Emoji and the marks that glue them into one picture, by code range, because
-# the stdlib has no emoji property to ask. × ÷ ± ℃ sit outside the ranges on
-# purpose: an answer to a child may need them.
+# the stdlib has no emoji property to ask. × ÷ ± ℃ and the arrows sit outside
+# the ranges on purpose: an answer to a child may need them.
 _EMOJI = re.compile(
-    "[\u200d\u20e3\ufe00-\ufe0f\u2190-\u21ff\u2300-\u23ff\u2600-\u27bf"
-    "\u2b00-\u2bff\U0001f000-\U0001faff]"
+    "[\u200d\u20e3\ufe00-\ufe0f\u2300-\u23ff\u2600-\u27bf\u2b00-\u2bff\U0001f000-\U0001faff]"
 )
 
 # What a model writes for an eye. The pen reads the reply aloud.
@@ -48,14 +47,15 @@ _MARKDOWN = (
     (re.compile(r"```[\w+-]*(?:\n|$)"), ""),  # a code fence, with its language tag
     (re.compile(r"!?\[([^\]]*)\]\([^)]*\)"), r"\1"),  # a link keeps its words
     (re.compile(r"https?://[^\s，。！？；：、）」』】]*"), ""),  # a bare address
-    (re.compile(r"(?m)^[ \t]*(?:-{3,}[ \t]*$|[-+•](?=[ \t])|>+)"), ""),  # bullets, quotes
-    (re.compile(r"[*_~`#]+"), ""),  # emphasis, code, strikethrough, headings
+    (re.compile(r"(?m)^[ \t]*(?:-{3,}[ \t]*$|[-+•](?=[ \t])|>+)"), ""),  # rules, bullets, quotes
+    (re.compile(r"~~"), ""),  # strikethrough
+    (re.compile(r"[*_`#]+"), ""),  # emphasis, code, headings
 )
 
 
 def fit_answer(reply: str, max_chars: int) -> str:
-    """Strip what a child cannot hear from an agent's reply, then keep its first
-    `max_chars`, ending after a sentence ender when the reply runs past them."""
+    """Strip what a child cannot hear from an agent's reply, then keep at most
+    `max_chars` of it, ending after a sentence ender when one falls inside."""
     text = _EMOJI.sub("", reply)
     for mark, replacement in _MARKDOWN:
         text = mark.sub(replacement, text)
