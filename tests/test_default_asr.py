@@ -42,7 +42,7 @@ async def test_the_default_builder_passes_the_settings_through(tmp_path):
     with pytest.raises(FileNotFoundError) as raised:
         # This directory has no model files, and the error names the directory
         # the settings chose, not the default one. What a built adapter hears
-        # is the integration test's job.
+        # is tests/test_sensevoice.py's job.
         _default_asr(Settings(asr_model_dir=str(tmp_path)))
 
     assert str(tmp_path) in str(raised.value)

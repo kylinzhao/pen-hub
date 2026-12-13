@@ -115,8 +115,7 @@ def fetch(
         joined.unlink(missing_ok=True)
         for path in parts:
             path.unlink(missing_ok=True)
-        size = joined.stat().st_size if joined.exists() else 0
-        raise RuntimeError(f"{name} failed verification: size {size}, sha256 {got}")
+        raise RuntimeError(f"{name} failed verification: expected size {size}, sha256 {got}")
     joined.replace(final)
     for path in parts:
         path.unlink(missing_ok=True)

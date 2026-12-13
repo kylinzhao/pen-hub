@@ -1,8 +1,9 @@
 """The real pen's ptt_audio is one NDJSON line with the whole WAV in base64.
 
-About a second of speech is already a line of over 64 KiB; a 20 s clip is
-several hundred KiB. The wire allows 32 MB (app.MAX_LINE_BYTES), and the
-pen's writer pads the WAV with junk chunks before the audio.
+A second and a half of speech is already a 64 KiB line (32 000 B/s of PCM);
+a 20 s clip is several hundred KiB. The wire allows 32 MB
+(app.MAX_LINE_BYTES), and the pen's writer pads the WAV with junk chunks
+before the audio.
 """
 
 import base64

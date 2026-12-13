@@ -306,7 +306,6 @@ class Hub:
 
 
 def _default_asr(settings: Settings) -> SpeechToText:
-    """The recogniser a hub started with no explicit one uses: SenseVoiceSmall from the settings."""
     from pen_hub.sensevoice import SenseVoiceAsr
 
     return SenseVoiceAsr.from_settings(settings)
