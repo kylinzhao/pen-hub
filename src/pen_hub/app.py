@@ -91,6 +91,7 @@ class Hub:
         self._router.add("GET", "/api/status", self._api_status)
         self._router.add("GET", "/api/memos", self._api_memos_get)
         self._router.add("POST", "/api/memos", self._api_memos_post)
+        self._router.add("POST", "/api/speak", self._api_speak)
         self._http = HttpServer(self._router)
         self._tcp_server: asyncio.AbstractServer | None = None
         self._discovery_transport: asyncio.DatagramTransport | None = None
@@ -233,10 +234,15 @@ class Hub:
             wav=wav,
         )
 
+    def _latest_pen(self) -> PenSession | None:
+        """The pen the hub speaks to: the most recently connected session."""
+        return list(self._pens.values())[-1] if self._pens else None
+
     async def _api_status(self, request: Request) -> Response:
-        sessions = list(self._pens.values())
-        battery = sessions[-1].battery if sessions else None
-        return Response.json(200, {"pen_connected": bool(sessions), "battery": battery})
+        pen = self._latest_pen()
+        return Response.json(
+            200, {"pen_connected": pen is not None, "battery": pen.battery if pen else None}
+        )
 
     async def _api_memos_get(self, request: Request) -> Response:
         memos = await self._memos.recent()
@@ -249,6 +255,22 @@ class Hub:
         key = request.headers.get("idempotency-key")
         memo = await (self._file_once(key, text) if key else self._memos.add(text, source="api"))
         return Response.json(201, _memo_json(memo))
+
+    async def _api_speak(self, request: Request) -> Response:
+        text = _usable_text(request.body)
+        if text is None:
+            return Response.json(422, {"error": 'the body needs a non-empty "text" string'})
+        pen = self._latest_pen()
+        if pen is None:
+            return Response.json(409, {"error": "no pen is connected"})
+        # The pen is half-duplex with no barge-in, so a read-aloud joins the
+        # same one-voice-at-a-time rule a push-to-talk turn is admitted by.
+        if pen.turn_task is not None:
+            await pen.turn_task
+        pieces = wand.split_for_speech(text)
+        for piece in pieces:
+            await self._send(pen, wand.TtsSpeak(text=piece))
+        return Response.json(202, {"chunks": len(pieces)})
 
     async def _file_once(self, key: str, text: str) -> Memo:
         task = self._memo_keys_this_run.get(key)
