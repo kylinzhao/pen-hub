@@ -88,8 +88,8 @@ class Sessions:
         self._last_seen: dict[str, float] = {}
 
     def open(self, now: float) -> str:
-        """A session just opened. Answers the token its cookie carries: random bytes,
-        and what stands between the LAN and the child's records."""
+        """A session just opened. Answers the token its cookie carries, which is
+        TOKEN_BYTES nobody can guess."""
         for token, seen in list(self._last_seen.items()):
             if now - seen >= IDLE_S:
                 del self._last_seen[token]

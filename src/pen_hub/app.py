@@ -73,9 +73,9 @@ WELCOME_FOCUS = "家里的助手已就绪"
 BUSY_SPEECH = "我还在想，请稍等。"
 # Rows in one page of `GET /api/words` and `GET /api/history` when the caller names no limit.
 DEFAULT_LIMIT = 50
-# What a browser reaches without a session: how it signs in, and how it signs out.
+# What a browser reaches without a session. It is how one signs in, and how one signs out.
 OPEN_PAGES = frozenset({"/", "/login", "/logout"})
-# How long the status page waits for the revival gateway to answer.
+# As long as Hermes is given to answer /healthz.
 GATEWAY_PROBE_S = 3.0
 
 # main.rs:280-295 — the daemon's own defaults; pushing them keeps the two
@@ -382,7 +382,7 @@ class Hub:
                 then=then, refusal="shut_out", retry_after_s=self._lockout.retry_after(address, now)
             )
         # Right and wrong take the same scrypt, so the time a login takes tells a
-        # guesser nothing. It runs off the loop: the pen must not wait for it.
+        # guesser nothing. It runs off the loop, where the pen does not wait for it.
         known = await asyncio.to_thread(
             owner.verifies, self.settings.owner_password_hash, form.get("passphrase", "")
         )

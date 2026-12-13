@@ -33,14 +33,14 @@ PAGES = {
 }
 ROWS_PER_PAGE = 50
 
-# A cell of a table: the class that lays it out, and its markup, already escaped.
+# A cell of a table is the class that lays it out, then its markup, already escaped.
 Cell = tuple[str, str]
 
 UNCONFIGURED = (
     "还没有设置口令，这个后台不开放。在服务器上设置好 PEN_HUB_OWNER_PASSWORD_HASH 之后再打开。"
 )
 
-# What a refused login says, by what refused it: the status, then the line.
+# What a refused login says, by what refused it. Each is the status, then the line.
 REFUSALS = {
     "wrong": (401, "口令不对，请再输一次。"),
     "shut_out": (429, "错的次数太多，请过一分钟再试。"),
@@ -55,7 +55,8 @@ OUTCOMES = {
     "bad-link": "这个链接打不开，或者里面没有可以读的文字。",
 }
 EXCERPT_CHARS = 60
-# The revival gateway's word for "I am here" (sogou-revival: /tr/wifi/test.do).
+# The status the revival gateway answers its test address with
+# (docs/research/sogou-revival.md).
 GATEWAY_IS_UP = 204
 
 INK = "#4b3b27"

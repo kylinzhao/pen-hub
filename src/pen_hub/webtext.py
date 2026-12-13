@@ -22,11 +22,11 @@ from urllib.request import Request, urlopen
 
 TIMEOUT_S = 10.0
 MAX_BYTES = 2 * 1024 * 1024
-# The most a preview holds. A page read aloud is heard, not skimmed, and the
-# owner confirms every character of it first.
+# The most a preview holds. The owner confirms every character before the pen
+# reads it.
 MAX_CHARS = 2000
-# The "compatible" convention: it says it is a program, and sites that turn
-# unknown agents away still answer it.
+# Browsers introduce themselves as Mozilla/5.0. This says pen-hub after that,
+# as a program says what it is.
 USER_AGENT = "Mozilla/5.0 (compatible; pen-hub/0.1)"
 
 _DECLARED = re.compile(rb"""<meta[^>]+charset=["']?([a-zA-Z0-9_-]+)""", re.IGNORECASE)
@@ -83,7 +83,7 @@ def _read(url: str) -> str:
 
 
 def _declared(body: bytes) -> str | None:
-    """The charset a page says it is written in, before the browser would know."""
+    """The charset the page's own markup names."""
     found = _DECLARED.search(body[:4096])
     return found.group(1).decode("ascii") if found else None
 
