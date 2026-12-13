@@ -93,7 +93,10 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `hermes_base_url` | `http://127.0.0.1:8642/v1` | Hermes' OpenAI-format API |
 | `hermes_api_key` | (empty) | Hermes' bearer token |
 | `hermes_model` | (empty) | The model name Hermes is asked for |
-| `hermes_timeout_s` | `60.0` | One Hermes request is a full agent run, so this is long |
+| `hermes_timeout_s` | `60.0` | One Hermes request is a full agent run, so this is long. It can only shorten a turn, never lengthen it past `turn_budget_s` |
+| `turn_budget_s` | `28.0` | The one number that bounds a turn, from the question reaching the hub to the answer or the failure sentence leaving it. 28 keeps a turn under the 30 seconds a child waits (brief R3) |
+| `answer_prompt` | (the text in `config.py`) | The first message of every Hermes request: who is holding the pen, how short to answer, and that the model never controls a device in the home |
+| `answer_max_chars` | `80` | The most an answer may run to, after Markdown and emoji are removed. A longer answer is cut after a sentence ender. The default `answer_prompt` names 80, so change both together |
 | `code_input_route` | `memo` | What a VOL+ push-to-talk does: `memo` or `agent` |
 | `memos_path` | `data/memos.jsonl` | Where memos are appended |
 | `api_token` | (empty) | When set, `/api/*` requires it |
@@ -146,7 +149,9 @@ hub sent that falls outside the contract.
   vibe-coding-wand at commit `f41acac` with a line citation, so a change
   upstream can be traced to the line that moved.
 - **Speech is synthesized on the pen.** The hub sends text with `tts_speak`
-  and the pen's own offline voice reads it. The pen truncates at 140
-  characters, so the hub splits on sentence ends.
+  and the pen's own offline voice reads it. An answer is cleaned and cut to
+  `answer_max_chars` first. The pen truncates at 140 characters, so the hub
+  splits on sentence ends.
 - **The hub carries the conversation.** Hermes' `/v1/chat/completions` is
-  stateless, so the hub sends the earlier turns with each question.
+  stateless, so the hub opens each request with `answer_prompt` and sends
+  the earlier turns with each question.

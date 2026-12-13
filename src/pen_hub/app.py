@@ -234,6 +234,8 @@ class Hub:
             agent=self._agent,
             history=session.history,
             wav=wav,
+            max_chars=self.settings.answer_max_chars,
+            budget_s=self.settings.turn_budget_s,
         )
 
     async def _memo_turn(self, session: PenSession, wav: bytes) -> None:

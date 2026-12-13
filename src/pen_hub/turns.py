@@ -9,8 +9,10 @@ only runs the turn.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
+import re
 from collections.abc import Awaitable, Callable
 
 from pen_hub.contracts import wand
@@ -33,6 +35,36 @@ MEMO_FAILED = "这条没有记下来，请稍后再说。"
 MAX_HISTORY_MESSAGES = 40
 SCREEN_HEAD_CHARS = 24
 
+# Emoji and the marks that glue them into one picture, by code range, because
+# the stdlib has no emoji property to ask. × ÷ ± ℃ and the arrows sit outside
+# the ranges on purpose: an answer to a child may need them.
+_EMOJI = re.compile(
+    "[\u200d\u20e3\ufe00-\ufe0f\u2300-\u23ff\u2600-\u27bf\u2b00-\u2bff\U0001f000-\U0001faff]"
+)
+
+# What a model writes for an eye. The pen reads the reply aloud.
+_MARKDOWN = (
+    (re.compile(r"```[\w+-]*(?:\n|$)"), ""),  # a code fence, with its language tag
+    (re.compile(r"!?\[([^\]]*)\]\([^)]*\)"), r"\1"),  # a link keeps its words
+    (re.compile(r"https?://[^\s，。！？；：、）」』】]*"), ""),  # a bare address
+    (re.compile(r"(?m)^[ \t]*(?:-{3,}[ \t]*$|[-+•](?=[ \t])|>+)"), ""),  # rules, bullets, quotes
+    (re.compile(r"~~"), ""),  # strikethrough
+    (re.compile(r"[*_`#]+"), ""),  # emphasis, code, headings
+)
+
+
+def fit_answer(reply: str, max_chars: int) -> str:
+    """Strip what a child cannot hear from an agent's reply, then keep at most
+    `max_chars` of it, ending after a sentence ender when one falls inside."""
+    text = _EMOJI.sub("", reply)
+    for mark, replacement in _MARKDOWN:
+        text = mark.sub(replacement, text)
+    text = re.sub(r"[^\S\n]+", " ", text)
+    text = re.sub(r" *\n *", "\n", text)
+    text = re.sub(r"\n+", "\n", text).strip()
+    pieces = wand.split_for_speech(text, max_chars)
+    return pieces[0].replace("\n", " ") if pieces else ""
+
 
 async def run_voice_turn(
     send: Sender,
@@ -41,20 +73,25 @@ async def run_voice_turn(
     agent: Agent,
     history: list[ChatTurn],
     wav: bytes,
+    max_chars: int,
+    budget_s: float,
 ) -> None:
-    """Show the pen that work is running, then answer it in speakable pieces."""
+    """Show the pen that work is running, then answer it in speakable pieces
+    that together are at most `max_chars`. Hearing the question and the answer
+    costs at most `budget_s`, whatever the recogniser and the agent do."""
     question: str | None = None
     await send(wand.State(status="running", focus=THINKING_FOCUS))
     try:
-        question = (await asr.transcribe(wav)).strip()
-        if not question:
-            await send(wand.TtsSpeak(text=NOT_HEARD))
-            await send(wand.State(status="idle", focus=NOT_HEARD_FOCUS))
-            return
-        pieces = [piece async for piece in agent.ask(history, question)]
-        answer = "".join(pieces).strip()
+        async with asyncio.timeout(budget_s):
+            question = (await asr.transcribe(wav)).strip()
+            if not question:
+                await send(wand.TtsSpeak(text=NOT_HEARD))
+                await send(wand.State(status="idle", focus=NOT_HEARD_FOCUS))
+                return
+            pieces = [piece async for piece in agent.ask(history, question)]
+            answer = fit_answer("".join(pieces), max_chars)
         if not answer:
-            raise ValueError("the agent returned no content")
+            raise ValueError("the agent returned nothing to say")
         history.append(ChatTurn(role="user", content=question))
         history.append(ChatTurn(role="assistant", content=answer))
         del history[:-MAX_HISTORY_MESSAGES]
