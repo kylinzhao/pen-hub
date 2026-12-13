@@ -138,6 +138,8 @@ class Hub:
         self._router.add("POST", "/login", self._page_login)
         self._router.add("POST", "/logout", self._page_logout)
         self._router.add("GET", "/words", self._page_words)
+        self._router.add("GET", "/history", self._page_history)
+        self._router.add("GET", "/memos", self._page_memos)
         self._router.add("GET", "/healthz", self._api_healthz)
         self._router.add("GET", "/api/status", self._api_status)
         self._router.add("GET", "/api/memos", self._api_memos_get)
@@ -389,6 +391,14 @@ class Hub:
         q, offset = _window(request.query)
         return pages.words(await self._lookups.words(q), q=q, offset=offset)
 
+    async def _page_history(self, request: Request) -> Response:
+        q, offset = _window(request.query)
+        return pages.history(await self._lookups.history(q), q=q, offset=offset)
+
+    async def _page_memos(self, request: Request) -> Response:
+        _, offset = _window(request.query)
+        return pages.memos(await self._memos.matching(), offset=offset)
+
     async def _api_status(self, request: Request) -> Response:
         pen = self._latest_pen()
         return Response.json(
@@ -613,11 +623,11 @@ def _let_in(then: str, token: str) -> Response:
 def _after_login(page: str) -> str:
     """Where a login sends the browser. Only one of the backend's own pages, never a
     path somebody put into a link."""
-    return page if page in pages.PAGE_PATHS else pages.FIRST_PAGE
+    return page if page in pages.PAGES else pages.FIRST_PAGE
 
 
 def _back_to_login(path: str) -> str:
-    back = f"?next={quote(path)}" if path in pages.PAGE_PATHS else ""
+    back = f"?next={quote(path)}" if path in pages.PAGES else ""
     return f"/{back}"
 
 

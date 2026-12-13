@@ -5,8 +5,11 @@ on the test's event loop, can answer.
 """
 
 import asyncio
+import html
 import json
+import re
 from dataclasses import dataclass
+from datetime import datetime
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
@@ -137,3 +140,25 @@ async def post_lookups(hub, records: list[dict]) -> None:
         {"Authorization": f"Bearer {TOKEN}"},
     )
     assert (status, json.loads(body)) == (200, {"added": len(records), "known": 0})
+
+
+def shown(iso_time: str) -> str:
+    """An ISO time from the hub as a page shows it: the hub's own zone, and without
+    the year when it is this one."""
+    local = datetime.fromisoformat(iso_time).astimezone()
+    pattern = "%m-%d %H:%M" if local.year == datetime.now().year else "%Y-%m-%d %H:%M"
+    return local.strftime(pattern)
+
+
+def written(iso_time: str) -> str:
+    """An ISO time from the hub as an export writes it: the hub's own zone, with its offset."""
+    return datetime.fromisoformat(iso_time).astimezone().isoformat(timespec="seconds")
+
+
+def table_on(page: str, columns: int) -> list[list[str]]:
+    """The table on a page, row by row, each cell as the text a person reads."""
+    cells = [
+        html.unescape(re.sub(r"<[^>]+>", "", found))
+        for found in re.findall(r"<td[^>]*>(.*?)</td>", page, flags=re.S)
+    ]
+    return [cells[at : at + columns] for at in range(0, len(cells), columns)]

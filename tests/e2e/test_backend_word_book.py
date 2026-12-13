@@ -6,17 +6,22 @@ that has given the passphrase reads what arrived at the hub.
 """
 
 import csv
-import html
 import io
-import re
 import urllib.parse
 import zipfile
-from datetime import datetime
 
 import pytest
 from openpyxl import load_workbook
 
-from tests.browser import BEHIND_THE_DOOR, get, post_lookups, sign_in
+from tests.browser import (
+    BEHIND_THE_DOOR,
+    get,
+    post_lookups,
+    shown,
+    sign_in,
+    table_on,
+    written,
+)
 
 WORDS = [
     ("apple", "n. 苹果"),
@@ -32,6 +37,14 @@ WORDS = [
 ]
 NEWEST_FIRST = [text for text, _ in reversed(WORDS)]
 A_SCRIPT = "<script>window.alert('看了孩子的词本')</script>"
+A_SENTENCE = {
+    "id": "s01",
+    "kind": "sentence",
+    "text": "今天天气怎么样",
+    "detail": "What's the weather like today?",
+    "looked_up_at": "2026-12-13T08:05:00+00:00",
+    "source": "stock-app",
+}
 
 
 def lookup(identity: str, text: str, detail: str, second: int) -> dict:
@@ -58,26 +71,21 @@ async def signed_in(hub_factory):
     return hub, await sign_in(hub)
 
 
-def shown(iso_time: str) -> str:
-    """An ISO time as the page or a file shows it: the hub's own zone. A page leaves
-    the year out when it is this one."""
-    local = datetime.fromisoformat(iso_time).astimezone()
-    pattern = "%m-%d %H:%M" if local.year == datetime.now().year else "%Y-%m-%d %H:%M"
-    return local.strftime(pattern)
-
-
-def written(iso_time: str) -> str:
-    """An ISO time as an export writes it: the hub's own zone, with its offset."""
-    return datetime.fromisoformat(iso_time).astimezone().isoformat(timespec="seconds")
-
-
-def table_on(page: str, columns: int) -> list[list[str]]:
-    """The table on a page, row by row, each cell as the text a person reads."""
-    cells = [
-        html.unescape(re.sub(r"<[^>]+>", "", found))
-        for found in re.findall(r"<td[^>]*>(.*?)</td>", page, flags=re.S)
+def history_sheet() -> list[list[str]]:
+    """The history as a spreadsheet shows it: a header, then the lookups newest first."""
+    return [
+        ["looked_up_at", "kind", "text", "detail", "source"],
+        *[
+            [
+                written(record["looked_up_at"]),
+                record["kind"],
+                record["text"],
+                record["detail"],
+                record["source"],
+            ]
+            for record in reversed(TEN_LOOKUPS + [A_SENTENCE])
+        ],
     ]
-    return [cells[at : at + columns] for at in range(0, len(cells), columns)]
 
 
 def word_sheet() -> list[list[str]]:
@@ -227,3 +235,65 @@ async def test_a_download_is_the_whole_search(signed_in):
     assert 'href="/api/words/export.csv?q=tiger"' in page.text
     opened = list(csv.reader(io.StringIO(csv_file.body.decode("utf-8-sig"))))
     assert [row[0] for row in opened] == ["text", "tiger"]
+
+
+async def test_every_lookup_is_in_the_history_with_its_time_text_and_meaning(signed_in):
+    hub, browser = signed_in
+    await post_lookups(hub, TEN_LOOKUPS + [A_SENTENCE])
+
+    page = await get(browser, "/history")
+
+    assert page.status == 200
+    assert table_on(page.text, 3) == [
+        [shown(record["looked_up_at"]), record["text"], record["detail"]]
+        for record in reversed(TEN_LOOKUPS + [A_SENTENCE])
+    ]
+
+
+async def test_the_history_searches_what_was_scanned_and_what_it_means(signed_in):
+    hub, browser = signed_in
+    await post_lookups(hub, TEN_LOOKUPS + [A_SENTENCE])
+
+    by_text = await get(browser, "/history?q=" + urllib.parse.quote("天气"))
+    by_meaning = await get(browser, "/history?q=WEATHER")
+    nothing = await get(browser, "/history?q=zzz")
+
+    assert [row[1] for row in table_on(by_text.text, 3)] == [A_SENTENCE["text"]]
+    assert [row[1] for row in table_on(by_meaning.text, 3)] == [A_SENTENCE["text"]]
+    assert table_on(nothing.text, 3) == []
+    assert "没有找到" in nothing.text
+
+
+async def test_a_scanned_text_with_markup_in_it_is_shown_as_text(signed_in):
+    hub, browser = signed_in
+    await post_lookups(hub, [{**A_SENTENCE, "text": A_SCRIPT, "detail": "<i>italic</i>"}])
+
+    page = await get(browser, "/history")
+
+    assert "<script>" not in page.text and "<i>" not in page.text
+    assert table_on(page.text, 3) == [
+        [shown(A_SENTENCE["looked_up_at"]), A_SCRIPT, "<i>italic</i>"]
+    ]
+
+
+async def test_the_history_downloads_as_csv_and_excel(signed_in):
+    hub, browser = signed_in
+    await post_lookups(hub, TEN_LOOKUPS + [A_SENTENCE])
+    page = await get(browser, "/history")
+
+    assert 'href="/api/history/export.csv"' in page.text
+    assert 'href="/api/history/export.xlsx"' in page.text
+
+    csv_file = await get(browser, "/api/history/export.csv")
+    xlsx_file = await get(browser, "/api/history/export.xlsx")
+
+    assert csv_file.status == xlsx_file.status == 200
+    opened = csv.reader(io.StringIO(csv_file.body.decode("utf-8-sig")))
+    assert list(opened) == history_sheet()
+    assert zipfile.is_zipfile(io.BytesIO(xlsx_file.body))
+    with zipfile.ZipFile(io.BytesIO(xlsx_file.body)) as book:
+        sheets = [name for name in book.namelist() if name.startswith("xl/worksheets/sheet")]
+        assert sheets == ["xl/worksheets/sheet1.xml"]
+    assert [
+        list(row) for row in load_workbook(io.BytesIO(xlsx_file.body)).active.values
+    ] == history_sheet()

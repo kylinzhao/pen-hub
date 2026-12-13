@@ -8,21 +8,26 @@ a page from a store or from a form goes through `esc`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from html import escape
+from typing import Any
 from urllib.parse import urlencode
 
 from pen_hub.http import Response
-from pen_hub.records import Word
+from pen_hub.ports import Memo
+from pen_hub.records import Lookup, Word
 
 esc = escape
 
 TITLE = "词典笔后台"
 FIRST_PAGE = "/words"
-PAGES: tuple[tuple[str, str], ...] = (("/words", "生词本"),)
-PAGE_PATHS = frozenset(path for path, _ in PAGES)
+# Every page of the backend behind the door, by path and name, in the order the nav shows them.
+PAGES = {"/words": "生词本", "/history": "历史记录", "/memos": "速记"}
 ROWS_PER_PAGE = 50
+
+# A cell of a table: the class that lays it out, and its markup, already escaped.
+Cell = tuple[str, str]
 
 UNCONFIGURED = (
     "还没有设置口令，这个后台不开放。在服务器上设置好 PEN_HUB_OWNER_PASSWORD_HASH 之后再打开。"
@@ -129,40 +134,97 @@ def login(*, then: str = FIRST_PAGE, refusal: str = "", retry_after_s: int = 0) 
 
 
 def words(rows: Sequence[Word], *, q: str, offset: int) -> Response:
-    """One page of the word book, `rows` being the whole search newest first. A window
-    past the end shows the last words there are."""
+    return _list(
+        "/words",
+        rows,
+        q=q,
+        offset=offset,
+        search="搜索单词或释义",
+        empty="还没有查过的词。",
+        headings=(("", "单词"), ("", "释义"), ("time", "最近查询"), ("num", "次数")),
+        cells=lambda word: [
+            ("word", esc(word.text)),
+            ("", esc(word.detail)),
+            ("time", _clock(word.last_seen)),
+            ("num", str(word.times)),
+        ],
+    )
+
+
+def history(rows: Sequence[Lookup], *, q: str, offset: int) -> Response:
+    return _list(
+        "/history",
+        rows,
+        q=q,
+        offset=offset,
+        search="搜索扫过的字或释义",
+        empty="还没有查过的记录。",
+        headings=(("time", "时间"), ("", "内容"), ("", "释义")),
+        cells=lambda lookup: [
+            ("time", _clock(lookup.looked_up_at)),
+            ("", esc(lookup.text)),
+            ("", esc(lookup.detail)),
+        ],
+    )
+
+
+def memos(rows: Sequence[Memo], *, offset: int) -> Response:
+    return _list(
+        "/memos",
+        rows,
+        offset=offset,
+        empty="还没有速记。",
+        headings=(("time", "时间"), ("", "速记")),
+        cells=lambda memo: [("time", _clock(memo.created_at)), ("", esc(memo.text))],
+    )
+
+
+def _list(
+    path: str,
+    rows: Sequence[Any],
+    *,
+    offset: int,
+    headings: Sequence[Cell],
+    cells: Callable[[Any], Sequence[Cell]],
+    empty: str,
+    q: str = "",
+    search: str = "",
+) -> Response:
+    """One page of a list, `rows` being the whole of it newest first. A window past
+    the end shows the last rows there are. The page links to the export of the same
+    list under /api/."""
     if offset >= len(rows):
         offset = max(0, len(rows) - ROWS_PER_PAGE)
     shown = rows[offset : offset + ROWS_PER_PAGE]
-    body = [_search("/words", q, "搜索单词或释义"), _exports("words", q)]
+    body = [_search(path, q, search)] if search else []
+    body.append(_exports(path.lstrip("/"), q))
     if shown:
-        body += [
-            "<table>\n<thead><tr><th>单词</th><th>释义</th><th>最近查询</th>"
-            '<th class="num">次数</th></tr></thead>\n<tbody>',
-            *(
-                "<tr>"
-                f'<td class="word">{esc(word.text)}</td>'
-                f"<td>{esc(word.detail)}</td>"
-                f'<td class="time">{_clock(word.last_seen)}</td>'
-                f'<td class="num">{word.times}</td>'
-                "</tr>"
-                for word in shown
-            ),
-            "</tbody>\n</table>",
-        ]
+        top = "".join(_cell(kind, name, "th") for kind, name in headings)
+        body.append(
+            f"<table>\n<thead><tr>{top}</tr></thead>\n<tbody>\n"
+            + "".join(
+                f"<tr>{''.join(_cell(kind, markup, 'td') for kind, markup in cells(row))}</tr>\n"
+                for row in shown
+            )
+            + "</tbody>\n</table>"
+        )
     else:
         body.append(
-            f'<p class="empty">没有找到含“{esc(q)}”的词。</p>'
+            f'<p class="empty">没有找到含“{esc(q)}”的内容。</p>'
             if q
-            else '<p class="empty">还没有查过的词。</p>'
+            else f'<p class="empty">{empty}</p>'
         )
-    body.append(_pager("/words", q, offset, len(shown), len(rows)))
-    return _page(_frame("/words", "\n".join(body)), title="生词本")
+    body.append(_pager(path, q, offset, len(shown), len(rows)))
+    return _page(_frame(path, "\n".join(body)), title=PAGES[path])
+
+
+def _cell(kind: str, markup: str, tag: str) -> str:
+    return f'<{tag} class="{kind}">{markup}</{tag}>' if kind else f"<{tag}>{markup}</{tag}>"
 
 
 def _frame(page: str, body: str) -> str:
     links = []
-    for path, name in PAGES:
+    for path, name in PAGES.items():
         current = ' aria-current="page"' if path == page else ""
         links.append(f'<a href="{path}"{current}>{name}</a>')
     return f"{_header(leaving=True)}\n<main>\n<nav>{''.join(links)}</nav>\n{body}\n</main>"
