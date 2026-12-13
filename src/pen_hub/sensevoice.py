@@ -22,9 +22,10 @@ from pen_hub.wav import PcmWav, parse_wav
 MODEL_FILE = "model.int8.onnx"
 TOKENS_FILE = "tokens.txt"
 
-# ITN gives the agent and the pen's TTS numbers and dates in written form
-# ("3点" rather than "三点"), which is what both handle best.
-USE_ITN = True
+# Measured on the fixtures: with ITN the recogniser appends sentence
+# punctuation (现在几点？); with it off the transcript is exactly the words
+# spoken, which is what Hermes, the memos and the screen all take.
+USE_ITN = False
 
 
 class SenseVoiceAsr:
