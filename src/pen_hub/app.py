@@ -10,8 +10,10 @@ State and its single owners:
 - `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice.
 
 Inbound pen messages go through `Hub._pen_handlers`, a table keyed by the
-contract type. Anything with no entry is ignored, which is how the pen daemon
-behaves too.
+contract type; push-to-talk modes go through the route tables in `_route`
+(`agent_chat` always asks the agent, `code_input` follows
+`settings.code_input_route`). Anything with no entry is ignored, which is how
+the pen daemon behaves too.
 """
 
 from __future__ import annotations
@@ -25,11 +27,13 @@ from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.discovery import DiscoveryResponder
 from pen_hub.http import HttpServer, Request, Response, Router
-from pen_hub.ports import SpeechToText
+from pen_hub.ports import Agent, ChatTurn, SpeechToText
+from pen_hub.turns import run_voice_turn
 
 log = logging.getLogger(__name__)
 
 WELCOME_FOCUS = "家里的助手已就绪"
+BUSY_SPEECH = "我还在想，请稍等。"
 
 # main.rs:280-295 — the daemon's own defaults; pushing them keeps the two
 # voice slots pinned regardless of what the pen was configured with before.
@@ -39,9 +43,11 @@ KEY_BINDINGS = {"vol_up": "ptt_code_input", "vol_down": "ptt_agent_chat", "power
 # which is around 22 MB once base64-wrapped.
 MAX_LINE_BYTES = 32 * 1024 * 1024
 
+TurnHandler = Callable[["PenSession", bytes], Awaitable[None]]
+
 
 class PenSession:
-    """Everything the hub knows about one pen connection."""
+    """Everything the hub knows about one pen connection, including its turn."""
 
     def __init__(self, writer: asyncio.StreamWriter, peer: tuple[str, int]) -> None:
         self.writer = writer
@@ -49,14 +55,17 @@ class PenSession:
         self.device = "TR205"
         self.battery: int | None = None
         self.mode: wand.WandMode | None = None
+        self.history: list[ChatTurn] = []
+        self.turn_task: asyncio.Task[None] | None = None
 
 
 class Hub:
     """Composition root: binds the three transports and owns every session."""
 
-    def __init__(self, settings: Settings, *, asr: SpeechToText) -> None:
+    def __init__(self, settings: Settings, *, asr: SpeechToText, agent: Agent | None) -> None:
         self.settings = settings
         self._asr = asr
+        self._agent = agent
         self._pens: dict[tuple[str, int], PenSession] = {}
         self._conn_tasks: set[asyncio.Task[None]] = set()
         self._stopped = False
@@ -64,7 +73,11 @@ class Hub:
             wand.Hello: self._on_hello,
             wand.Heartbeat: self._on_heartbeat,
             wand.Ping: self._on_ping,
+            wand.PttAudio: self._on_ptt_audio,
         }
+        self._code_input_routes: dict[str, TurnHandler] = {
+            "agent": self._conversation_turn,
+        }  # "memo" is registered by the memo unit
         self._router = Router()
         self._router.add("GET", "/api/status", self._api_status)
         self._http = HttpServer(self._router)
@@ -72,8 +85,12 @@ class Hub:
         self._discovery_transport: asyncio.DatagramTransport | None = None
 
     @classmethod
-    async def start(cls, settings: Settings, *, asr: SpeechToText) -> Hub:
-        hub = cls(settings, asr=asr)
+    async def start(
+        cls, settings: Settings, *, asr: SpeechToText, agent: Agent | None = None
+    ) -> Hub:
+        from pen_hub.hermes import HermesAgent
+
+        hub = cls(settings, asr=asr, agent=agent or HermesAgent.from_settings(settings))
         loop = asyncio.get_running_loop()
         hub._tcp_server = await asyncio.start_server(
             hub._serve_pen, settings.bind_host, settings.tcp_port, limit=MAX_LINE_BYTES
@@ -172,6 +189,35 @@ class Hub:
 
     async def _on_ping(self, session: PenSession, ping: wand.Ping) -> None:
         await self._send(session, wand.Pong())
+
+    # -------------------------------------------------------- push to talk
+
+    def _route(self, mode: wand.WandMode) -> TurnHandler | None:
+        if mode == "agent_chat":
+            return self._conversation_turn
+        return self._code_input_routes.get(self.settings.code_input_route)
+
+    async def _on_ptt_audio(self, session: PenSession, message: wand.PttAudio) -> None:
+        turn = self._route(message.mode)
+        if turn is None:
+            log.debug("pen %s: no route for %s ptt", session.peer, message.mode)
+            return
+        if session.turn_task is not None and not session.turn_task.done():
+            # Push-to-talk is half-duplex and there is no barge-in: refuse the
+            # second recording instead of queueing or preempting the turn.
+            await self._send(session, wand.TtsSpeak(text=BUSY_SPEECH))
+            return
+        session.turn_task = asyncio.create_task(turn(session, message.wav))
+
+    async def _conversation_turn(self, session: PenSession, wav: bytes) -> None:
+        assert self._agent is not None
+        await run_voice_turn(
+            lambda message: self._send(session, message),
+            asr=self._asr,
+            agent=self._agent,
+            history=session.history,
+            wav=wav,
+        )
 
     # ------------------------------------------------------------ http door
 

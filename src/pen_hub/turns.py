@@ -1,0 +1,70 @@
+"""One voice turn: the recording in, the pen speaking the agent's answer out.
+
+The pipeline sees only the ports from pen_hub.ports and the wire contract;
+every failure becomes a spoken sentence instead of an exception, because the
+person holding the pen has no other way to learn what happened. The caller
+owns the history list and any admission policy (busy, routing); this module
+only runs the turn.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+from collections.abc import Awaitable, Callable
+
+from pen_hub.contracts import wand
+from pen_hub.contracts.wand import HostMessage
+from pen_hub.ports import Agent, ChatTurn, SpeechToText
+
+log = logging.getLogger(__name__)
+
+Sender = Callable[[HostMessage], Awaitable[None]]
+
+THINKING_FOCUS = "正在思考"
+NOT_HEARD_FOCUS = "没有听清"
+BRAIN_DOWN_FOCUS = "大脑没有回应"
+NOT_HEARD = "没有听清，请再说一遍。"
+BRAIN_DOWN = "家里的大脑没有回应，请稍后再说。"
+
+# Hermes is stateless, so the hub carries the context; keep it bounded.
+MAX_HISTORY_MESSAGES = 40
+SCREEN_HEAD_CHARS = 24
+
+
+async def run_voice_turn(
+    send: Sender,
+    *,
+    asr: SpeechToText,
+    agent: Agent,
+    history: list[ChatTurn],
+    wav: bytes,
+) -> None:
+    """Show the pen that work is running, then answer it in speakable pieces."""
+    question: str | None = None
+    await send(wand.State(status="running", focus=THINKING_FOCUS))
+    try:
+        question = (await asr.transcribe(wav)).strip()
+        if not question:
+            await send(wand.TtsSpeak(text=NOT_HEARD))
+            await send(wand.State(status="idle", focus=NOT_HEARD_FOCUS))
+            return
+        pieces = [piece async for piece in agent.ask(history, question)]
+        answer = "".join(pieces).strip()
+        if not answer:
+            raise ValueError("the agent returned no content")
+        history.append(ChatTurn(role="user", content=question))
+        history.append(ChatTurn(role="assistant", content=answer))
+        del history[:-MAX_HISTORY_MESSAGES]
+        for chunk in wand.split_for_speech(answer):
+            await send(wand.TtsSpeak(text=chunk))
+        await send(wand.State(status="idle", focus=answer[:SCREEN_HEAD_CHARS], last_text=question))
+    except Exception:
+        log.warning("voice turn failed", exc_info=True)
+        await _try_send(send, wand.TtsSpeak(text=BRAIN_DOWN))
+        await _try_send(send, wand.State(status="idle", focus=BRAIN_DOWN_FOCUS, last_text=question))
+
+
+async def _try_send(send: Sender, message: HostMessage) -> None:
+    with contextlib.suppress(ConnectionError):
+        await send(message)
