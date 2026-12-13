@@ -1,0 +1,34 @@
+# deploy/203/apply.sh — put one release of pen-hub on the home server, under launchd.
+# Sent through scripts/hermes_run.py, which fills the four placeholders. Idempotent:
+# a release that is in place is left alone, and the two services are restarted only
+# when `current` moves or they are not running. Everything lives under ~/pen-hub.
+set -euo pipefail
+R=$HOME/pen-hub; SHA=__SHA__; FULL=__FULL__; REL=$R/releases/$SHA
+export PATH=$HOME/.local/bin:$PATH
+mkdir -p $R/releases $R/incoming $R/shared/data $R/shared/models $R/shared/certs $R/shared/logs
+cd $R/incoming
+if [ ! -f pen-hub-$SHA.tar.gz ] || [ "$(shasum -a 256 pen-hub-$SHA.tar.gz | cut -d' ' -f1)" != "$FULL" ]; then
+  curl -fsS -m 180 -o pen-hub-$SHA.tar.gz.new __BUNDLE_URL__; mv pen-hub-$SHA.tar.gz.new pen-hub-$SHA.tar.gz
+fi
+[ "$(shasum -a 256 pen-hub-$SHA.tar.gz | cut -d' ' -f1)" = "$FULL" ] || { echo "the bundle's hash does not match"; exit 4; }
+[ -x $REL/.venv/bin/python ] || { rm -rf $REL; mkdir -p $REL; tar -xzf pen-hub-$SHA.tar.gz -C $REL; (cd $REL && uv sync --frozen -q); }
+[ -x $REL/.venv/bin/python ] || { echo "uv sync did not make a venv in $REL"; exit 5; }
+curl -fsS -m 30 -o $R/shared/env.new __ENV_URL__; chmod 600 $R/shared/env.new; mv -f $R/shared/env.new $R/shared/env
+before=$(readlink $R/current 2>/dev/null || echo none)
+ln -sfn $REL $R/current
+UID_=$(id -u)
+for svc in hub gateway; do
+  LABEL=com.zhaoliang.pen-hub.$svc
+  PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
+  mkdir -p $HOME/Library/LaunchAgents
+  sed "s|__HOME__|$HOME|g" $REL/deploy/203/$LABEL.plist >$PLIST.new && mv -f $PLIST.new $PLIST
+  launchctl bootout gui/$UID_/$LABEL 2>/dev/null || true
+  launchctl bootstrap gui/$UID_ $PLIST
+done
+echo "release $SHA installed (was $before); env $(stat -f '%Sp %z bytes' $R/shared/env)"
+sleep 4
+launchctl list | grep 'com.zhaoliang.pen-hub' | awk '{print "launchd: " $3 " pid=" $1 " last-exit=" $2}'
+echo "listening: $(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk '{print $9}' | grep -E ':(80|443|8766|8767|8780|8783|8790)$' | sort -u | tr '\n' ' ')"
+echo "hub /healthz: $(curl -s -m 4 http://127.0.0.1:8790/healthz)"
+echo "gateway probe: HTTP $(curl -s -m 4 -o /dev/null -w '%{http_code}' http://127.0.0.1/tr/wifi/test.do)"
+for svc in hub gateway; do echo "--- $svc.log"; tail -4 $R/shared/logs/$svc.log 2>/dev/null | cut -c1-120; done
