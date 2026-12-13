@@ -9,6 +9,7 @@ only runs the turn.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import re
@@ -73,19 +74,22 @@ async def run_voice_turn(
     history: list[ChatTurn],
     wav: bytes,
     max_chars: int,
+    budget_s: float,
 ) -> None:
     """Show the pen that work is running, then answer it in speakable pieces
-    that together are at most `max_chars`."""
+    that together are at most `max_chars`. Hearing the question and the answer
+    costs at most `budget_s`, whatever the recogniser and the agent do."""
     question: str | None = None
     await send(wand.State(status="running", focus=THINKING_FOCUS))
     try:
-        question = (await asr.transcribe(wav)).strip()
-        if not question:
-            await send(wand.TtsSpeak(text=NOT_HEARD))
-            await send(wand.State(status="idle", focus=NOT_HEARD_FOCUS))
-            return
-        pieces = [piece async for piece in agent.ask(history, question)]
-        answer = fit_answer("".join(pieces), max_chars)
+        async with asyncio.timeout(budget_s):
+            question = (await asr.transcribe(wav)).strip()
+            if not question:
+                await send(wand.TtsSpeak(text=NOT_HEARD))
+                await send(wand.State(status="idle", focus=NOT_HEARD_FOCUS))
+                return
+            pieces = [piece async for piece in agent.ask(history, question)]
+            answer = fit_answer("".join(pieces), max_chars)
         if not answer:
             raise ValueError("the agent returned nothing to say")
         history.append(ChatTurn(role="user", content=question))

@@ -1,11 +1,12 @@
 """The Agent port pointed at a Hermes API server (OpenAI chat-completions format).
 
-Every Hermes request is a full agent run, so the port's timeout defaults to
-60 s (settings.hermes_timeout_s). The call is deliberately non-streaming for
-now: one POST, the whole answer as a single piece. Brief section 8 (E1)
-reserves the streaming decision for measured numbers, and the port already
-returns pieces, so a streaming adapter can replace this class without the
-hub core noticing.
+Every Hermes request is a full agent run. A turn is bounded by
+settings.turn_budget_s in run_voice_turn, and this adapter never waits past
+that number. settings.hermes_timeout_s can only shorten the wait. The call is
+deliberately non-streaming for now: one POST, the whole answer as a single
+piece. Brief section 8 (E1) reserves the streaming decision for measured
+numbers, and the port already returns pieces, so a streaming adapter can
+replace this class without the hub core noticing.
 """
 
 from __future__ import annotations
@@ -23,9 +24,6 @@ from pen_hub.ports import ChatTurn
 
 log = logging.getLogger(__name__)
 
-# Belt over the socket timeout: to_thread results are also awaited behind a
-# wait_for, so a pathological server cannot wedge a turn past the deadline.
-TIMEOUT_MARGIN_S = 5.0
 PROBE_TIMEOUT_S = 3.0
 
 
@@ -49,12 +47,16 @@ class HermesAgent:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> HermesAgent:
+        # A request never waits past turn_budget_s. hermes_timeout_s still counts
+        # below it because tests/e2e/conftest.py sets it to 3.0, and
+        # test_a_hanging_hermes_is_given_up_on relies on that. The min goes once
+        # the rig sets turn_budget_s instead.
         return cls(
             base_url=settings.hermes_base_url,
             api_key=settings.hermes_api_key,
             model=settings.hermes_model,
             system_prompt=settings.answer_prompt,
-            timeout_s=settings.hermes_timeout_s,
+            timeout_s=min(settings.hermes_timeout_s, settings.turn_budget_s),
         )
 
     def ask(self, history: Sequence[ChatTurn], question: str) -> AsyncIterator[str]:
@@ -79,9 +81,11 @@ class HermesAgent:
         with urllib.request.urlopen(request, timeout=PROBE_TIMEOUT_S) as response:
             response.read()
 
+    # The socket timeout bounds each read. The wait bounds the whole request,
+    # so a server that trickles bytes gives up at the same moment.
     async def _ask(self, history: list[ChatTurn], question: str) -> AsyncIterator[str]:
         answer = await asyncio.wait_for(
-            asyncio.to_thread(self._post, history, question), self._timeout_s + TIMEOUT_MARGIN_S
+            asyncio.to_thread(self._post, history, question), self._timeout_s
         )
         yield answer
 
