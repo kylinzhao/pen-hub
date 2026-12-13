@@ -79,6 +79,7 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `POST /api/speak` | Read `{"text": "..."}` aloud on the connected pen, and keep it for the pen's 朗读 page |
 | `GET /api/readaloud` | Every text pushed through `POST /api/speak`, newest first |
 | `POST /api/lookups` | Add lookups to the log, in a batch. Answers `{"added": n, "known": m}` |
+| `POST /api/pen/lookups` | Add the lookups the pen's own sync posts, in a batch. Answers `{"added": n, "known": m, "skipped": k}` |
 | `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` |
@@ -107,6 +108,33 @@ One record that is not a lookup refuses the whole batch with 422, and
 nothing is written. The error names the record, as `lookups[3] needs a
 non-empty text string`.
 
+The pen has its own door, because it moves its sync cursor only on a 200.
+`pen-scripts/sync_lookups.sh` runs on the pen once a minute. It reads the
+stock app's history table and posts the new rows:
+
+```json
+{"lookups": [{"pen_id": 1, "at": "2026-12-13 22:17:11", "display": "糖猫词典笔", "result": null}]}
+```
+
+`result` is the stock app's whole lookup result as one object, or `null`
+when the app stored none.
+`POST /api/pen/lookups` never refuses a batch. A row that cannot become a
+record is counted in `skipped` and named in the hub's log, and the other rows
+go in. Only a body that is not JSON, or has no `lookups` array, is answered
+422. Each row becomes one record:
+
+| Field of the record | What it is |
+| --- | --- |
+| `id` | `history:<pen_id>:<at>` |
+| `kind` | `sentence` when `result.type` is `sentence`. Else `word`, also when `result` is `null` |
+| `text` | `display` |
+| `detail` | `result.translation` when it is present and differs from `display`. Else each `<pos> <value>` of the dictionary's `usual[]`, joined by `；`. Else empty |
+| `looked_up_at` | `at`, read as the hub's local time |
+| `source` | `stock-app` |
+
+The detail has no phonetics. The pen's font lacks those glyphs, and the pen
+reads a word's detail aloud.
+
 ## Settings
 
 Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
@@ -120,6 +148,7 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `hermes_base_url` | `http://127.0.0.1:8642/v1` | Hermes' OpenAI-format API |
 | `hermes_api_key` | (empty) | Hermes' bearer token |
 | `hermes_model` | (empty) | The model name Hermes is asked for |
+| `hermes_session_id` | `pen-hub:main` | Sent as `X-Hermes-Session-Id` on every chat request, so that Hermes holds one conversation for the hub. Empty sends no header |
 | `hermes_timeout_s` | `60.0` | One Hermes request is a full agent run, so this is long. It can only shorten a turn, never lengthen it past `turn_budget_s` |
 | `turn_budget_s` | `28.0` | The one number that bounds a turn, from the question reaching the hub to the answer or the failure sentence leaving it. 28 keeps a turn under the 30 seconds a child waits (brief R3) |
 | `answer_prompt` | (the text in `config.py`) | The first message of every Hermes request: who is holding the pen, how short to answer, and that the model never controls a device in the home |
