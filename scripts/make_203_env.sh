@@ -16,6 +16,9 @@ key=$(sed -n 's/^API密钥[:：][[:space:]]*//p' "$KEY_FILE" | head -1 | tr -d '
 [ -n "$key" ] || { echo "no line starting with API密钥: in $KEY_FILE" >&2; exit 1; }
 token=$(sed -n 's/^PEN_HUB_API_TOKEN=//p' "$OUT" 2>/dev/null | head -1 || true)
 [ -n "$token" ] || token=$(openssl rand -hex 24)
+# The owner's passphrase hash is added by hand once the owner has chosen one
+# (README, "Set the passphrase"), and a rerun keeps that line as it is.
+owner_hash=$(sed -n '/^PEN_HUB_OWNER_PASSWORD_HASH=/p' "$OUT" 2>/dev/null | head -1 || true)
 
 umask 077
 tmp=$(mktemp -t pen-hub-env)
@@ -29,6 +32,7 @@ PEN_HUB_API_TOKEN=$token
 PEN_HUB_HTTP_PORT=8790
 HF_ENDPOINT=https://hf-mirror.com
 EOF
+[ -n "$owner_hash" ] && printf '%s\n' "$owner_hash" >>"$tmp"
 mkdir -p "$(dirname "$OUT")"
 mv -f "$tmp" "$OUT"
 chmod 600 "$OUT"
