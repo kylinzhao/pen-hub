@@ -30,7 +30,7 @@ SPEECH_CASES = [
     ("konglong_weishenme_miejue.wav", "恐龙为什么会灭绝"),
 ]
 
-# The exact clips behind the measured comment on SILENCE_RMS.
+# The seeded clips the SILENCE_RMS comment measured, plus an empty data chunk.
 NO_SPEECH_CASES = [
     ("0.2 s of zeros", bytes(int(0.2 * 32000))),
     ("0.5 s of zeros", bytes(int(0.5 * 32000))),

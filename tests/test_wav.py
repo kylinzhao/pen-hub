@@ -29,8 +29,8 @@ def wav_bytes(
     declared_data_size: int | None = None,
     fmt_body: bytes | None = None,
 ) -> bytes:
-    """A plain 44-byte RIFF/WAVE file; callers that pass before_fmt or
-    after_data get the padding the pen's writer adds around it."""
+    """A minimal RIFF/WAVE file with a 44-byte header; callers that pass
+    before_fmt or after_data get the padding the pen's writer adds around it."""
     body_of_fmt = (
         _FMT.pack(fmt_tag, channels, sample_rate, sample_rate * 2, channels * 2, bits)
         if fmt_body is None

@@ -5,8 +5,8 @@ tooling pads RIFF files with extra chunks (`JUNK`, `FLLR`) before `fmt`, so
 the payload is found by walking the chunk table, never by assuming byte 44.
 This module is the one gate for what `SpeechToText.transcribe` accepts:
 anything structurally unusable raises ValueError, which a voice turn answers
-with the brain-down sentence; an empty transcript is how no speech is
-reported, and the turn answers that with 没听清.
+with `turns.BRAIN_DOWN`; an empty transcript is how no speech is reported,
+and the turn answers that with `turns.NOT_HEARD`.
 """
 
 from __future__ import annotations
@@ -35,9 +35,9 @@ def parse_wav(wav: bytes) -> PcmWav:
     """Walk the RIFF chunk table of one whole WAV and return its PCM.
 
     Raises ValueError when the bytes are not a usable recording: not RIFF/WAVE,
-    a chunk that runs past the end of the file, no `fmt` or no `data`, or a
-    format that is not 16 kHz mono 16-bit PCM. Trailing chunks after `data`
-    are read but change nothing.
+    a chunk that runs past the end of the file, a `fmt` chunk shorter than the
+    16 bytes a WAV needs, no `fmt` or no `data`, or a format that is not 16 kHz
+    mono 16-bit PCM. Trailing chunks after `data` are read but change nothing.
     """
     if len(wav) < 12 or wav[:4] != _RIFF or wav[8:12] != _WAVE:
         raise ValueError("not a RIFF/WAVE file")

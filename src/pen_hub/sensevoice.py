@@ -7,7 +7,8 @@ decode at a time (`_gate`); the decode itself runs in a worker thread, the
 way HermesAgent's HTTP does, because it would otherwise hold the event loop
 for the whole clip. Construction loads the model and blocks for seconds, so
 `Hub.start` builds this adapter in a worker thread too. A clip that carries
-no speech returns the empty string, which a voice turn answers with 没听清.
+no speech returns the empty string, which a voice turn answers with
+`turns.NOT_HEARD`.
 """
 
 from __future__ import annotations
@@ -35,17 +36,17 @@ USE_ITN = False
 # ITN off), no VAD:
 #
 # - Upstream's own gate is an energy floor, rms < 0.0008
-#   (vibe-coding-wand host-bridge/asr_engine.py:244-254). Measured: every
-#   zeros clip (rms 0.0) decodes to junk - '' at 0.2 s, 嗯 at 0.5 s, 그 at
-#   2 s - and the floor catches them all before the decode. Room-level
-#   noise passes it (uniform +/-60 has rms 0.00107), which is why the
-#   floor alone is not enough.
+#   (vibe-coding-wand host-bridge/asr_engine.py, the gate "if rms < 0.0008").
+#   Measured: every zeros clip (rms 0.0) decodes to junk - '' at 0.2 s, 嗯 at
+#   0.5 s, 그 at 2 s - and the floor catches them all before the decode.
+#   Room-level noise passes it (uniform +/-60 has rms 0.00107), which is why
+#   the floor alone is not enough.
 # - Every noise clip then decodes to junk in a script this product cannot
-#   say: uniform +/-60 (rms 0.00107), +/-8000 (rms 0.142), +/-20000 (rms
-#   0.349) and speech-level gaussian (sd 3000, rms 0.091) all decode to
-#   그. A transcript with no CJK ideograph and no ASCII letter or digit
-#   carries nothing sayable - the pen speaks Chinese and names English
-#   brands. This is a script rule, not a blacklist.
+#   say: uniform +/-60 (rms 0.00107), +/-8000 (rms 0.142) and speech-level
+#   gaussian (sd 3000, rms 0.091) all decode to 그. A transcript with no CJK
+#   ideograph and no ASCII letter or digit carries nothing sayable - the pen
+#   speaks Chinese and names English brands. This is a script rule, not a
+#   blacklist.
 #
 # Measured and rejected: result.lang is no gate, the 0.5 s zeros clip
 # reports <|zh|> with 嗯; result.event is <|Speech|> for every clip,
