@@ -14,7 +14,7 @@ from tests.revival_rig import Gateway, closed_port
 
 FAILURE = "家里的大脑现在没有回应，请稍后再问一次。"
 
-# Each one upstream answered without asking the LLM, for the reason in the comment.
+# Each question upstream answered without asking the LLM. The second item says what answered it.
 ANSWERED_WITHOUT_HERMES = [
     ("今天天气怎么样", "天气问题：wttr.in，或者一张写死的天气卡"),
     ("为什么会下雨", "带“下雨”两个字，被归成天气问题"),
@@ -35,6 +35,7 @@ async def test_every_question_reaches_hermes_and_the_pen_gets_its_answer():
 
             assert data["query_text"] == question
             assert data["answer"]["answer_text"] == f"Hermes 回答：{question}。"
+            assert len(data["answer"]["answer_text"]) <= 80
 
         asked = [request["messages"][-1]["content"] for request in gateway.hermes.requests]
         assert asked == [question for question, _ in ANSWERED_WITHOUT_HERMES]
