@@ -72,8 +72,10 @@ async def run_voice_turn(
     agent: Agent,
     history: list[ChatTurn],
     wav: bytes,
+    max_chars: int,
 ) -> None:
-    """Show the pen that work is running, then answer it in speakable pieces."""
+    """Show the pen that work is running, then answer it in speakable pieces
+    that together are at most `max_chars`."""
     question: str | None = None
     await send(wand.State(status="running", focus=THINKING_FOCUS))
     try:
@@ -83,9 +85,9 @@ async def run_voice_turn(
             await send(wand.State(status="idle", focus=NOT_HEARD_FOCUS))
             return
         pieces = [piece async for piece in agent.ask(history, question)]
-        answer = "".join(pieces).strip()
+        answer = fit_answer("".join(pieces), max_chars)
         if not answer:
-            raise ValueError("the agent returned no content")
+            raise ValueError("the agent returned nothing to say")
         history.append(ChatTurn(role="user", content=question))
         history.append(ChatTurn(role="assistant", content=answer))
         del history[:-MAX_HISTORY_MESSAGES]
