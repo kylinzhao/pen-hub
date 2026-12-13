@@ -1,19 +1,21 @@
 # pen-hub
 
-A home-server companion for the Sogou TR205 pen. Read `README.md` first,
-then `docs/brief.md` for the requirements and `docs/research/` for the
-facts behind them.
+Software for a Sogou TR205 dictionary pen that belongs to a child in grade 4,
+and for the home server it talks to. Read `docs/brief.md` first. It holds the
+requirements, the decisions the owner already made, the done-checks and the
+constraints. The facts behind it are in `docs/research/`. `README.md` explains
+how to run the hub.
 
 ## Verify before claiming done
 
 ```sh
-uv run pytest            # contracts and the rig must pass; tests/e2e are the requirements
+uv run pytest            # contracts, the rig, the hub, the requirements
 uv run ruff check . && uv run ruff format --check .
 ```
 
-A requirement is done only when its test in `tests/e2e/` passes without being
-skipped. Against the real pen, record the command output or the timestamped
-observation in `docs/verification.md`.
+A requirement in `docs/brief.md` section 3 is done only when it holds on the
+real pen or on the real server, and its evidence is in `docs/verification.md`
+with a time: a screenshot, a video time point, or real command output.
 
 ## Rules of this repository
 
@@ -21,11 +23,60 @@ observation in `docs/verification.md`.
   test pass. If a check is wrong, say why and get the operator's agreement first.
 - `src/pen_hub/contracts/wand.py` is transcribed from the pen firmware with a
   line citation per shape. Change it only with the upstream line that moved.
-- Flashing the pen, or editing its `/etc/hosts` or CA bundle, waits for the
-  operator's explicit confirmation. So does any write to the
-  `vibe-coding-wand` checkout next to this project.
-- The hub synthesizes speech on the pen (`tts_speak`, 140 characters a
-  piece). Do not add a server-side TTS for wand mode.
+- More than one session may work in this tree. Check `git status` and `git log`
+  before editing, and ask about changes you did not make. Only one session
+  drives the pen or the server at a time.
+- The key for Hermes lives in a file and is read into an environment variable.
+  It never goes into the repository, a memory, or a chat message.
+
+## The pen
+
+The pen is a child's device and the only one there is.
+
+- **Every write to the pen needs the operator's confirmation, one per batch.**
+  Before the batch, name the files, the backup and the one-command rollback.
+  A write is confirmed only when the operator says so in the current session.
+- Never touch partitions, boot or `oem`. The files this project changes are
+  `/userdata/system/dicpen` (the boot script), `/userdata/vibewand/Main.qml`
+  and its `Main.qmlc` cache (the screen), `/userdata/vibewand/config.json`,
+  and, for the revival gateway, `/etc/hosts` and the CA bundle.
+- USB adb wedges on transfers over about 50 KB. Small commands go over adb,
+  bytes go over Wi‑Fi tftp. The measured details are in the project memory.
+- The hub synthesizes speech on the pen (`tts_speak`, 140 characters a piece).
+  Do not add a server-side TTS for wand mode.
+
+## Server and deployment
+
+The home server is a Mac at 192.168.50.203 with no Docker. There is no SSH to
+it. **It is operated through Hermes**: ask Hermes, over its API, to run a
+script on that machine and return its output verbatim. It works; one read-only
+batch took 14 s on 2026-12-13.
+
+- Write each batch of work as one idempotent script. One request to put it on
+  the server and run it. Not one request per command.
+- Leave the services already there alone: ports 2222, 8088, 1643, 2283, 6379,
+  8642, 8787, 8788, 8791, 8799, 9119, 9120, 9200, and Hermes' own config,
+  key and panel.
+- Keep everything under one directory, and prefix launchd labels with
+  `com.zhaoliang.pen-hub`. `uv`, `git`, `ffmpeg`, `openssl` and Python 3.11
+  are already installed. Install nothing system-wide.
+- Ports for this project: 8790 for the hub's HTTP, 8766 and 8767 for the pen,
+  and 80, 443, 8780, 8783 for the revival gateway. On that machine Hermes
+  answers at `http://127.0.0.1:8642/v1`, model `hermes-agent`.
+- `scripts/probe_hermes.py` re-measures Hermes. It took about 6 s to its first
+  streamed word, 9 s to a whole answer, 4 s for a translation.
+
+## Product rules
+
+- The pen is a dictionary pen first. Scan, lookup and automatic pronunciation
+  come before anything added here.
+- The home screen is a function list of our own, in an original magic-school
+  style. Draw the art: do not copy protected characters or logos. Show the
+  owner two or three prototype screenshots and wait for a pick before building.
+- An AI reply is for a child in grade 4: two or three sentences, at most 80
+  characters by default and configurable, spoken in a female voice.
+- The owner's backend asks for a password on the LAN. It shows the child's
+  records and can make the pen speak.
 
 ## pstack in ZCode
 
@@ -34,13 +85,13 @@ pstack is written for Cursor. This is the mapping for ZCode, in place of the
 
 | pstack says | In ZCode |
 | --- | --- |
-| `subagent_type: "poteto-agent"` | `general-purpose`. The kickoff still starts with `Read <pstack>/skills/poteto-mode/worker.md before anything else.` |
-| `subagent_type: "comment-sicko"` | `Explore`, and the brief says "do not edit files" |
-| `readonly: true` / `false` | `Explore` / `general-purpose` |
+| `subagent_type: "poteto-agent"` | `poteto-agent`, also registered as `pstack:poteto-agent`. The kickoff still starts with `Read <pstack>/skills/poteto-mode/worker.md before anything else.` |
+| `subagent_type: "comment-sicko"` | `comment-sicko`, also `pstack:comment-sicko`. It is read-only by its own description |
+| `readonly: true` / `false` | `Explore` / `poteto-agent` |
 | `Task`, `AskQuestion` | `Agent`, `AskUserQuestion` |
 | Run another pstack skill | `Skill` with `pstack:<name>` |
 | `environment: "cloud"` | A git worktree on a new branch |
-| Any role model, panel seat, or slug | `inherit-parent`: omit `model` and spawn `general-purpose`. One vendor is available, so skip the cross-judge and say so |
+| Any role model, panel seat, or slug | `inherit-parent`: omit `model`. One vendor is available, so skip the cross-judge and say so |
 | `/deslop`, `control-ui`, `control-cli`, Bugbot, Cursor Automations | Not available. Write `Skipped in ZCode: <step>. <reason>.` and continue |
 
 `<pstack>` is `~/.zcode/cli/plugins/cache/cursor-plugins/pstack/0.15.51`.

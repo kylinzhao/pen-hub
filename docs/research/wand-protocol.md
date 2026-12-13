@@ -195,3 +195,91 @@ Build: `vibewandd` is pure Rust `std` with zero dependencies
 (pen-daemon/Cargo.toml:1-10). Target `aarch64-unknown-linux-musl`, linker
 `rust-lld` or `aarch64-linux-musl-gcc` (pen-daemon/.cargo/config.toml:1-3).
 `flash_pen.sh` pushes prebuilt binaries unless given `--from-source`.
+
+## 11. The screen: replacing the HUD with a function list
+
+Read on 2026-12-13 from the pen (adb serial `47834a6b4c257c36`), from the
+upstream QML, and from the user's own backup of the factory app
+(`sogou-wand/backups/dicpen.factory.bin`).
+
+### The HUD is one replaceable file
+
+- `/userdata/vibewand/Main.qml` is the whole UI, with `PetAvatar.qml` and
+  `assets/`. The wrapper runs `qmlscene --fullscreen Main.qml` under
+  `QT_QPA_PLATFORM=wayland` and restarts it when it exits (dicpen:157-192).
+- If `Main.qml` is missing, the wrapper execs the stock app instead
+  (dicpen:40-43). That is the recovery path for a broken UI: remove the file.
+- A compiled cache `Main.qmlc` sits beside the source (645 KB on this pen).
+  Delete it when the source is replaced.
+
+### Canvas and orientation
+
+- Weston's `[output]` has `transform=270` in `/etc/xdg/weston/weston.ini` on
+  the pen. The framebuffer `/dev/fb0` is 170×320, 32 bpp, stride 680, so a
+  screenshot is 217,600 bytes.
+- The upstream HUD opens a 320×170 surface and puts a 170×320 portrait
+  container rotated 90° inside it (Main.qml:5-13, 303-312). Its fonts are 8
+  to 10 px.
+- **The official app lays out in 320×170 landscape coordinates**: title bar
+  320×28, status bar 160×28, list cell 316×56, button radius 8. This is the
+  orientation a conventional UI should use.
+
+### The official home page
+
+Recovered from the factory binary (zlib-compressed QML in its Qt resources),
+`qrc:/sogou/qmls/pages/home/HomePage.qml`:
+
+- A `SwipeView` of three pages. Each page is a `Row` of three `HomeButton`s:
+  a 96×64 icon above a label, left margin 8, spacing 8, top margin 20. Page
+  dots at the bottom. The title shows the clock.
+- Items: page 1 查词典, 练口语, 生词本; page 2 历史记录, 对话翻译, 录重点;
+  page 3 问百科, 设置.
+- Tapping calls `PenSettings.pageStack.pushPage(PenSettings.page_xxx)`, which
+  pushes that function's page. **Select first, then the function starts** is
+  how the official UI works.
+- Look, measured from the carved assets: background `#0B0B14`, home tiles
+  `#23242E` (pill or rounded, each icon brings its own tile), cyan `#14E0FF`,
+  magenta and yellow accents. Fonts on the pen are
+  `/usr/share/fonts/notosanssc_regular.otf`, `notosanssc_bold.otf` and
+  `gilroy_bold.otf`.
+- 98 icons were carved from the binary (51 of 24×24, eight of 96×64). They are
+  Sogou's; use them on the owner's own pen only.
+- The stock app takes no command-line options: the binary has no
+  `QCommandLineParser` and no option strings. An outside launcher can start it
+  only at its home page.
+
+### What the UI can ask the daemon to do
+
+`handle_hud_action` (main.rs:1540-1732) accepts these `action` values over the
+loopback WebSocket `ws://127.0.0.1:18765`:
+
+| Action | Fields | Effect |
+| --- | --- | --- |
+| `set_mode` | `mode` | Switches to `code_input` or `agent_chat` when not recording, tells the host |
+| `ptt_down` | `mode` (optional) | Starts a touch recording, in that mode |
+| `ptt_up` | | Stops it and sends the WAV to the host |
+| `switch_conversation` | `id`, `title` | **Forwarded to the host verbatim.** Also sets the HUD's conversation title and the headline "正在切换对话..." |
+| `switch_stock` | | Leaves wand mode for the stock app |
+| `set_brightness`, `set_volume` | `pct`, `volume` | Pen settings |
+| `wifi_scan`, `wifi_connect`, `wifi_reconnect`, `bt_toggle`, `bt_scan`, `bt_connect_device` | | Radios |
+| `approval_reply` | `id`, `decision` | Answers a modal |
+| `send_queued_now`, `delete_queued_msg`, `refresh_conversations` | | Forwarded to the host |
+| `poweroff` | | Safe power off |
+
+So a function list needs **no change to the daemon binary**. The list is a
+new QML file. It sets the mode with `set_mode` and talks with `ptt_down` and
+`ptt_up`. It reaches the hub for anything else through `switch_conversation`,
+whose `id` can name the function. The hub currently ignores that message.
+
+### How to verify a new UI on the real pen
+
+- **Screenshot:** read `/dev/fb0`. Use pieces under the 50 KB USB limit, or
+  Wi‑Fi tftp.
+- **Pre-flight:** the pen has `libqoffscreen.so`, so
+  `QT_QPA_PLATFORM=offscreen qmlscene candidate.qml` can be tried first. It
+  reports QML errors without touching the display. Not yet run.
+- Available QML modules: QtQuick with Controls, QtWebSockets, QtGraphicalEffects,
+  QtMultimedia, QtBluetooth, QtTest.
+
+Mockups of three list styles and of a function page are in
+`docs/design/launcher/`, rendered at 320×170.

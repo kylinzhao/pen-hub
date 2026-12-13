@@ -101,4 +101,39 @@ Source for all: https://hermesagent.com/docs/user-guide/features/api-server
 - Whether Hermes Skills can be invoked as standalone tools from an external API client (only agent-side `skill_view` documented; `/v1/skills` is a discovery endpoint).
 - Kokoro ONNX (`kokoro-v1_0.onnx`) file size — the official repo/HF listing exposed only the `.pth` (312 MB); ONNX asset listing unavailable.
 
+## Measured against the home instance (2026-12-13, evening)
+
+From a Mac on the same LAN against `http://192.168.50.203:8642/v1`, 28 real
+agent runs, with `scripts/probe_hermes.py`.
+
+| Check | Result |
+| --- | --- |
+| `GET /health` | 200 in 78 ms, `{"status": "ok", "platform": "hermes-agent"}`, no key needed |
+| `GET /v1/models` | 200, one model: `hermes-agent` |
+| Auth | No key gives 401. A wrong key gives 401 |
+| Question, not streamed, with the gateway's prompt (n=9) | median 9.0 s, 5.3 to 16.3 s. The slowest one called a tool. 2 of 9 past the gateway's 10 s timeout |
+| Question, streamed (n=3) | first content piece at a median of 6.0 s (4.7 to 7.4 s), whole answer 6.2 to 8.9 s, 53 to 58 pieces |
+| Reasoning disabled, `model_options.reasoning.enabled=false` (n=3 not streamed, n=2 streamed) | median 7.2 s; first streamed piece at 6.9 s and 7.4 s. No clear gain |
+| Interpreter prompt (n=3) | median 4.1 s, 3.5 to 4.2 s, none past the gateway's 8 s timeout |
+| `X-Hermes-Session-Id` | Sent twice with the same id: the second turn recalled the first. Without it: a new session, and the response header carries a new id (`api-…`). A sent id is echoed back |
+| Answer shape | `choices[0].message` has `role` and `content` only, `content` is a string, `finish_reason` is `stop`. 46 to 95 Han characters, no Markdown |
+| Stream events | Only `role` and `content` deltas. No `reasoning_content`, no `hermes.tool.progress` |
+| The agent's own list of its tools | 25: `browser_*`, `cronjob`, `delegate_task`, `execute_code`, `memory`, `patch`, `process`, `read_file`, `search_files`, `session_search`, `skill_manage`, `skill_view`, `skills_list`, `terminal`, `todo`, `vision_analyze`, `write_file`. No `ha_*` tool, so the Home Assistant plugin is not installed |
+| `GET /v1/toolsets`, `/v1/skills`, `/v1/capabilities`, `/api/model/options` | 404 on this instance, although the documentation lists them |
+| Unknown model name | 200, answered normally. The name is not validated |
+| Empty `messages` | 400, `Missing or invalid 'messages' field` |
+
+edge-tts from the same home network, measured on the Mac and not on the
+server: 5 of 5 Chinese sentences synthesized, 2.6 to 3.1 s each.
+
+What this means for the two callers:
+
+- The revival gateway's 10 s question timeout is too tight. About one question
+  in five lands on the canned offline answer instead of Hermes' answer.
+- Streaming buys about 1.5 s, because the answer arrives in one burst at the
+  end. Time to the pen's first word is about 6 s.
+- Every request without `X-Hermes-Session-Id` starts a new session. The
+  gateway sends no such header, so each 问百科 question adds a session.
+- The key lets its holder run `terminal` and `execute_code` on the server.
+
 Sources: [hermesagent.com API server docs](https://hermesagent.com/docs/user-guide/features/api-server) · [CLI reference](https://hermesagent.com/docs/reference/cli-commands) · [HA plugin](https://hermesagent.com/docs/user-guide/messaging/homeassistant) · [Skills](https://hermesagent.com/docs/developer-guide/creating-skills) · [Memory](https://hermesagent.com/docs/user-guide/features/memory) · [TTS/STT](https://hermesagent.com/docs/user-guide/features/tts) · [HA REST API](https://contributors.home-assistant.io/core/internals/rest-api/) · [HA WebSocket API](https://contributors.home-assistant.io/core/internals/websocket-api/) · [conversation http.py](https://raw.githubusercontent.com/home-assistant/core/dev/homeassistant/components/conversation/http.py) · [assist_pipeline websocket_api.py](https://raw.githubusercontent.com/home-assistant/core/dev/homeassistant/components/assist_pipeline/websocket_api.py) · [intent.py](https://raw.githubusercontent.com/home-assistant/core/dev/homeassistant/helpers/intent.py) · [TTS integration](https://www.home-assistant.io/integrations/tts/) · [Fetching data](https://contributors.home-assistant.io/core/integrations/fetching-data) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · [faster-whisper](https://github.com/SYSTRAN/faster-whisper) · [kokoro](https://github.com/hexgrad/kokoro) · [piper](https://github.com/rhasspy/piper) · [piper1-gpl](https://github.com/OHF-Voice/piper1-gpl) · [edge-tts](https://github.com/rany2/edge-tts)

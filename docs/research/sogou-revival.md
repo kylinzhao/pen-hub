@@ -144,3 +144,27 @@ reached `speech.platform.bing.com`.
   this session; running it on the Mac is the first baseline to capture.
 - Co-locate with Hermes so the gateway can call `http://127.0.0.1:8642/v1`
   and Hermes never needs to listen on the LAN.
+
+## 8. Measured fit, and the server is a Mac (2026-12-13, evening)
+
+The home server 192.168.50.203 is a Mac with no Docker, and its Hermes now
+answers on the LAN, so the concerns in §6 have numbers. The measurements are
+in `hermes-and-home-assistant.md`, "Measured against the home instance".
+
+| Concern from §6 | Measured | What to do |
+| --- | --- | --- |
+| 10 s question timeout | median 9.0 s over 9 questions, 2 past 10 s | Raise it once the stock app's own patience is measured on a real pen (brief §9, item 10) |
+| Key | Enforced. No key or a wrong key is 401 | `OPENAI_API_KEY` is the Hermes key |
+| Model | One model, `hermes-agent`. An unknown name is not rejected | `OPENAI_MODEL=hermes-agent` |
+| Weather | Unchanged. The question never reaches the LLM | Patch or front the gateway |
+| Translation | median 4.1 s over 3 sentences, inside the 8 s timeout | Hermes works as the translator. About 8 s to the first spoken word with edge-tts |
+| TTS | edge-tts worked 5 of 5 from the same home network, measured on the other Mac | Keep edge-tts |
+| Sessions | A request without a session header starts a new session | Have the gateway send `X-Hermes-Session-Id` |
+
+Running it on that Mac:
+
+- A launchd LaunchAgent, the way `ai.hermes.gateway` runs. No systemd, no container.
+- On macOS 15 a normal user can bind 80 and 443 (measured on the other Mac).
+  Ports 80, 443, 8780 and 8783 were free on the server.
+- A co-located service calls `http://127.0.0.1:8642/v1`, so it does not depend
+  on the server's LAN address staying the same.

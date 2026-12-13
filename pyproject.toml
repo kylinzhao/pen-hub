@@ -37,6 +37,9 @@ line-length = 100
 target-version = "py311"
 # pen_hub, sim and tests are all this project.
 src = ["src", "."]
+# tools/ runs on the system Python 3.9, where asyncio.TimeoutError is not TimeoutError.
+# The py311 rules would rewrite it into a script that no longer catches timeouts.
+extend-exclude = ["tools"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
