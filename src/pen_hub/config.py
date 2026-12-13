@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
-from typing import Literal, get_type_hints
+from dataclasses import dataclass, field, fields
+from typing import Literal, get_origin, get_type_hints
 
 from pen_hub.contracts import wand
 
@@ -86,6 +87,42 @@ class Settings:
     # The pen's own port cannot carry one, so it stays open to the LAN.
     api_token: str = ""
 
+    # The revival gateway, `python -m pen_hub.revival`, answers the stock app's
+    # dead Sogou cloud. The stock app reaches 80 and 443 once /etc/hosts on the
+    # pen points Sogou's domains at this machine (PROTOCOL_REPORT.md section 2).
+    # 8780 and 8783 are the same gateway on the two ports upstream added beside
+    # them (sogou_revival_server.py:1349-1350).
+    revival_http_port: int = 80
+    revival_https_port: int = 443
+    revival_companion_http_port: int = 8780
+    revival_companion_https_port: int = 8783
+    # A question waits turn_budget_s, the same number as in wand mode. Nobody
+    # has measured how long the stock app itself waits (brief section 7, N2).
+    # Hermes needs 4.1 s for a translation, so that wait is shorter.
+    translate_timeout_s: float = 15.0
+    # faster-whisper hears the stock app's languages other than zh, en, ja, ko
+    # and yue, which SenseVoice covers from asr_model_dir. A name is downloaded
+    # from Hugging Face the first time it is heard; a directory is read as it is.
+    whisper_model: str = "base"
+    # MP3s are made with this program. `ffmpeg` is looked up on PATH.
+    ffmpeg_path: str = "ffmpeg"
+    # The gateway's certificate set, made once by `python -m pen_hub.revival
+    # --make-certs`. The pen trusts the root CA in it, so copy the directory to
+    # the server before its first start instead of letting it make another.
+    revival_certs_dir: str = "data/revival-certs"
+    # What the pen says when Hermes fails. 问百科 answers in Chinese and reads
+    # `zh`. 对话翻译 reads the entry of the language the pen asked for, and
+    # `en` when that language has none: the voice is the target language's, and
+    # an English sentence is what every neural voice can pronounce.
+    revival_fail_texts: dict[str, str] = field(
+        default_factory=lambda: {
+            "zh": "家里的大脑现在没有回应，请稍后再问一次。",
+            "en": "The brain at home is not answering right now. Please ask again later.",
+            "ja": "家の脳が今、応答していません。少し後でもう一度聞いてください。",
+            "fr": "Le cerveau de la maison ne répond pas pour le moment. Réessayez plus tard.",
+        }
+    )
+
 
 def settings_from_env(env: Mapping[str, str] | None = None) -> Settings:
     """Start from the defaults and apply the PEN_HUB_<FIELD> overrides found in `env`."""
@@ -100,11 +137,28 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> Settings:
 
 
 def _parse(hint: object, raw: str, name: str) -> object:
-    try:
-        if hint is int:
-            return int(raw)
-        if hint is float:
-            return float(raw)
-    except ValueError:
-        raise ValueError(f"PEN_HUB_{name.upper()}={raw!r} is not a number") from None
+    setting = f"PEN_HUB_{name.upper()}={raw!r}"
+    if hint is int or hint is float:
+        try:
+            return hint(raw)
+        except ValueError:
+            raise ValueError(f"{setting} is not a number") from None
+    if get_origin(hint) is dict:
+        try:
+            value = json.loads(raw)
+        except ValueError:
+            value = None
+        if not _is_texts(value):
+            wanted = "a JSON object from language codes to sentences, with en and zh"
+            raise ValueError(f"{setting} is not {wanted}")
+        return value
     return raw
+
+
+# 问百科 reads the zh entry and every other language falls back to en, so a
+# table without either would fail inside the route that handles a failure.
+def _is_texts(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    strings = all(isinstance(k, str) and isinstance(v, str) for k, v in value.items())
+    return strings and "en" in value and "zh" in value

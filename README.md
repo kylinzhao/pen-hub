@@ -12,9 +12,11 @@ over TCP, and sends each push-to-talk as one WAV.
 
 **Status: running software.** The hub listens on the pen's ports, hears real
 speech with SenseVoiceSmall int8 on its own CPU, talks to a Hermes API
-server, files memos, and reads text aloud on the pen. Not yet: the measured
-conversation with the real Hermes and the real pen (`docs/brief.md`
-section 10, units U6 and U7).
+server, files memos, and reads text aloud on the pen. The revival gateway
+answers the stock app's dead Sogou cloud on a Mac, with 问百科 and 对话翻译
+through the same Hermes. Not yet: the measured conversation with the real
+Hermes and the real pen (`docs/brief.md` section 10, units U6 and U7), and
+the pen pointed at the gateway.
 
 ## Run the checks
 
@@ -28,7 +30,10 @@ uv run ruff check . && uv run ruff format --check .
 One test loads the real speech model and transcribes the fixtures in
 `tests/fixtures/asr/`; it skips with a clear reason when `models/sensevoice/`
 has not been fetched. Every test runs from a directory of its own, so a test
-that builds a hub never writes into this checkout's `data/`.
+that builds a hub never writes into this checkout's `data/`. The gateway's
+checks, `tests/e2e/test_revival_*.py`, start it on ephemeral ports with the fake
+Hermes and with edge-tts and faster-whisper swapped for `sim/fake_speech.py`.
+Some of them start the real `python -m pen_hub.revival` on free ports.
 
 ## Get the model
 
@@ -38,6 +43,8 @@ The speech recogniser needs two files, about 240 MB together, in
 ```sh
 uv run python scripts/fetch_sensevoice.py models/sensevoice
 ```
+
+The hub and the revival gateway both load them.
 
 If the direct route is slow, send it through a proxy:
 
@@ -152,7 +159,7 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `hermes_model` | (empty) | The model name Hermes is asked for |
 | `hermes_session_id` | `pen-hub:main` | Sent as `X-Hermes-Session-Id` on every chat request, so that Hermes holds one conversation for the hub. Empty sends no header |
 | `hermes_timeout_s` | `60.0` | One Hermes request is a full agent run, so this is long. It can only shorten a turn, never lengthen it past `turn_budget_s` |
-| `turn_budget_s` | `28.0` | The one number that bounds a turn, from the question reaching the hub to the answer or the failure sentence leaving it. 28 keeps a turn under the 30 seconds a child waits (brief R3) |
+| `turn_budget_s` | `28.0` | The one number that bounds a turn, from the question reaching the hub to the answer or the failure sentence leaving it. 28 keeps a turn under the 30 seconds a child waits (brief R3). The revival gateway's 问百科 waits the same number for Hermes |
 | `answer_prompt` | (the text in `config.py`) | The first message of every Hermes request: who is holding the pen, how short to answer, and that the model never controls a device in the home |
 | `answer_max_chars` | `80` | The most an answer may run to, after Markdown and emoji are removed. A longer answer is cut after a sentence ender. The default `answer_prompt` names 80, so change both together |
 | `code_input_route` | `memo` | What a VOL+ push-to-talk does: `memo` or `agent` |
@@ -160,7 +167,16 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `lookups_path` | `data/lookups.jsonl` | Where lookups are appended |
 | `readaloud_path` | `data/readaloud.jsonl` | Where pushed read-alouds are appended |
 | `api_token` | (empty) | When set, `/api/*` requires it |
-| `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory |
+| `revival_http_port` | `80` | The port the stock app's `tr.teemo.cn` and `test01.iot.sogou.com` come to, once `/etc/hosts` on the pen points them at this machine |
+| `revival_https_port` | `443` | The same for `api.zhiyin.sogou.com` |
+| `revival_companion_http_port` | `8780` | The gateway's second HTTP port. `/health` answers there too |
+| `revival_companion_https_port` | `8783` | The gateway's second HTTPS port |
+| `translate_timeout_s` | `15.0` | How long 对话翻译 waits for Hermes. Hermes needed 4.1 s for one translation |
+| `whisper_model` | `base` | The faster-whisper model for the stock app's languages outside SenseVoice. A name is downloaded once from Hugging Face. A directory is read as it is |
+| `ffmpeg_path` | `ffmpeg` | The program that turns what `say` read into MP3. A name is looked up on PATH |
+| `revival_certs_dir` | `data/revival-certs` | The gateway's certificate set. A relative path resolves against the working directory |
+| `revival_fail_texts` | four sentences | What the pen says when Hermes fails, by language code. 问百科 reads `zh`. 对话翻译 reads the target language, and `en` when it has no entry. Give it as JSON |
+| `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory. The revival gateway hears zh, en, ja, ko and yue with it too |
 | `asr_num_threads` | `2` | ONNX threads per decode; a hub decodes one clip at a time |
 | `asr_language` | `auto` | SenseVoice language hint; `zh` forces Chinese |
 | `capture_wait_s` | `30` | How long the helper's request for a photo to take is held open before it is answered that none is wanted |
@@ -185,6 +201,52 @@ A list named without a page is its first page. A page past the last one
 shows the last one. Any other id is ignored. A row of `conversations` is
 `{"id", "title", "sub"}`. `title` is at most 16 characters and `sub` at most
 28, because the screen is 320×170. Send the row's `id` back to have it read.
+
+## Start the revival gateway
+
+The gateway answers the cloud that Sogou switched off, so the stock app's
+问百科 and 对话翻译 work again. It is upstream's `sogou_revival_server.py`
+(vendor/sogou-revival, never edited) with our changes bound in at import by
+`src/pen_hub/revival.py`. Each rebinding there names the upstream function and
+the lines it replaces.
+
+```sh
+uv run python -m pen_hub.revival
+```
+
+It listens on 80, 443, 8780 and 8783 and prints one line:
+
+```
+[SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)
+```
+
+`curl http://127.0.0.1:8780/health` shows the recogniser it loaded and the
+ports it bound. Ctrl-C or SIGTERM stops it with exit 0.
+
+- **问百科** goes to Hermes with `answer_prompt`, and the reply is cut to
+  `answer_max_chars`. When Hermes fails or takes longer than `turn_budget_s`,
+  the pen gets one sentence from `revival_fail_texts` and reads it.
+- **对话翻译** goes to Hermes with an interpreter prompt for the two languages
+  the pen sent. When Hermes fails, the pen hears the failure sentence in the
+  target language.
+- **Speech** comes from edge-tts in a woman's voice. When that is unreachable,
+  macOS `say` reads it in Tingting, Samantha, Kyoko or Amélie, if the Mac has
+  the voice. The last resort is a tone.
+- **Speech recognition** uses SenseVoice for zh, en, ja, ko and yue. The stock
+  app's other languages go to faster-whisper. The first of them downloads the
+  model from Hugging Face. From this network that took 346 s for the 75 MB
+  `tiny` model.
+
+Hermes is found through the same three settings as the hub: `hermes_base_url`,
+`hermes_api_key` and `hermes_model`.
+
+### Make the certificate set
+
+```sh
+uv run python -m pen_hub.revival --make-certs   # once, into data/revival-certs
+```
+
+Copy that directory to the server before its first start. Later the pen takes `revival_root_ca.pem` and the two `<hash>.0` files from it, because it must trust the one root CA that signed the server's certificate.
 
 ## Drive a hub the way the pen does
 
@@ -213,8 +275,10 @@ hub sent that falls outside the contract.
 | `src/pen_hub/vision.py` | The photo-to-text port on macOS Vision |
 | `src/pen_hub/capture.py` | The photo the screen asked for: waited for, brought in through the door, and read out |
 | `src/pen_hub/__main__.py` | `python -m pen_hub` |
+| `src/pen_hub/revival.py` | `python -m pen_hub.revival`. Imports the vendored gateway and rebinds in it what must change |
+| `vendor/sogou-revival/` | Upstream's gateway, byte for byte. `UPSTREAM.md` holds the hashes. Never edited |
 | `scripts/fetch_sensevoice.py` | Downloads the model, verifying size and sha256 |
-| `sim/` | A simulated pen, a fake Hermes, a fake speech-to-text. Never imported by the hub |
+| `sim/` | A simulated pen, a fake Hermes, a fake speech-to-text, a fake edge-tts and faster-whisper. Never imported by the hub |
 | `tests/fixtures/asr/` | Three WAVs written by the pen's writer tooling, junk chunks included |
 | `tests/fixtures/camera/` | One frame of the pen's camera with a line of Chinese and English in it, zlib-compressed |
 | `tests/contracts/` | The contract against cited upstream lines |
@@ -236,6 +300,10 @@ hub sent that falls outside the contract.
   exactly (ITN on appends sentence punctuation), and the language hint is
   `auto`, so a stray English word still comes through. A 1.6 s clip decodes
   in about 35 ms, so the brain, not the recogniser, owns turn latency.
+- **The revival gateway is vendored and never edited.** A reviewer can
+  diff `vendor/sogou-revival/` against upstream, and `tests/test_vendor.py`
+  fails when a byte moves. Our changes are bindings made at import by
+  `src/pen_hub/revival.py`.
 - **The pen is the oracle.** Contract shapes were transcribed from
   vibe-coding-wand at commit `f41acac` with a line citation, so a change
   upstream can be traced to the line that moved.

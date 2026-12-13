@@ -30,6 +30,12 @@ log = logging.getLogger(__name__)
 PROBE_TIMEOUT_S = 3.0
 
 
+def system_prompt_for(settings: Settings) -> str:
+    """The system message of every chat request: answer_prompt with the cap's
+    number where it says {max_chars}, so the words and the cut agree."""
+    return settings.answer_prompt.replace("{max_chars}", str(settings.answer_max_chars))
+
+
 class HermesAgent:
     """Blocking HTTP in a worker thread; failures surface as exceptions."""
 
@@ -60,9 +66,7 @@ class HermesAgent:
             base_url=settings.hermes_base_url,
             api_key=settings.hermes_api_key,
             model=settings.hermes_model,
-            system_prompt=settings.answer_prompt.replace(
-                "{max_chars}", str(settings.answer_max_chars)
-            ),
+            system_prompt=system_prompt_for(settings),
             timeout_s=min(settings.hermes_timeout_s, settings.turn_budget_s),
             session_id=settings.hermes_session_id.strip(),
         )

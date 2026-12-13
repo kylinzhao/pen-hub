@@ -5,9 +5,17 @@ description = "Home-server companion for the Sogou TR205 pen: voice assistant, m
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "edge-tts>=7.0",
+    "fastapi>=0.115",
+    "faster-whisper>=1.1",
+    "httpx>=0.27",
     "numpy>=2.4.6",
     "openpyxl>=3.1.5",
+    # faster-whisper loads it for its voice detector. From 1.24 on, PyPI has no
+    # wheel for an Intel Mac, and the home server is one (checked 2026-12-13).
+    "onnxruntime<1.24",
     "sherpa-onnx==2.0.4",
+    "uvicorn>=0.30",
     "pyobjc-framework-Vision>=12.2.2; sys_platform == 'darwin'",
 ]
 
@@ -16,6 +24,7 @@ dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
     "ruff>=0.6",
+    "websockets>=14",
 ]
 
 [build-system]
@@ -41,7 +50,8 @@ target-version = "py311"
 src = ["src", "."]
 # tools/ runs on the system Python 3.9, where asyncio.TimeoutError is not TimeoutError.
 # The py311 rules would rewrite it into a script that no longer catches timeouts.
-extend-exclude = ["tools"]
+# vendor/ is a byte-for-byte copy of upstream (vendor/sogou-revival/UPSTREAM.md).
+extend-exclude = ["tools", "vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

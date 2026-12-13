@@ -11,3 +11,6 @@ models/
 # They are Sogou's art: the owner's own pen only, never this repository.
 docs/design/launcher/icons/
 docs/design/launcher/*.png
+
+# The vendored generator writes here when the upstream self-test runs in place.
+vendor/sogou-revival/certs/
