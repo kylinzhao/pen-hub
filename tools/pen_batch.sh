@@ -65,9 +65,9 @@ stage() {
   local tmp; tmp=$(mktemp -d -t pen_batch); trap 'rm -rf "$tmp"' EXIT
   { echo "b=/tmp/pen-batch/$name; rm -rf \"\$b\"; mkdir -p \"\$b\" || exit 3"
     for i in "${IDX[@]}"; do
-      echo "curl -fsS -m 120 -o \"\$b/$i\" http://$MAC_IP:9073/$name/$i || { echo \"FETCH-FAILED $i rc=\$?\"; exit 3; }"
+      echo "curl -fsS -m 120 -o \"\$b/$(basename "${LOCAL[$i]}")\" http://$MAC_IP:9073/$name/$i || { echo \"FETCH-FAILED $i rc=\$?\"; exit 3; }"
     done
-    for i in "${IDX[@]}"; do echo "echo \"$i \$(sha256sum \"\$b/$i\" | cut -c1-64)\""; done
+    for i in "${IDX[@]}"; do echo "echo \"$i \$(sha256sum \"\$b/$(basename "${LOCAL[$i]}")\" | cut -c1-64)\""; done
     echo "echo $DONE; exit"
   } >"$tmp/stage.sh"
   for i in "${IDX[@]}"; do cp "${LOCAL[$i]}" "$SERVE/$name/$i"; done
@@ -122,10 +122,10 @@ cmd_apply() {
     for i in "${IDX[@]}"; do
       bn=$(backup_name "${REMOTE[$i]}")
       cat <<EOF
-[ "\$(sha256sum "\$b/$i" | cut -c1-64)" = "$(sha "${LOCAL[$i]}")" ] || { echo "the RAM copy of file $i changed"; exit 4; }
+[ "\$(sha256sum "\$b/$(basename "${LOCAL[$i]}")" | cut -c1-64)" = "$(sha "${LOCAL[$i]}")" ] || { echo "the RAM copy of $(basename "${LOCAL[$i]}") changed"; exit 4; }
 mkdir -p $(dirname "${REMOTE[$i]}")
 [ -e ${REMOTE[$i]} ] && [ ! -e "\$bak/$bn" ] && cp -a ${REMOTE[$i]} "\$bak/$bn"
-cp "\$b/$i" ${REMOTE[$i]}.pen-batch && chmod ${MODE[$i]} ${REMOTE[$i]}.pen-batch && mv ${REMOTE[$i]}.pen-batch ${REMOTE[$i]}
+cp "\$b/$(basename "${LOCAL[$i]}")" ${REMOTE[$i]}.pen-batch && chmod ${MODE[$i]} ${REMOTE[$i]}.pen-batch && mv ${REMOTE[$i]}.pen-batch ${REMOTE[$i]}
 echo "$i \$(sha256sum ${REMOTE[$i]} | cut -c1-64)"
 EOF
     done
