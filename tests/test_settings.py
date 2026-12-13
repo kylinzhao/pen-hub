@@ -4,10 +4,10 @@ are settings, like every other field."""
 from pen_hub.config import Settings, settings_from_env
 
 
-def test_an_answer_is_capped_at_80_characters_and_a_turn_at_28_seconds_by_default():
+def test_an_answer_is_capped_at_200_characters_and_a_turn_at_28_seconds_by_default():
     settings = Settings()
 
-    assert settings.answer_max_chars == 80
+    assert settings.answer_max_chars == 200
     assert settings.turn_budget_s == 28.0
 
 

@@ -62,7 +62,7 @@ def rig_settings(hermes, memos_path: str, **overrides: object) -> Settings:
             "http_port": 0,
             "hermes_base_url": hermes.base_url,
             "hermes_api_key": hermes.api_key,
-            "hermes_timeout_s": 3.0,
+            "turn_budget_s": 3.0,
             "memos_path": memos_path,
             **overrides,
         }

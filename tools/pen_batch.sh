@@ -67,7 +67,7 @@ stage() {
   SCRATCH=$(mktemp -d -t pen_batch); trap 'rm -rf "$SCRATCH"' EXIT
   { echo "b=/tmp/pen-batch/$name; rm -rf \"\$b\"; mkdir -p \"\$b\" || exit 3"
     for i in "${IDX[@]}"; do
-      echo "curl -fsS -m 120 -o \"\$b/$(basename "${LOCAL[$i]}")\" http://$MAC_IP:9073/$name/$i || { echo \"FETCH-FAILED $i rc=\$?\"; exit 3; }"
+      echo "curl -4 -fsS -m 120 -o \"\$b/$(basename "${LOCAL[$i]}")\" http://$MAC_IP:9073/$name/$i || { echo \"FETCH-FAILED $i rc=\$?\"; exit 3; }"
     done
     for i in "${IDX[@]}"; do echo "echo \"$i \$(sha256sum \"\$b/$(basename "${LOCAL[$i]}")\" | cut -c1-64)\""; done
     echo "echo $DONE; exit"
@@ -116,7 +116,7 @@ cmd_apply() {
   # The Mac's copy of what is on the pen now, pushed by the pen over Wi-Fi.
   for i in "${IDX[@]}"; do
     bn=$(backup_name "${REMOTE[$i]}")
-    sh_ "[ -e ${REMOTE[$i]} ] && curl -s -m 60 --data-binary @${REMOTE[$i]} http://$MAC_IP:9072/$name--$bn >/dev/null; echo done" >/dev/null
+    sh_ "[ -e ${REMOTE[$i]} ] && curl -4 -s -m 60 --data-binary @${REMOTE[$i]} http://$MAC_IP:9072/$name--$bn >/dev/null; echo done" >/dev/null
     [ -f "$PULL_DIR/$name--$bn" ] && cp "$PULL_DIR/$name--$bn" "$MAC_BACKUPS/$name/$bn"
   done
   {

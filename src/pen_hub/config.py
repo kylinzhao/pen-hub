@@ -29,9 +29,6 @@ class Settings:
     # Sent as X-Hermes-Session-Id on every chat request, so that Hermes holds
     # one conversation for this hub (brief section 5). Empty sends no header.
     hermes_session_id: str = "pen-hub:main"
-    # Every Hermes request is a full agent run, so this is longer than a plain
-    # chat call. It can only shorten a turn, never stretch it past turn_budget_s.
-    hermes_timeout_s: float = 60.0
 
     # Sent as the system message of every request. Hermes answers in its own
     # persona unless told who it is talking to (brief section 3 and section 5:
@@ -51,7 +48,7 @@ class Settings:
         "也绝不能运行任何会改变东西的命令或代码。"
         "孩子让你开关灯或家电时，就说这件事要请爸爸妈妈帮忙。"
     )
-    answer_max_chars: int = 80
+    answer_max_chars: int = 200
 
     # One number bounds a turn, hearing the question and waiting for the answer
     # together. A child waits 30 seconds at most (brief R3), so 2 seconds stay

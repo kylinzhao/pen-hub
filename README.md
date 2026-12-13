@@ -224,10 +224,9 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `hermes_api_key` | (empty) | Hermes' bearer token |
 | `hermes_model` | (empty) | The model name Hermes is asked for |
 | `hermes_session_id` | `pen-hub:main` | Sent as `X-Hermes-Session-Id` on every chat request, so that Hermes holds one conversation for the hub. Empty sends no header |
-| `hermes_timeout_s` | `60.0` | One Hermes request is a full agent run, so this is long. It can only shorten a turn, never lengthen it past `turn_budget_s` |
 | `turn_budget_s` | `28.0` | The one number that bounds a turn, from the question reaching the hub to the answer or the failure sentence leaving it. 28 keeps a turn under the 30 seconds a child waits (brief R3). The revival gateway's 问百科 waits the same number for Hermes |
-| `answer_prompt` | (the text in `config.py`) | The first message of every Hermes request: who is holding the pen, how short to answer, and that the model never controls a device in the home |
-| `answer_max_chars` | `80` | The most an answer may run to, after Markdown and emoji are removed. A longer answer is cut after a sentence ender. The default `answer_prompt` names 80, so change both together |
+| `answer_prompt` | (the text in `config.py`) | The first message of every Hermes request: who is holding the pen, how short to answer (`{max_chars}` is replaced with `answer_max_chars`), and that the model never controls a device in the home |
+| `answer_max_chars` | `200` | The most an answer may run to, after Markdown and emoji are removed. A longer answer is cut after a sentence ender, and the same number fills `{max_chars}` in `answer_prompt` |
 | `code_input_route` | `memo` | What a VOL+ push-to-talk does: `memo` or `agent` |
 | `memos_path` | `data/memos.jsonl` | Where memos are appended |
 | `lookups_path` | `data/lookups.jsonl` | Where lookups are appended |
@@ -245,7 +244,6 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory. The revival gateway hears zh, en, ja, ko and yue with it too |
 | `owner_password_hash` | (empty) | The hash of the owner's passphrase, as `python -m pen_hub.owner_hash` prints it. While it is empty, the owner's backend stays shut |
 | `gateway_test_url` | `http://127.0.0.1/tr/wifi/test.do` | The revival gateway's test address. The 状态 page reads 运行中 when it answers 204, and 未运行 when nothing answers |
-| `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory. The revival gateway hears zh, en, ja, ko and yue with it too |
 | `asr_num_threads` | `2` | ONNX threads per decode; a hub decodes one clip at a time |
 | `asr_language` | `auto` | SenseVoice language hint; `zh` forces Chinese |
 | `capture_wait_s` | `30` | How long the helper's request for a photo to take is held open before it is answered that none is wanted |

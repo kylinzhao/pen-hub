@@ -52,7 +52,7 @@ while :; do
     sqlite3 "$WORK/db.copy" >"$WORK/body.json" "select json_object('lookups', json_group_array(json_object('pen_id', id, 'at', createTime, 'display', display, 'result', case when json_valid(description) then json(description) else null end))) from history_table where id > $last order by id limit $BATCH" || exit 0
     [ "$(wc -c <"$WORK/body.json" | tr -d ' ')" -gt 16 ] || exit 0
     newest=$(sqlite3 "$WORK/db.copy" "select max(id) from (select id from history_table where id > $last order by id limit $BATCH)")
-    code=$(curl -s -m 20 -o "$WORK/reply" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @"$WORK/body.json" "$URL/api/pen/lookups")
+    code=$(curl -4 -s -m 20 -o "$WORK/reply" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @"$WORK/body.json" "$URL/api/pen/lookups")
     if [ "$code" = "200" ]; then
         echo "$newest" >"$CURSOR"
         log "sent lookups $((last + 1)) to $newest: $(head -c 100 "$WORK/reply")"

@@ -1,8 +1,8 @@
-"""Requirement R3: every answer the pen speaks is at most 80 characters, for a child in grade 4.
+"""Requirement R3: every answer the pen speaks is at most 200 characters, for a child in grade 4.
 
-Brief section 3 asks for 20 answers, each within 80 characters. Brief section 5
-measured one answer from the home Hermes at 956 characters with 60 Markdown
-marks.
+Brief section 3 asks for 20 answers, each within 200 characters (raised from the
+initial 80 on 2026-12-14). Brief section 5 measured one answer from the home
+Hermes at 956 characters with 60 Markdown marks.
 """
 
 from pen_hub.contracts import wand
@@ -33,7 +33,7 @@ async def connect(hub) -> PenSim:
     return pen
 
 
-async def test_a_reply_within_80_characters_is_spoken_as_it_is(hub, pen, hermes):
+async def test_a_reply_within_200_characters_is_spoken_as_it_is(hub, pen, hermes):
     hermes.rules.append(("几点", "现在是中午十二点。"))
 
     await ask(pen, "现在几点")
@@ -41,14 +41,14 @@ async def test_a_reply_within_80_characters_is_spoken_as_it_is(hub, pen, hermes)
     assert "".join(pen.spoken()) == "现在是中午十二点。"
 
 
-async def test_a_long_reply_is_cut_to_80_characters_after_a_sentence(hub, pen, hermes):
-    hermes.default_answer = "**恐龙灭绝**🦕的原因有很多。科学家还在研究。" + "证据越来越多。" * 20
+async def test_a_long_reply_is_cut_to_200_characters_after_a_sentence(hub, pen, hermes):
+    hermes.default_answer = "**恐龙灭绝**🦕的原因有很多。科学家还在研究。" + "证据越来越多。" * 35
 
     await ask(pen, "恐龙为什么会灭绝")
 
     reply = "".join(pen.spoken())
-    assert reply == "恐龙灭绝的原因有很多。科学家还在研究。" + "证据越来越多。" * 8
-    assert len(reply) <= 80
+    assert reply == "恐龙灭绝的原因有很多。科学家还在研究。" + "证据越来越多。" * 25
+    assert len(reply) <= 200
 
 
 async def test_the_pen_speaks_shows_and_remembers_the_same_cut_reply(hub_factory, hermes):

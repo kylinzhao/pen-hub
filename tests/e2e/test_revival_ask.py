@@ -35,7 +35,7 @@ async def test_every_question_reaches_hermes_and_the_pen_gets_its_answer():
 
             assert data["query_text"] == question
             assert data["answer"]["answer_text"] == f"Hermes 回答：{question}。"
-            assert len(data["answer"]["answer_text"]) <= 80
+            assert len(data["answer"]["answer_text"]) <= 200
 
         asked = [request["messages"][-1]["content"] for request in gateway.hermes.requests]
         assert asked == [question for question, _ in ANSWERED_WITHOUT_HERMES]
@@ -51,16 +51,16 @@ async def test_a_question_arrives_by_form_and_by_json_too(how):
     assert data["answer"]["answer_text"] == "陨石撞击了地球。"
 
 
-async def test_a_long_answer_is_cut_to_80_characters_after_a_sentence():
-    reply = "**恐龙灭绝**🦕的原因有很多。科学家还在研究。" + "证据越来越多。" * 20
+async def test_a_long_answer_is_cut_to_200_characters_after_a_sentence():
+    reply = "**恐龙灭绝**🦕的原因有很多。科学家还在研究。" + "证据越来越多。" * 35
     async with Gateway() as gateway:
         gateway.hermes.default_answer = reply
 
         data = await gateway.ask("恐龙为什么会灭绝")
 
     answer = data["answer"]["answer_text"]
-    assert answer == "恐龙灭绝的原因有很多。科学家还在研究。" + "证据越来越多。" * 8
-    assert len(answer) <= 80
+    assert answer == "恐龙灭绝的原因有很多。科学家还在研究。" + "证据越来越多。" * 25
+    assert len(answer) <= 200
 
 
 async def test_hermes_receives_answer_prompt_as_the_system_prompt():

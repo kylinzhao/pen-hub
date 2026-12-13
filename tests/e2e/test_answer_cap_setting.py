@@ -30,5 +30,5 @@ async def test_hermes_is_told_the_cap_the_owner_configured(hub_factory, hermes):
 
     told = hermes.requests[-1]["messages"][0]["content"]
     assert "120 个字" in told
-    assert "80 个字" not in told
+    assert "200 个字" not in told
     assert "{max_chars}" not in told

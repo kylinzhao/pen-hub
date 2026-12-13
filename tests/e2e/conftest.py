@@ -34,7 +34,7 @@ def hub_app() -> object:
 
 @pytest.fixture
 async def hub_factory(hub_app, hermes, tmp_path) -> AsyncIterator[Callable[..., object]]:
-    """Builds hubs on loopback with ephemeral ports and a 3 s Hermes timeout."""
+    """Builds hubs on loopback with ephemeral ports and a 3 s turn budget."""
     started = []
 
     async def start(**overrides: object) -> object:
@@ -45,7 +45,7 @@ async def hub_factory(hub_app, hermes, tmp_path) -> AsyncIterator[Callable[..., 
             "http_port": 0,
             "hermes_base_url": hermes.base_url,
             "hermes_api_key": hermes.api_key,
-            "hermes_timeout_s": 3.0,
+            "turn_budget_s": 3.0,
             "memos_path": str(tmp_path / f"memos-{len(started)}.jsonl"),
         }
         hub = await hub_app.Hub.start(Settings(**{**defaults, **overrides}), asr=FakeASR())

@@ -93,7 +93,7 @@ while :; do
 
     # curl waits a second for a "100 Continue" that the hub never sends: no Expect header.
     rm -f "$WORK/reply" "$WORK/code"
-    run curl -s -m 30 -o "$WORK/reply" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/octet-stream' -H 'Expect:' --data-binary @"$WORK/frame" "$URL/api/pen/capture/$id" >"$WORK/code"
+    run curl -4 -s -m 30 -o "$WORK/reply" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/octet-stream' -H 'Expect:' --data-binary @"$WORK/frame" "$URL/api/pen/capture/$id" >"$WORK/code"
     code=$(cat "$WORK/code" 2>/dev/null)
     log "capture $id: $FRAME_BYTES bytes, http ${code:-000} $(head -c 100 "$WORK/reply" 2>/dev/null)"
     rm -f "$WORK/frame"

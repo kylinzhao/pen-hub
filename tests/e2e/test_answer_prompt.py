@@ -38,7 +38,7 @@ async def test_hermes_is_told_about_the_child_before_every_question(hub, pen, he
     ]
 
     told = hermes.requests[1]["messages"][0]["content"]
-    for word in ("四年级", "80", "Markdown", "表情符号", "列表", "角色扮演", "不知道"):
+    for word in ("四年级", "200", "Markdown", "表情符号", "列表", "角色扮演", "不知道"):
         assert word in told
 
 

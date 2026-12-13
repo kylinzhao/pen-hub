@@ -40,20 +40,20 @@ serve="$SERVE/pen-render"
 rm -rf "${serve:?}"; mkdir -p "$serve"
 cp "$QML" "$serve/Page.qml"
 cp "$HERE/Shot.qml" "$serve/Shot.qml"
-printf 'import QtQuick 2.7\n\nShot { setup: "%s"; postTo: "http://%s:%s/render.png" }\n' \
-  "$(printf '%s' "$JS" | sed 's/\\/\\\\/g; s/"/\\"/g')" "$MAC_IP" "$PULL_PORT" >"$serve/go.qml"
+printf 'import QtQuick 2.7\n\nShot { setup: "%s"; saveTo: "/tmp/pen-render/out.png" }\n' \
+  "$(printf '%s' "$JS" | sed 's/\\/\\\\/g; s/"/\\"/g')" >"$serve/go.qml"
 
-out=$(sh_ 'r=/tmp/pen-render; rm -rf $r; mkdir -p $r || exit 3
-fetch() {  # curl on the pen now and then cannot resolve a plain address (2026-12-13, cause not known),
-           # so wake the route up and try four times
+out=$(sh_ "r=/tmp/pen-render; rm -rf \$r; mkdir -p \$r || exit 3
+fetch() {
   ping -c 1 -W 1 192.168.50.1 >/dev/null 2>&1
-  n=0; until curl -fsS -m 30 -o "$2" "$1"; do n=$((n + 1)); [ $n -lt 4 ] || return 1; sleep $((n * 2)); done
+  n=0; until curl -4 -fsS -m 30 -o \"\$2\" \"\$1\"; do n=\$((n + 1)); [ \$n -lt 4 ] || return 1; sleep \$((n * 2)); done
 }
 for f in Page.qml Shot.qml go.qml; do
-  fetch "http://MACADDR:9073/pen-render/$f" $r/$f || { echo "fetch $f failed"; exit 3; }
+  fetch \"http://$MAC_IP:9073/pen-render/\$f\" \$r/\$f || { echo \"fetch \$f failed\"; exit 3; }
 done
-cd $r && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 12 /usr/bin/qmlscene go.qml 2>&1 | head -20
-rm -rf $r; echo PEN-RENDER-DONE; exit' | sed "s/MACADDR/$MAC_IP/")
+cd \$r && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QMLSCENE_DEVICE=softwarecontext timeout 12 /usr/bin/qmlscene go.qml 2>&1 | head -20
+[ -s \$r/out.png ] && curl -4 -fsS -m 30 --data-binary @\$r/out.png \"http://$MAC_IP:$PULL_PORT/render.png\" >/dev/null
+rm -rf \$r; echo PEN-RENDER-DONE; exit")
 printf '%s\n' "$out" | grep -vx "PEN-RENDER-DONE"
 printf '%s\n' "$out" | grep -qx "PEN-RENDER-DONE" || { echo "the pen did not finish the render" >&2; exit 4; }
 [ -s "$PULL_DIR/render.png" ] || { echo "no picture arrived" >&2; exit 5; }

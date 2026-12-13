@@ -272,8 +272,6 @@ async def test_a_list_with_nothing_in_it_says_so(hub, pen, switch_id, title):
         "launcher:words:0",
         "launcher:words:next",
         "launcher:settings:1",
-        # 识图朗读 is a later unit's. Its id must not be answered until then.
-        "launcher:capture",
         "read:",
         "read:nobody",
         "word:nobody",
