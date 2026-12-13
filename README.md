@@ -214,6 +214,17 @@ hub sent that falls outside the contract.
   and the pen's own offline voice reads it. An answer is cleaned and cut to
   `answer_max_chars` first. The pen truncates at 140 characters, so the hub
   splits on sentence ends.
+- **The text in a photo is read on the hub, by macOS Vision.** Hermes reads
+  no images, and the home server is a Mac, so the hub uses the system's own
+  recogniser in Chinese and English: offline, and about a quarter of a second
+  for one frame. The pen's link carries recordings but no picture, so
+  `pen-scripts/capture_helper.sh` takes the photo on the pen and posts it to
+  the HTTP door: it asks for work in a long poll, lights the lamp, takes four
+  frames from the camera's second output and posts the last. How the camera
+  sits against the paper is not known, so a frame is read as it came and
+  turned by 90, 180 and 270 degrees, and the turn with the most confident
+  characters is kept. The level is accurate, because the fast one does not
+  read Chinese.
 - **The hub carries the conversation.** Hermes' `/v1/chat/completions` is
   stateless, so the hub opens each request with `answer_prompt` and sends
   the earlier turns with each question.
