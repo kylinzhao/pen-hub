@@ -135,6 +135,12 @@ class Hub:
         }
         self._sessions = owner.Sessions()
         self._lockout = owner.Lockout()
+        if settings.owner_password_hash and not owner.is_a_hash(settings.owner_password_hash):
+            log.warning(
+                "PEN_HUB_OWNER_PASSWORD_HASH is not what python -m pen_hub.owner_hash "
+                "prints, so nobody can sign in. In the environment file it goes in "
+                "single quotes, because sh expands the $ signs."
+            )
         self._router = Router(
             gate=_owner_gate(settings.api_token, settings.owner_password_hash, self._sessions)
         )

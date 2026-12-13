@@ -8,6 +8,7 @@ cookie it keeps, forms it posts, and redirects it reads rather than follows.
 import asyncio
 import base64
 import json
+import logging
 import re
 
 import pytest
@@ -238,3 +239,18 @@ async def test_signed_out_a_program_is_refused_and_a_browser_is_sent_to_the_logi
 
     assert (status, json.loads(body)) == (401, {"error": "missing or wrong bearer token"})
     assert (answer.status, answer.location) == (303, "/")
+
+
+async def test_a_passphrase_setting_that_sh_expanded_keeps_the_door_shut_and_is_named(
+    hub_factory, caplog
+):
+    # deploy/203/run-service.sh reads the environment file with sh. A hash line
+    # without its single quotes loses every $N, $r and $p to sh.
+    with caplog.at_level(logging.WARNING, logger="pen_hub.app"):
+        hub = await hub_factory(owner_password_hash="scrypt5536234")
+    browser = Browser(hub.http_url)
+
+    answer = await post(browser, "/login", passphrase=PASSPHRASE)
+
+    assert (answer.status, answer.cookie) == (401, "")
+    assert "PEN_HUB_OWNER_PASSWORD_HASH" in caplog.text and "single quotes" in caplog.text

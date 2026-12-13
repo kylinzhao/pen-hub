@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from pen_hub.owner import Lockout, Sessions, hash_passphrase, verifies
+from pen_hub.owner import Lockout, Sessions, hash_passphrase, is_a_hash, verifies
 
 PASSPHRASE = "山那边有一座蓝色的房子"
 A_HASH = hash_passphrase(PASSPHRASE, n=1024)
@@ -227,3 +227,12 @@ def test_retry_after_names_the_seconds_left():
     assert lockout.retry_after(ADDRESS, 9.5) == 60
     assert lockout.retry_after(ADDRESS, 69.0) == 0
     assert lockout.retry_after("192.168.50.22", 9.5) == 0
+
+
+def test_a_stored_value_is_a_hash_only_in_the_form_the_command_prints():
+    assert is_a_hash(A_HASH)
+    assert is_a_hash(f" {A_HASH}\n")
+
+    assert not is_a_hash("")
+    assert not is_a_hash("let me in")
+    assert not is_a_hash("scrypt5536234"), "what sh leaves of the line without its quotes"

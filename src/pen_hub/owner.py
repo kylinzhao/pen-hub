@@ -49,6 +49,11 @@ def hash_passphrase(secret: str, *, n: int = SCRYPT_N) -> str:
     return f"scrypt${n}${SCRYPT_R}${SCRYPT_P}${salt.hex()}${digest.hex()}"
 
 
+def is_a_hash(stored: str) -> bool:
+    """Whether `stored` has the form `python -m pen_hub.owner_hash` prints."""
+    return _FORM.fullmatch(stored.strip()) is not None
+
+
 def verifies(stored: str, secret: str) -> bool:
     """Whether `secret` is the passphrase `stored` holds the hash of. A stored value
     that is not a hash of this form verifies nothing, so a wrong setting keeps the
