@@ -154,7 +154,7 @@ class Hub:
         session = PenSession(writer=writer, peer=peer)
         if peer in self._pens:
             log.info("pen %s: connection replaced", peer)
-        self._pens[peer] = session
+        self._admit(session)
         task = asyncio.current_task()
         assert task is not None
         self._conn_tasks.add(task)
@@ -234,8 +234,11 @@ class Hub:
             wav=wav,
         )
 
+    def _admit(self, session: PenSession) -> None:
+        self._pens.pop(session.peer, None)
+        self._pens[session.peer] = session
+
     def _latest_pen(self) -> PenSession | None:
-        """The pen the hub speaks to: the most recently connected session."""
         return list(self._pens.values())[-1] if self._pens else None
 
     async def _api_status(self, request: Request) -> Response:

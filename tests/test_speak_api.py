@@ -10,7 +10,7 @@ from pen_hub.http import HttpServer, Request
 from sim.fake_asr import FakeASR
 from tests.http import call
 
-LONG_TEXT = "这是要读给笔听的一句话。" * 15  # 180 characters, two pieces per split_for_speech
+LONG_TEXT = "这是要读给笔听的一句话。" * 15
 
 
 @pytest.fixture
@@ -65,8 +65,8 @@ async def test_only_the_most_recently_connected_pen_hears_the_pieces(tmp_path):
     hub = Hub(settings, asr=FakeASR(), agent=None)
     earlier = stub_session(("192.168.50.20", 1))
     latest = stub_session(("192.168.50.21", 2))
-    hub._pens[earlier.peer] = earlier
-    hub._pens[latest.peer] = latest
+    hub._admit(earlier)
+    hub._admit(latest)
 
     response = await hub._api_speak(speak_request(LONG_TEXT))
 
@@ -74,6 +74,21 @@ async def test_only_the_most_recently_connected_pen_hears_the_pieces(tmp_path):
     assert json.loads(response.body) == {"chunks": 2}
     assert spoken_from(latest.writer) == wand.split_for_speech(LONG_TEXT)
     assert earlier.writer.lines == []
+
+
+async def test_a_pen_that_reconnects_is_the_one_that_hears(tmp_path):
+    settings = Settings(memos_path=str(tmp_path / "memos.jsonl"))
+    hub = Hub(settings, asr=FakeASR(), agent=None)
+    first = stub_session(("192.168.50.20", 1))
+    other = stub_session(("192.168.50.21", 2))
+    hub._admit(first)
+    hub._admit(other)
+    hub._admit(first)
+
+    await hub._api_speak(speak_request("你好。"))
+
+    assert spoken_from(first.writer) == ["你好。"]
+    assert other.writer.lines == []
 
 
 async def test_a_read_aloud_waits_for_the_turn_in_flight_before_speaking(tmp_path):
