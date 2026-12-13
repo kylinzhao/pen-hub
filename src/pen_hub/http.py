@@ -11,10 +11,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from http import HTTPStatus
 from urllib.parse import urlsplit
+
+log = logging.getLogger(__name__)
 
 REQUEST_READ_TIMEOUT_S = 10.0
 MAX_BODY_BYTES = 8 * 1024 * 1024
@@ -61,7 +64,13 @@ class Router:
         handler = self._routes.get((request.method, request.path))
         if handler is None:
             return Response.json(404, {"error": f"no route for {request.method} {request.path}"})
-        return await handler(request)
+        try:
+            return await handler(request)
+        except Exception:
+            # A broken handler answers 500. The caller learns something went
+            # wrong instead of seeing the connection close with no response.
+            log.exception("%s %s failed", request.method, request.path)
+            return Response.json(500, {"error": "the hub mishandled this request"})
 
 
 class HttpServer:
