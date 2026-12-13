@@ -24,8 +24,10 @@ State and its single owners:
 Inbound pen messages go through `Hub._pen_handlers`, a table keyed by the
 contract type; push-to-talk modes go through the route tables in `_route`
 (`agent_chat` always asks the agent, `code_input` follows
-`settings.code_input_route`). Anything with no entry is ignored, which is how
-the pen daemon behaves too.
+`settings.code_input_route`). `switch_conversation` is the pen's function
+list asking for a page or for one entry to be read (`launcher.intent_of`
+reads its id). Anything with no entry is ignored, which is how the pen
+daemon behaves too.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import TypeVar
 
+from pen_hub import launcher
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.discovery import DiscoveryResponder
@@ -80,6 +83,11 @@ class PenSession:
         self.history: list[ChatTurn] = []
         self.turn_task: asyncio.Task[None] | None = None
 
+    @property
+    def busy(self) -> bool:
+        """A turn is in flight. The pen is half-duplex, so nothing else may speak over it."""
+        return self.turn_task is not None and not self.turn_task.done()
+
 
 class Hub:
     """Composition root: binds the three transports and owns every session."""
@@ -100,6 +108,7 @@ class Hub:
             wand.Heartbeat: self._on_heartbeat,
             wand.Ping: self._on_ping,
             wand.PttAudio: self._on_ptt_audio,
+            wand.SwitchConversation: self._on_switch_conversation,
         }
         self._code_input_routes: dict[str, TurnHandler] = {
             "agent": self._conversation_turn,
@@ -242,12 +251,48 @@ class Hub:
         if turn is None:
             log.debug("pen %s: no route for %s ptt", session.peer, message.mode)
             return
-        if session.turn_task is not None and not session.turn_task.done():
+        if session.busy:
             # Push-to-talk is half-duplex and there is no barge-in: refuse the
             # second recording instead of queueing or preempting the turn.
             await self._send(session, wand.TtsSpeak(text=BUSY_SPEECH))
             return
         session.turn_task = asyncio.create_task(turn(session, message.wav))
+
+    async def _on_switch_conversation(
+        self, session: PenSession, message: wand.SwitchConversation
+    ) -> None:
+        intent = launcher.intent_of(message.id)
+        if intent is None:
+            log.debug("pen %s: ignoring a switch to %r", session.peer, message.id)
+            return
+        stores = {"readalouds": self._readalouds, "lookups": self._lookups}
+        if isinstance(intent, launcher.ReadEntry):
+            text = await launcher.entry_text(intent, **stores)
+            if text is None:
+                log.debug("pen %s: no entry %r to read", session.peer, message.id)
+                return
+            if session.busy:
+                # The same one voice at a time as a second push-to-talk: the
+                # pen is still thinking, so say so instead of talking over the answer.
+                await self._send(session, wand.TtsSpeak(text=BUSY_SPEECH))
+                return
+            # The daemon wrote "正在切换对话..." on the screen before it asked (main.rs:1710).
+            await self._send(
+                session,
+                wand.State(
+                    status="idle", focus=launcher.READING_FOCUS, last_text=launcher.shown(text)
+                ),
+            )
+            await self._speak_to(session, text)
+        else:
+            await self._send(session, await launcher.page_state(intent, **stores))
+
+    async def _speak_to(self, session: PenSession, text: str) -> int:
+        """Have the pen say `text`. Answers how many pieces it took."""
+        pieces = wand.split_for_speech(text)
+        for piece in pieces:
+            await self._send(session, wand.TtsSpeak(text=piece))
+        return len(pieces)
 
     async def _conversation_turn(self, session: PenSession, wav: bytes) -> None:
         assert self._agent is not None
@@ -310,12 +355,10 @@ class Hub:
         # same one-voice-at-a-time rule a push-to-talk turn is admitted by.
         if pen.turn_task is not None:
             await pen.turn_task
-        pieces = wand.split_for_speech(text)
-        for piece in pieces:
-            await self._send(pen, wand.TtsSpeak(text=piece))
+        chunks = await self._speak_to(pen, text)
         # Kept once the pen has it, so that the 朗读 page lists what the pen really read.
         await self._readalouds.add(text)
-        return Response.json(202, {"chunks": len(pieces)})
+        return Response.json(202, {"chunks": chunks})
 
     async def _api_readaloud(self, request: Request) -> Response:
         pushed = await self._readalouds.recent()

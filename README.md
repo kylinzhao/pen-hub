@@ -103,6 +103,10 @@ sentence is in the history only. `q` searches the text and the detail
 without regard to case. `limit` defaults to 50 and `offset` to 0, and the
 answer carries `total`. An export is the whole search, not one page of it.
 
+One record that is not a lookup refuses the whole batch with 422, and
+nothing is written. The error names the record, as `lookups[3] needs a
+non-empty text string`.
+
 ## Settings
 
 Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
@@ -126,6 +130,24 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `asr_num_threads` | `2` | ONNX threads per decode; a hub decodes one clip at a time |
 | `asr_language` | `auto` | SenseVoice language hint; `zh` forces Chinese |
 
+## The pen's function list
+
+The home screen is a QML file on the pen (`docs/research/wand-protocol.md`,
+section 11). It reaches the hub through one action, `switch_conversation
+{id, title}`, which the pen daemon forwards verbatim. The hub answers with
+the `state` that puts a page on the screen, or with the speech that reads
+one entry.
+
+| Id the pen sends | What the hub does |
+| --- | --- |
+| `launcher:read`, `launcher:words:<page>`, `launcher:history:<page>` | Sends one `state`. `conversation_title` is 朗读, 生词本 or 历史记录. `focus` is one line of guidance. `conversations` holds the page's four rows. `last_text` reads `第 a/b 页`, or `还没有记录` when the list is empty. |
+| `read:<id>`, `word:<id>`, `history:<id>` | Reads that entry on the pen, after a `state` that says 正在朗读. A word is read for its meaning, or as the word when it has none. While a push-to-talk turn is in flight, the pen gets the busy sentence instead. |
+
+A list named without a page is its first page. A page past the last one
+shows the last one. Any other id is ignored. A row of `conversations` is
+`{"id", "title", "sub"}`. `title` is at most 16 characters and `sub` at most
+28, because the screen is 320×170. Send the row's `id` back to have it read.
+
 ## Drive a hub the way the pen does
 
 ```sh
@@ -148,6 +170,7 @@ hub sent that falls outside the contract.
 | `src/pen_hub/records.py` | The lookup log on one JSONL file, and the word book and the history read from it |
 | `src/pen_hub/exports.py` | The word book and the history as CSV and as Excel |
 | `src/pen_hub/readaloud.py` | The pushed read-alouds on one JSONL file |
+| `src/pen_hub/launcher.py` | What the hub answers when the function list asks for a page, or for one entry to be read |
 | `src/pen_hub/__main__.py` | `python -m pen_hub` |
 | `scripts/fetch_sensevoice.py` | Downloads the model, verifying size and sha256 |
 | `sim/` | A simulated pen, a fake Hermes, a fake speech-to-text. Never imported by the hub |
