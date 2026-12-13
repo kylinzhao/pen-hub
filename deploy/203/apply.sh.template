@@ -15,6 +15,10 @@ fi
 [ -x $REL/.venv/bin/python ] || { rm -rf $REL; mkdir -p $REL; tar -xzf pen-hub-$SHA.tar.gz -C $REL; (cd $REL && uv sync --frozen -q); }
 [ -x $REL/.venv/bin/python ] || { echo "uv sync did not make a venv in $REL"; exit 5; }
 curl -fsS -m 30 -o $R/shared/env.new __ENV_URL__; chmod 600 $R/shared/env.new; mv -f $R/shared/env.new $R/shared/env
+# The gateway's certificate set is made once and kept; its root CA is what the pen is given.
+( set -a; . $R/shared/env; set +a; cd $R/shared && "$REL/.venv/bin/python" -m pen_hub.revival --make-certs --ip 192.168.50.203 >/dev/null ) \
+  || { echo "the certificate set could not be made"; exit 6; }
+echo "certs: $(ls $R/shared/data/revival-certs | tr '\n' ' ')"
 before=$(readlink $R/current 2>/dev/null || echo none)
 ln -sfn $REL $R/current
 UID_=$(id -u)
