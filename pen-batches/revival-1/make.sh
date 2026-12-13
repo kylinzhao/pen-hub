@@ -14,7 +14,12 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 IP="${1:?the IPv4 address of the gateway}"
 CERTS="${2:?a directory holding revival_root_ca.pem and ca_hashes.json}"
-FACTORY="$HERE/../../backups/rootfs_etc.tar.gz"
+# The factory files are in the workspace's backups directory: one level above the
+# main checkout, two above a worktree under sogou-wand/.worktrees.
+FACTORY="${FACTORY_TGZ:-}"
+for candidate in "$HERE/../../../backups/rootfs_etc.tar.gz" "$HERE/../../../../backups/rootfs_etc.tar.gz"; do
+  [ -n "$FACTORY" ] || [ -f "$candidate" ] && FACTORY="$candidate"
+done
 DOMAINS="tr.teemo.cn test01.tr.teemo.cn api.zhiyin.sogou.com dict.thanos.sogou dict.pre.thanos.sogou test01.iot.sogou.com"
 WORK="$(mktemp -d -t pen-revival)"
 trap 'rm -rf "$WORK"' EXIT
