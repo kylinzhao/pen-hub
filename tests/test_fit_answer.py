@@ -35,6 +35,12 @@ def test_emoji_go_and_the_symbols_a_sum_needs_stay():
     )
 
 
+def test_a_range_keeps_its_tilde_and_an_arrow_keeps_its_direction():
+    reply = "气温 5~12 度，水 → 水蒸气。~~旧说法~~"
+
+    assert fit_answer(reply, 80) == "气温 5~12 度，水 → 水蒸气。旧说法"
+
+
 def test_whitespace_is_collapsed():
     reply = "  你好呀。 \n\n\n 今天  天气   不错。\t"
 
