@@ -14,13 +14,16 @@ function reads, so a test sets it before it builds the app.
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import functools
 import importlib.util
+import json
 import logging
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -35,7 +38,7 @@ from fastapi.responses import Response
 from starlette.requests import Request
 from starlette.routing import Route
 
-from pen_hub.config import Settings
+from pen_hub.config import Settings, settings_from_env
 from pen_hub.hermes import HermesAgent
 from pen_hub.turns import fit_answer
 
@@ -92,8 +95,8 @@ async def _answered_by(agent: HermesAgent, text: str) -> str | None:
     """Hermes' whole answer, or None when it errs or HermesAgent gives up on it."""
     try:
         return "".join([piece async for piece in agent.ask([], text)])
-    except Exception:
-        log.warning("hermes did not answer", exc_info=True)
+    except Exception as error:
+        log.warning("hermes did not answer: %r", error)
         return None
 
 
@@ -254,8 +257,8 @@ class RevivalASREngine:
 
                     self._sensevoice = SenseVoiceAsr.from_settings(settings)
                     self.backend_name = "sensevoice"
-                except Exception:
-                    log.warning("the gateway has no speech recogniser", exc_info=True)
+                except Exception as error:
+                    log.warning("the gateway has no speech recogniser: %s", error)
                     self.backend_name = "none"
             return self.backend_name
 
@@ -279,8 +282,8 @@ class RevivalASREngine:
                 vad_filter=True,
             )
             return "".join(segment.text for segment in segments).strip()
-        except Exception:
-            log.warning("faster-whisper heard nothing in %s", language, exc_info=True)
+        except Exception as error:
+            log.warning("faster-whisper heard nothing in %s: %r", language, error)
             return ""
 
     def _whisper(self) -> Any:
@@ -353,8 +356,8 @@ async def _edge_tts_mp3(text: str, voice: str, speaking_rate: float) -> bytes | 
             if item.get("type") == "audio" and item.get("data"):
                 chunks.append(item["data"])
         mp3 = b"".join(chunks)
-    except Exception:
-        log.warning("edge-tts gave no speech", exc_info=True)
+    except Exception as error:
+        log.warning("edge-tts gave no speech: %r", error)
         return None
     return mp3 if len(mp3) > 64 else None
 
@@ -434,3 +437,68 @@ upstream.answer_teemo_qa = answer_teemo_qa
 upstream.translate_zhiyin_text = translate_zhiyin_text
 upstream.synthesize_zhiyin_mp3 = synthesize_zhiyin_mp3
 upstream.create_revival_app = create_revival_app
+
+
+async def _serve() -> None:
+    """Upstream's serve_multi_ports (1292-1335), unchanged, on the four ports of
+    the settings. A busy port is skipped there with a notice."""
+    loop = asyncio.get_running_loop()
+    # uvicorn takes the signals while its servers run and hands one on when
+    # they have stopped (uvicorn/server.py, capture_signals). These are the
+    # handlers it hands it to, so SIGINT and SIGTERM end the process with exit
+    # 0 and no traceback, as they do for the hub (pen_hub/__main__.py).
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, lambda: None)
+    meta = make_certs()
+    await upstream.serve_multi_ports(
+        host=settings.bind_host,
+        http_ports=_ports(settings.revival_companion_http_port, settings.revival_http_port),
+        https_ports=_ports(settings.revival_companion_https_port, settings.revival_https_port),
+        cert_file=meta["server_cert"],
+        key_file=meta["server_key"],
+    )
+
+
+def _ports(first: int, second: int) -> list[int]:
+    return [first] if first == second else [first, second]
+
+
+def main() -> None:
+    """Replaces main (sogou_revival_server.py:1338-1375), which took two ports
+    from --http-port and --https-port and always added 80 and 443. The host and
+    the four ports are settings now. --make-certs writes the certificate set
+    into revival_certs_dir and exits. The same directory goes to the server
+    before its first start, and its root CA goes to the pen."""
+    global settings
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="Sogou TR205 Cloud Revival Server")
+    parser.add_argument(
+        "--make-certs",
+        action="store_true",
+        help="write the certificate set into revival_certs_dir and exit",
+    )
+    parser.add_argument(
+        "--ip",
+        action="append",
+        default=[],
+        metavar="ADDRESS",
+        help="an extra IPv4 address in the server certificate; repeat it",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="with --make-certs, make a new root CA too, which the pen must be given again",
+    )
+    args = parser.parse_args()
+    settings = settings_from_env()
+    if args.make_certs:
+        print(json.dumps(make_certs(args.ip, force=args.force), ensure_ascii=False, indent=2))
+        return
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    asyncio.run(_serve())
+
+
+if __name__ == "__main__":
+    main()
