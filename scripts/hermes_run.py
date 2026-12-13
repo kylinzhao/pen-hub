@@ -22,8 +22,10 @@ Usage:
     uv run python scripts/hermes_run.py script probe.sh [--save DIR] [--timeout 600]
 
 A script must not call `exit` and must not read stdin: its output is captured
-first and printed after it ends. Blank lines at the very end of that output are
-dropped before it is hashed.
+first and printed after it ends. Both ends squeeze runs of blanks into one
+space and drop blank lines before hashing, because a model relaying text may
+collapse a double space. VERIFIED therefore means every other byte arrived, in
+order.
 """
 
 from __future__ import annotations
@@ -64,7 +66,9 @@ trap 'rm -f "$LOG"' EXIT
 _TAIL = """
 }} >"$LOG" 2>&1
 RC=$?
-BODY="$(cat "$LOG")"
+SQUEEZE='{{ gsub(/[ \\t\\r]+/, " "); sub(/^ /, ""); sub(/ $/, "");'
+SQUEEZE="$SQUEEZE"' if ($0 != "") print }}'
+BODY="$(awk "$SQUEEZE" "$LOG")"
 SHA="$(printf '%s' "$BODY" | shasum -a 256 | cut -d' ' -f1)"
 SIZE="$(printf '%s' "$BODY" | wc -c | tr -d ' ')"
 echo "{begin}"
@@ -171,7 +175,7 @@ def judge(answer: str) -> Verdict:
         found.group(3),
         int(found.group(4)),
     )
-    data = text.encode()
+    data = squeeze(text).encode()
     if hashlib.sha256(data).hexdigest() != sha256 or len(data) != size:
         got = f"{len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()[:12]}"
         return Verdict(
@@ -182,6 +186,16 @@ def judge(answer: str) -> Verdict:
             f" and sha256 {sha256[:12]}",
         )
     return Verdict("VERIFIED", text, rc)
+
+
+_BLANK_RUN = re.compile(r"[ \t\r]+")
+
+
+def squeeze(text: str) -> str:
+    """The same form the envelope hashes in: one space for a run of blanks, no
+    blanks at a line's edges, no blank lines."""
+    lines = [_BLANK_RUN.sub(" ", line).strip(" ") for line in text.split("\n")]
+    return "\n".join(line for line in lines if line)
 
 
 def load_key(env: dict[str, str] | None = None) -> str:
@@ -239,16 +253,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--base-url", default=os.environ.get("HERMES_BASE_URL", DEFAULT_BASE_URL))
     parser.add_argument("--model", default=os.environ.get("HERMES_MODEL", "hermes-agent"))
-    parser.add_argument(
+    per_run = argparse.ArgumentParser(add_help=False)
+    per_run.add_argument(
         "--timeout", type=float, default=600.0, help="seconds to wait for the whole answer"
     )
-    parser.add_argument(
+    per_run.add_argument(
         "--save", type=Path, help="a directory for the script sent and the raw answer"
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    one = sub.add_parser("prompt", help="one question, the answer printed as it came")
+    one = sub.add_parser(
+        "prompt", parents=[per_run], help="one question, the answer printed as it came"
+    )
     one.add_argument("text")
-    two = sub.add_parser("script", help="a bash file to run on the server, its output checked")
+    two = sub.add_parser(
+        "script", parents=[per_run], help="a bash file to run on the server, its output checked"
+    )
     two.add_argument("path", type=Path)
     args = parser.parse_args(argv)
 

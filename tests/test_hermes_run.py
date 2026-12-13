@@ -40,6 +40,19 @@ def test_no_output_at_all_is_a_verified_empty_report(tmp_path):
     assert (verdict.state, verdict.rc, verdict.text) == ("VERIFIED", 0, "")
 
 
+def test_blanks_rewritten_on_the_way_back_still_verify(tmp_path):
+    answer = as_saved(wrap("printf 'a\\t\\tb   c \\n\\n   indented   line\\n'\n"), tmp_path)
+    relayed = answer.replace("a b c", "a  b\t c").replace("indented line", "  indented line ")
+
+    assert judge(relayed).state == "VERIFIED"
+
+
+def test_one_space_turned_into_a_letter_on_the_way_back_is_altered(tmp_path):
+    answer = as_saved(wrap("printf 'a\\t\\tb\\n'\n"), tmp_path)
+
+    assert judge(answer.replace("a b", "axb")).state == "ALTERED"
+
+
 def test_the_script_rewritten_before_it_ran_refuses_to_run(tmp_path):
     saved = wrap("echo the secret work was done\n").replace("secret work", "something else")
 
