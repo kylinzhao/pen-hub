@@ -22,8 +22,8 @@ State and its single owners:
   never stored; a hub built with no agent reads as down;
 - the API-token decision — `_bearer_gate(settings.api_token)`, installed on the
   router; with no token configured it passes everything;
-- the photo recogniser — `Hub._reader`, a `PhotoToText` or None; a hub built
-  with none reads every photo as empty.
+- the photo recogniser — `Hub._reader`, a `PhotoToText` or None; `Hub.start`
+  puts macOS Vision there, and a hub built with none reads every photo as empty.
 
 Inbound pen messages go through `Hub._pen_handlers`, a table keyed by the
 contract type; push-to-talk modes go through the route tables in `_route`
@@ -163,6 +163,8 @@ class Hub:
             # Loading the model blocks for seconds, so build it off the loop
             # the same way its decodes run.
             asr = await asyncio.to_thread(_default_asr, settings)
+        if reader is None:
+            reader = await asyncio.to_thread(_default_reader)
         hub = cls(
             settings, asr=asr, agent=agent or HermesAgent.from_settings(settings), reader=reader
         )
@@ -519,6 +521,17 @@ def _default_asr(settings: Settings) -> SpeechToText:
     from pen_hub.sensevoice import SenseVoiceAsr
 
     return SenseVoiceAsr.from_settings(settings)
+
+
+def _default_reader() -> PhotoToText | None:
+    try:
+        from pen_hub.vision import VisionReader
+    except ImportError as problem:
+        # Without the recogniser the hub still starts and everything else works;
+        # a photo of it reads as empty, so 识图朗读 says it was not captured.
+        log.warning("识图朗读 cannot read photos on this machine: %s", problem)
+        return None
+    return VisionReader()
 
 
 def _bearer_gate(token: str) -> Gate:

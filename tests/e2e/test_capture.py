@@ -12,6 +12,7 @@ for the owner and the real pen.
 import asyncio
 import json
 import re
+import sys
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -51,6 +52,23 @@ class Reads:
         return self.text
 
 
+def rig_settings(hermes, memos_path: str, **overrides: object) -> Settings:
+    """The settings the shared rig starts hubs with: loopback, free ports, a 3 s Hermes."""
+    return Settings(
+        **{
+            "bind_host": "127.0.0.1",
+            "tcp_port": 0,
+            "discovery_udp_port": 0,
+            "http_port": 0,
+            "hermes_base_url": hermes.base_url,
+            "hermes_api_key": hermes.api_key,
+            "hermes_timeout_s": 3.0,
+            "memos_path": memos_path,
+            **overrides,
+        }
+    )
+
+
 @pytest.fixture
 async def make_hub(hub_app, hermes, tmp_path) -> AsyncIterator:
     """Builds hubs as the shared rig does, each with its own stand-in recogniser."""
@@ -58,19 +76,7 @@ async def make_hub(hub_app, hermes, tmp_path) -> AsyncIterator:
 
     async def start(**overrides: object) -> tuple[object, Reads]:
         reader = Reads()
-        settings = Settings(
-            **{
-                "bind_host": "127.0.0.1",
-                "tcp_port": 0,
-                "discovery_udp_port": 0,
-                "http_port": 0,
-                "hermes_base_url": hermes.base_url,
-                "hermes_api_key": hermes.api_key,
-                "hermes_timeout_s": 3.0,
-                "memos_path": str(tmp_path / f"memos-{len(started)}.jsonl"),
-                **overrides,
-            }
-        )
+        settings = rig_settings(hermes, str(tmp_path / f"memos-{len(started)}.jsonl"), **overrides)
         hub = await hub_app.Hub.start(settings, asr=FakeASR(), reader=reader)
         started.append(hub)
         return hub, reader
@@ -305,3 +311,40 @@ async def test_a_capture_asked_for_while_the_pen_is_thinking_is_refused_not_queu
         assert await work(hub) is None, "no capture was opened over the thinking"
         await pen.eventually(lambda: is_idle(pen.received[-1]))
     assert reads.photos == []
+
+
+async def test_the_systems_own_recognition_reads_the_camera_frame(hub, pen, camera_frame):
+    """The same journey with the recogniser a started hub really has, macOS Vision,
+    on the one frame the checks have."""
+    pytest.importorskip("pen_hub.vision", reason="macOS Vision is not installed here")
+
+    first = await press(pen)
+    status, body = await bring(hub, await work(hub), camera_frame)
+    assert (status, body["ok"]) == (200, True)
+    assert body["chars"] >= len(LINE)
+
+    sent = await what_came_for(pen, first)
+    (spoken, *more) = [m.text for m in sent if isinstance(m, wand.TtsSpeak)]
+
+    assert not more and re.sub(r"(?<=[\u3000-\u9fff]) ", "", spoken) == LINE
+    assert sent == [LOOKING, wand.TtsSpeak(text=spoken), replace(READ, last_text=spoken)]
+
+
+async def test_a_hub_on_a_machine_without_vision_still_says_the_photo_was_not_captured(
+    hub_app, hermes, tmp_path, monkeypatch, camera_frame
+):
+    monkeypatch.setitem(sys.modules, "pen_hub.vision", None)
+    hub = await hub_app.Hub.start(
+        rig_settings(hermes, str(tmp_path / "nowhere.jsonl")), asr=FakeASR()
+    )
+    try:
+        async with a_pen_on(hub) as pen:
+            first = await press(pen)
+
+            assert await bring(hub, await work(hub), camera_frame) == (
+                200,
+                {"ok": True, "chars": 0},
+            )
+            assert await what_came_for(pen, first) == [LOOKING, GAVE_UP, UNREAD]
+    finally:
+        await hub.stop()
