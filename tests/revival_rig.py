@@ -58,11 +58,13 @@ class Gateway:
     The keyword arguments override the settings. `hermes` is the fake Hermes the
     gateway asks, `speech` holds the two fake speech libraries, `http` and
     `https` are clients for the pen's two hosts, and `ask`, `translate`,
-    `speak` and `hear` make the pen's four calls.
+    `speak` and `hear` make the pen's four calls. `real_whisper` leaves
+    faster-whisper as it is, for a check that has the model in its cache.
     """
 
-    def __init__(self, **overrides: object) -> None:
+    def __init__(self, *, real_whisper: bool = False, **overrides: object) -> None:
         self.hermes = FakeHermes()
+        self._real_whisper = real_whisper
         self.speech = SimpleNamespace(edge=FakeEdgeTts(), whisper=FakeFasterWhisper())
         defaults: dict[str, object] = {
             "hermes_base_url": self.hermes.base_url,
@@ -86,7 +88,8 @@ class Gateway:
         )
         revival.settings = self.settings
         sys.modules["edge_tts"] = self.speech.edge
-        sys.modules["faster_whisper"] = self.speech.whisper
+        if not self._real_whisper:
+            sys.modules["faster_whisper"] = self.speech.whisper
         self.hermes.start()
         try:
             await self._listen(_certs())

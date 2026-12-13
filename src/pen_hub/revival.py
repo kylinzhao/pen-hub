@@ -18,6 +18,7 @@ import asyncio
 import functools
 import importlib.util
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -285,6 +286,12 @@ class RevivalASREngine:
     def _whisper(self) -> Any:
         with self._loading_whisper:
             if self._whisper_model is None:
+                # Measured on this network on 2026-12-14, downloading `tiny`
+                # from huggingface.co: through Xet, the hub client got 129 KB in
+                # 240 s and had sat at 0 bytes for eight minutes the night
+                # before. Without Xet the same download finished in 346 s. An
+                # operator's HF_HUB_DISABLE_XET still wins.
+                os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
                 from faster_whisper import WhisperModel
 
                 self._whisper_model = WhisperModel(

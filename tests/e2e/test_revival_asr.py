@@ -8,6 +8,10 @@ not (sogou_revival_server.py:236-244), so that model loads only when a language
 needs it.
 """
 
+import re
+import subprocess
+import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -80,3 +84,59 @@ async def test_a_language_outside_sensevoice_is_heard_by_faster_whisper():
         assert gateway.speech.whisper.asked == ["fr"]
         health = (await gateway.http.get("/health")).json()
         assert health["asr_backend"] == "none"
+
+
+WHISPER_CACHE = (
+    Path.home() / ".cache" / "huggingface" / "hub" / "models--Systran--faster-whisper-base"
+)
+FRENCH = "Bonjour, aujourd'hui il fait très beau et nous allons au parc."
+
+
+def _french_clip() -> bytes:
+    """FRENCH spoken by macOS `say` in a French voice, as 16 kHz S16 LE."""
+    with tempfile.TemporaryDirectory() as scratch:
+        aiff = f"{scratch}/speech.aiff"
+        subprocess.run(["say", "-v", "Amélie", "-o", aiff, FRENCH], check=True, capture_output=True)
+        return subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-loglevel",
+                "error",
+                "-i",
+                aiff,
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                "-f",
+                "s16le",
+                "pipe:1",
+            ],
+            check=True,
+            capture_output=True,
+        ).stdout
+
+
+def _words(text: str) -> list[str]:
+    return re.sub(r"[^\w ]", " ", text.lower()).split()
+
+
+async def test_the_real_whisper_model_hears_french():
+    """The real library on real, synthesized speech. It needs macOS `say` with a
+    French voice, ffmpeg, and the `base` model already in the Hugging Face
+    cache, so it never downloads. It skips without them."""
+    if not any(WHISPER_CACHE.glob("snapshots/*/model.bin")):
+        pytest.skip("the whisper base model is not in the Hugging Face cache")
+    try:
+        clip = _french_clip()
+    except (OSError, subprocess.CalledProcessError) as error:
+        pytest.skip(f"this Mac cannot speak French with say and ffmpeg: {error}")
+
+    async with Gateway(real_whisper=True) as gateway:
+        started = time.monotonic()
+        heard = await gateway.hear(clip, "fr-FR")
+        seconds = time.monotonic() - started
+
+    assert _words(heard) == _words(FRENCH)
+    assert seconds < 30, f"{seconds:.1f} s for {len(clip) / 32000:.1f} s of speech"
