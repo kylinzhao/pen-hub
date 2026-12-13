@@ -23,8 +23,14 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from fastapi import FastAPI
+from fastapi.responses import Response
+from starlette.requests import Request
+from starlette.routing import Route
 
 from pen_hub.config import Settings
+from pen_hub.hermes import HermesAgent
+from pen_hub.turns import fit_answer
 
 if TYPE_CHECKING:
     from pen_hub.sensevoice import SenseVoiceAsr
@@ -57,6 +63,75 @@ SENSEVOICE_LANGUAGES = frozenset({"zh", "en", "ja", "ko", "yue"})
 
 # A woman's voice for Chinese. Upstream's default is zh-CN-XiaoyiNeural (line 149).
 ZH_VOICE = "zh-CN-XiaoxiaoNeural"
+
+# The stock app's code for Chinese. 问百科 asks and answers in Chinese.
+ZH = "zh-cmn-Hans-CN"
+
+
+async def _answered_by(agent: HermesAgent, text: str) -> str | None:
+    """Hermes' whole answer, or None when it errs or HermesAgent gives up on it."""
+    try:
+        return "".join([piece async for piece in agent.ask([], text)])
+    except Exception:
+        log.warning("hermes did not answer", exc_info=True)
+        return None
+
+
+def failure_text(language_code: str) -> str:
+    """The failure sentence for a language the pen named, by its short code as
+    upstream's sogou_lang_to_short reads it. The settings hold the reason."""
+    texts = settings.revival_fail_texts
+    return texts.get(upstream.sogou_lang_to_short(language_code), texts["en"])
+
+
+async def answer_teemo_qa(query_text: str) -> dict[str, Any]:
+    """Replaces answer_teemo_qa (sogou_revival_server.py:599-686).
+
+    Upstream sorted the question by keyword (classify_qa_intention, 589-596):
+    weather went to wttr.in or a hard-coded card, and "为什么会下雨" counted
+    as weather. Then came local arithmetic, the local clock, the LLM with a 10 s
+    limit, canned poems, a built-in encyclopedia, Wikipedia and an offline
+    reply. Measured on the home Hermes, three of six questions hit that limit
+    and the pen showed a built-in answer (docs/research/first-build-session.md,
+    section 2). Now Hermes answers every question with answer_prompt, the
+    answer is cut to answer_max_chars, and any failure is one sentence that
+    the pen shows and reads like an answer.
+    """
+    question = (query_text or "").strip() or "你好"
+    reply = await _answered_by(HermesAgent.from_settings(settings), question)
+    answer = "" if reply is None else fit_answer(reply, settings.answer_max_chars)
+    return {
+        "query_text": question,
+        # Upstream's WEATHER card reads five temperature fields that no answer
+        # has here (PROTOCOL_REPORT.md section 4.4), so every answer takes the
+        # plain card.
+        "intention": "ENCYCLOPEDIA",
+        "answer": {"answer_text": answer or failure_text(ZH)},
+    }
+
+
+async def _no_clock(_: Request) -> Response:
+    return Response(status_code=404)
+
+
+_upstream_app = upstream.create_revival_app
+
+
+def create_revival_app(state: Any = None) -> FastAPI:
+    """Replaces one route of create_revival_app (sogou_revival_server.py:
+    929-1278). /free/common/time (971-973) answered the time in milliseconds.
+    The stock app sets its clock from that answer with settimeofday
+    (DevManager::startAutoSetTime 0x4734e0, docs/research/n1-lookup-storage.md
+    section 4), and the shape it expects has not been measured on a real pen.
+    Until it is, the route answers 404 and the pen keeps its own clock. On
+    2026-12-13 that clock was right with the Sogou time server dead."""
+    app = _upstream_app(state)
+    routes = app.router.routes
+    at = next(
+        i for i, route in enumerate(routes) if getattr(route, "path", None) == "/free/common/time"
+    )
+    routes[at] = Route("/free/common/time", _no_clock, methods=["GET", "POST"])
+    return app
 
 
 def load_runtime_settings() -> dict[str, Any]:
@@ -171,3 +246,5 @@ def _at_16k(pcm: bytes, sample_rate: int) -> bytes:
 # The rebinding. Each name is what upstream's own code calls from here on.
 upstream.load_runtime_settings = load_runtime_settings
 upstream.RevivalASREngine = RevivalASREngine
+upstream.answer_teemo_qa = answer_teemo_qa
+upstream.create_revival_app = create_revival_app
