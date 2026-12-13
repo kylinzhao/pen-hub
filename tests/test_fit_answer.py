@@ -22,6 +22,11 @@ def test_a_link_keeps_its_words_and_a_bare_address_goes():
     assert fit_answer("详见 https://example.com/dinosaur 。", 80) == "详见 。"
 
 
+def test_a_code_fence_goes_and_the_code_stays():
+    assert fit_answer("运行 ```python\nprint(1)\n``` 就行。", 80) == "运行 print(1) 就行。"
+    assert fit_answer("结果是 ``12`` 。", 80) == "结果是 12 。"
+
+
 def test_emoji_go_and_the_symbols_a_sum_needs_stay():
     assert fit_answer("启禀陛下，臣在此候命！✅", 80) == "启禀陛下，臣在此候命！"
     assert (
