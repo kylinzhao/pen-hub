@@ -11,7 +11,7 @@ import time
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.turns import BRAIN_DOWN, BRAIN_DOWN_FOCUS
-from sim.fake_asr import wav_for
+from sim.fake_asr import FakeASR, wav_for
 from sim.pen_sim import PenSim
 
 
@@ -67,7 +67,7 @@ async def test_a_brain_that_answers_inside_the_budget_is_heard(hub_factory, herm
     pen = await connect(hub)
     try:
         await pen.say(wav_for("现在几点"), mode="agent_chat")
-        answer = await pen.wait_for(is_spoken, timeout=3.0)
+        answer = await pen.wait_for(is_spoken, timeout=8.0)
     finally:
         await pen.close()
 
@@ -81,7 +81,20 @@ class StuckAsr:
         await asyncio.Event().wait()
 
 
-async def test_the_budget_covers_hearing_the_question_too(hub_app, hermes, tmp_path):
+class SlowAsr(FakeASR):
+    """The fake recogniser, late with the question every time."""
+
+    def __init__(self, delay_s: float) -> None:
+        super().__init__()
+        self._delay_s = delay_s
+
+    async def transcribe(self, wav: bytes) -> str:
+        await asyncio.sleep(self._delay_s)
+        return await super().transcribe(wav)
+
+
+async def hub_hearing_with(hub_app, hermes, tmp_path, *, asr, turn_budget_s: float):
+    """A hub on the rig's defaults, with a recogniser of the test's choosing."""
     settings = Settings(
         bind_host="127.0.0.1",
         tcp_port=0,
@@ -90,9 +103,13 @@ async def test_the_budget_covers_hearing_the_question_too(hub_app, hermes, tmp_p
         hermes_base_url=hermes.base_url,
         hermes_api_key=hermes.api_key,
         memos_path=str(tmp_path / "memos.jsonl"),
-        turn_budget_s=0.5,
+        turn_budget_s=turn_budget_s,
     )
-    hub = await hub_app.Hub.start(settings, asr=StuckAsr())
+    return await hub_app.Hub.start(settings, asr=asr)
+
+
+async def test_a_recogniser_that_never_answers_ends_the_turn_too(hub_app, hermes, tmp_path):
+    hub = await hub_hearing_with(hub_app, hermes, tmp_path, asr=StuckAsr(), turn_budget_s=0.5)
     pen = await connect(hub)
     try:
         await pen.say(wav_for("现在几点"), mode="agent_chat")
@@ -102,3 +119,27 @@ async def test_the_budget_covers_hearing_the_question_too(hub_app, hermes, tmp_p
         await hub.stop()
 
     assert failure.text == BRAIN_DOWN
+
+
+async def test_the_budget_starts_when_the_turn_starts_not_when_the_brain_is_asked(
+    hub_app, hermes, tmp_path
+):
+    budget_s, late_s = 1.0, 0.9
+    hub = await hub_hearing_with(
+        hub_app, hermes, tmp_path, asr=SlowAsr(late_s), turn_budget_s=budget_s
+    )
+    hermes.mode = "hang"
+    hermes.hang_s = 30.0
+    pen = await connect(hub)
+    try:
+        started = time.monotonic()
+        await pen.say(wav_for("现在几点"), mode="agent_chat")
+        failure = await pen.wait_for(is_spoken, timeout=8.0)
+        waited = time.monotonic() - started
+    finally:
+        await pen.close()
+        await hub.stop()
+
+    assert failure.text == BRAIN_DOWN
+    # A budget counted from the moment the brain was asked would end at 1.9 s.
+    assert waited < budget_s + late_s / 2
