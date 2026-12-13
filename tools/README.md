@@ -1,0 +1,20 @@
+# Pen tools
+
+Scripts that talk to the TR205 pen from a Mac. They lived in `../tools/`
+outside any git repository until 2026-12-13 and are kept here so they cannot
+be lost. `docs/research/first-build-session.md` has their measured details.
+
+| Script | State | What it does |
+| --- | --- | --- |
+| `tr205_tftp_server.py` | working | Serves files to and from the pen over Wi‑Fi tftp, UDP 9069. Start it first |
+| `backup_tr205.sh` | working, verified | Chunked backup of the pen's partitions over tftp |
+| `flash_tr205.sh` | working | `stage`, `verify`, `host`, `hook-install`, `hook-remove`, `enter-wand`, `to-stock`, `status` |
+| `push_tr205.sh` | working | Puts one file on the pen over tftp |
+| `revive_tr205.sh` | unfinished | Points the pen's factory cloud at a revival gateway, the same result as upstream's `--enable-lan`. `status` runs; `stage` failed once and the cause was not read |
+| `tr205_usblink.c` | experiment | Source of a USB endpoint drain that did not help. The compiled binary is not tracked |
+
+The SenseVoice model download lives in `scripts/fetch_sensevoice.py`.
+
+Rules for using them against the real pen are in `AGENTS.md`. The pen's
+factory backup is not in this repository and must never be pushed: it holds
+Sogou's firmware and this one device's data.
