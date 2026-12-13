@@ -7,6 +7,11 @@ State and its single owners:
 - whether a turn is in flight — `PenSession.turn_task`, one per session;
 - the conversation history — `PenSession.history`, one list per pen, carried
   by the hub because Hermes is stateless;
+- the memo file — a `JsonlMemoStore` on `settings.memos_path`, the only
+  writer of that file, touched only from the loop;
+- idempotency keys for `POST /api/memos` — `Hub._memo_keys`, at the HTTP
+  boundary because the MemoStore port has no key parameter; in memory only,
+  so a repeated key after a hub restart files again;
 - `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice.
 
 Inbound pen messages go through `Hub._pen_handlers`, a table keyed by the
@@ -20,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 from collections.abc import Awaitable, Callable
 
@@ -27,8 +33,9 @@ from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.discovery import DiscoveryResponder
 from pen_hub.http import HttpServer, Request, Response, Router
-from pen_hub.ports import Agent, ChatTurn, SpeechToText
-from pen_hub.turns import run_voice_turn
+from pen_hub.memos import JsonlMemoStore
+from pen_hub.ports import Agent, ChatTurn, Memo, SpeechToText
+from pen_hub.turns import run_memo_turn, run_voice_turn
 
 log = logging.getLogger(__name__)
 
@@ -69,15 +76,22 @@ class Hub:
         self._pens: dict[tuple[str, int], PenSession] = {}
         self._conn_tasks: set[asyncio.Task[None]] = set()
         self._stopped = False
+        self._memos = JsonlMemoStore(settings.memos_path)
+        self._memo_keys: dict[str, asyncio.Task[Memo]] = {}
         self._pen_handlers: dict[type, Callable[[PenSession, wand.PenMessage], Awaitable[None]]] = {
             wand.Hello: self._on_hello,
             wand.Heartbeat: self._on_heartbeat,
             wand.Ping: self._on_ping,
             wand.PttAudio: self._on_ptt_audio,
         }
-        self._code_input_routes: dict[str, TurnHandler] = {"agent": self._conversation_turn}
+        self._code_input_routes: dict[str, TurnHandler] = {
+            "agent": self._conversation_turn,
+            "memo": self._memo_turn,
+        }
         self._router = Router()
         self._router.add("GET", "/api/status", self._api_status)
+        self._router.add("GET", "/api/memos", self._api_memos_get)
+        self._router.add("POST", "/api/memos", self._api_memos_post)
         self._http = HttpServer(self._router)
         self._tcp_server: asyncio.AbstractServer | None = None
         self._discovery_transport: asyncio.DatagramTransport | None = None
@@ -97,6 +111,7 @@ class Hub:
             lambda: DiscoveryResponder(hub.tcp_port),
             local_addr=(settings.bind_host, settings.discovery_udp_port),
         )
+        await hub._memos.load()
         await hub._http.start(settings.bind_host, settings.http_port)
         log.info(
             "hub up: tcp=%d discovery=%d http=%s", hub.tcp_port, hub.discovery_port, hub.http_url
@@ -211,7 +226,61 @@ class Hub:
             wav=wav,
         )
 
+    async def _memo_turn(self, session: PenSession, wav: bytes) -> None:
+        await run_memo_turn(
+            lambda message: self._send(session, message),
+            asr=self._asr,
+            store=self._memos,
+            wav=wav,
+        )
+
     async def _api_status(self, request: Request) -> Response:
         sessions = list(self._pens.values())
         battery = sessions[-1].battery if sessions else None
         return Response.json(200, {"pen_connected": bool(sessions), "battery": battery})
+
+    async def _api_memos_get(self, request: Request) -> Response:
+        memos = await self._memos.recent()
+        return Response.json(200, {"memos": [_memo_json(memo) for memo in memos]})
+
+    async def _api_memos_post(self, request: Request) -> Response:
+        text = _usable_text(request.body)
+        if text is None:
+            return Response.json(422, {"error": 'the body needs a non-empty "text" string'})
+        key = request.headers.get("idempotency-key")
+        memo = await (self._file_once(key, text) if key else self._memos.add(text, source="api"))
+        return Response.json(201, _memo_json(memo))
+
+    async def _file_once(self, key: str, text: str) -> Memo:
+        """One memo per key, even when the same key arrives while the first is writing."""
+        task = self._memo_keys.get(key)
+        if task is None:
+            task = asyncio.create_task(self._memos.add(text, source="api"))
+            self._memo_keys[key] = task
+        try:
+            return await task
+        except Exception:
+            # A failed write must not poison the key: the next request retries.
+            if self._memo_keys.get(key) is task:
+                del self._memo_keys[key]
+            raise
+
+
+def _memo_json(memo: Memo) -> dict[str, str]:
+    return {
+        "id": memo.id,
+        "text": memo.text,
+        "source": memo.source,
+        "created_at": memo.created_at.isoformat(),
+    }
+
+
+def _usable_text(body: bytes) -> str | None:
+    """The `text` of a JSON body, stripped and non-empty; None when there is none."""
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(payload, dict) or not isinstance(text := payload.get("text"), str):
+        return None
+    return text.strip() or None

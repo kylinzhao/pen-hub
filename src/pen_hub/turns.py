@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable
 
 from pen_hub.contracts import wand
 from pen_hub.contracts.wand import HostMessage
-from pen_hub.ports import Agent, ChatTurn, SpeechToText
+from pen_hub.ports import Agent, ChatTurn, MemoStore, SpeechToText
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +26,9 @@ NOT_HEARD_FOCUS = "没有听清"
 BRAIN_DOWN_FOCUS = "大脑没有回应"
 NOT_HEARD = "没有听清，请再说一遍。"
 BRAIN_DOWN = "家里的大脑没有回应，请稍后再说。"
+MEMO_SAVED_FOCUS = "已记下"
+MEMO_FAILED_FOCUS = "没有记下"
+MEMO_FAILED = "这条没有记下来，请稍后再说。"
 
 MAX_HISTORY_MESSAGES = 40
 SCREEN_HEAD_CHARS = 24
@@ -67,3 +70,23 @@ async def run_voice_turn(
 async def _try_send(send: Sender, message: HostMessage) -> None:
     with contextlib.suppress(ConnectionError):
         await send(message)
+
+
+async def run_memo_turn(send: Sender, *, asr: SpeechToText, store: MemoStore, wav: bytes) -> None:
+    """File what was said as a memo and speak a confirmation that repeats the words."""
+    text: str | None = None
+    await send(wand.State(status="running", focus=THINKING_FOCUS))
+    try:
+        text = (await asr.transcribe(wav)).strip()
+        if not text:
+            await send(wand.TtsSpeak(text=NOT_HEARD))
+            await send(wand.State(status="idle", focus=NOT_HEARD_FOCUS))
+            return
+        memo = await store.add(text, source="pen")
+        for chunk in wand.split_for_speech(f"记下了：{memo.text}"):
+            await send(wand.TtsSpeak(text=chunk))
+        await send(wand.State(status="idle", focus=MEMO_SAVED_FOCUS, last_text=text))
+    except Exception:
+        log.warning("memo turn failed", exc_info=True)
+        await _try_send(send, wand.TtsSpeak(text=MEMO_FAILED))
+        await _try_send(send, wand.State(status="idle", focus=MEMO_FAILED_FOCUS, last_text=text))
