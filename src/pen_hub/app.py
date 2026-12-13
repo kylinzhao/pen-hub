@@ -49,7 +49,13 @@ from pen_hub.http import Gate, HttpServer, Request, Response, Router
 from pen_hub.memos import JsonlMemoStore
 from pen_hub.ports import Agent, ChatTurn, Memo, SpeechToText
 from pen_hub.readaloud import JsonlReadAloudStore, ReadAloud
-from pen_hub.records import JsonlLookupStore, Lookup, Word, lookups_from_json
+from pen_hub.records import (
+    JsonlLookupStore,
+    Lookup,
+    Word,
+    lookups_from_json,
+    pen_lookups_from_json,
+)
 from pen_hub.turns import run_memo_turn, run_voice_turn
 
 log = logging.getLogger(__name__)
@@ -121,6 +127,7 @@ class Hub:
         self._router.add("POST", "/api/memos", self._api_memos_post)
         self._router.add("POST", "/api/speak", self._api_speak)
         self._router.add("POST", "/api/lookups", self._api_lookups_post)
+        self._router.add("POST", "/api/pen/lookups", self._api_pen_lookups_post)
         self._router.add("GET", "/api/words", self._api_words)
         self._router.add("GET", "/api/history", self._api_history)
         self._router.add("GET", "/api/words/export.csv", self._api_words_csv)
@@ -387,6 +394,16 @@ class Hub:
             return Response.json(422, {"error": str(problem)})
         added, known = await self._lookups.add_many(lookups)
         return Response.json(200, {"added": added, "known": known})
+
+    async def _api_pen_lookups_post(self, request: Request) -> Response:
+        # Unlike /api/lookups, one bad row never refuses the batch: the pen
+        # would post it again every minute, for good.
+        try:
+            lookups, skipped = pen_lookups_from_json(_json_body(request.body))
+        except ValueError as problem:
+            return Response.json(422, {"error": str(problem)})
+        added, known = await self._lookups.add_many(lookups)
+        return Response.json(200, {"added": added, "known": known, "skipped": skipped})
 
     async def _api_words(self, request: Request) -> Response:
         return await self._listed(request, "words", self._lookups.words, _word_json)
