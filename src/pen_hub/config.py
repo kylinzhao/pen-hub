@@ -32,6 +32,14 @@ class Settings:
     code_input_route: CodeInputRoute = "memo"
     memos_path: str = "data/memos.jsonl"
 
+    # Speech-to-text: sherpa-onnx SenseVoiceSmall int8. The directory holds
+    # model.int8.onnx and tokens.txt; a relative path resolves against the
+    # process's working directory. `auto` lets the model pick the language
+    # per clip; zh forces Chinese.
+    asr_model_dir: str = "models/sensevoice"
+    asr_num_threads: int = 2
+    asr_language: str = "auto"
+
     # When set, /api/* requires `Authorization: Bearer <token>`.
     # The pen's own port cannot carry one, so it stays open to the LAN.
     api_token: str = ""

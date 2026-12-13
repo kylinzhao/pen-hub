@@ -104,10 +104,14 @@ class Hub:
 
     @classmethod
     async def start(
-        cls, settings: Settings, *, asr: SpeechToText, agent: Agent | None = None
+        cls, settings: Settings, *, asr: SpeechToText | None = None, agent: Agent | None = None
     ) -> Hub:
         from pen_hub.hermes import HermesAgent
 
+        if asr is None:
+            # Loading the model blocks for seconds, so build it off the loop
+            # the same way its decodes run.
+            asr = await asyncio.to_thread(_default_asr, settings)
         hub = cls(settings, asr=asr, agent=agent or HermesAgent.from_settings(settings))
         loop = asyncio.get_running_loop()
         hub._tcp_server = await asyncio.start_server(
@@ -299,6 +303,13 @@ class Hub:
             if self._memo_keys_this_run.get(key) is task:
                 del self._memo_keys_this_run[key]
             raise
+
+
+def _default_asr(settings: Settings) -> SpeechToText:
+    """The recogniser a hub started with no explicit one uses: SenseVoiceSmall from the settings."""
+    from pen_hub.sensevoice import SenseVoiceAsr
+
+    return SenseVoiceAsr.from_settings(settings)
 
 
 def _bearer_gate(token: str) -> Gate:
