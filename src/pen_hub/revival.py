@@ -14,9 +14,15 @@ function reads, so a test sets it before it builds the app.
 
 from __future__ import annotations
 
+import asyncio
+import functools
 import importlib.util
 import logging
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from types import ModuleType
@@ -66,6 +72,19 @@ ZH_VOICE = "zh-CN-XiaoxiaoNeural"
 
 # The stock app's code for Chinese. 问百科 asks and answers in Chinese.
 ZH = "zh-cmn-Hans-CN"
+
+# The macOS voices `say` reads in when edge-tts is unreachable, by the pen's
+# short language code, a woman's voice first. The list is consulted and a name
+# is never only tried: measured on macOS 15.7.7, `say -v <unknown name>` reads
+# in the default voice and still exits 0. Every other language has no entry
+# and gets the tone.
+SAY_VOICES = {
+    "zh": ("Tingting", "Meijia"),
+    "en": ("Samantha", "Karen"),
+    "ja": ("Kyoko",),
+    "fr": ("Amélie",),
+}
+_SAY_LINE = re.compile(r"^(.+?)\s{2,}[a-z]{2,3}_[A-Z0-9]{2,3}\s+#", re.MULTILINE)
 
 
 async def _answered_by(agent: HermesAgent, text: str) -> str | None:
@@ -180,8 +199,8 @@ def create_revival_app(state: Any = None) -> FastAPI:
 def load_runtime_settings() -> dict[str, Any]:
     """Replaces load_runtime_settings (sogou_revival_server.py:141-172), which read
     OPENAI_* and GEMINI_* from the environment and then host-bridge/config.json.
-    Only /health (945-955) and pick_edge_voice read it now, so it holds the same
-    keys as upstream's and fills them from Settings."""
+    Only /health (945-955) and the speech route read it now, so it holds the
+    same keys as upstream's and fills them from Settings."""
     return {
         "gemini_api_key": "",
         "gemini_model": "",
@@ -286,9 +305,125 @@ def _at_16k(pcm: bytes, sample_rate: int) -> bytes:
     return np.round(resampled).astype("<i2").tobytes()
 
 
+async def synthesize_zhiyin_mp3(
+    text: str,
+    language_code: str = "zh-cmn-Hans-CN",
+    speaker: str = "female",
+    speaking_rate: float = 1.0,
+) -> bytes:
+    """Replaces synthesize_zhiyin_mp3 (sogou_revival_server.py:858-883).
+
+    The edge-tts call is upstream's (867-879), with a failure made visible
+    instead of falling into upstream's second choice, Windows speech through
+    PowerShell (763-855). The second choice here is macOS `say` with a woman's
+    voice for the language, when one is installed, and ffmpeg makes the MP3.
+    Upstream's function stays the last resort: macOS has no `powershell`
+    binary, so there it is only its tone. The pen always gets valid MP3, which
+    it saves and plays whatever the bytes are (PROTOCOL_REPORT.md section 4.6).
+    """
+    clean_text = (text or "").strip() or "你好"
+    cfg = load_runtime_settings()
+    voice = upstream.pick_edge_voice(language_code, speaker, cfg["edge_tts_voice"])
+    mp3 = await _edge_tts_mp3(clean_text, voice, speaking_rate)
+    if mp3 is None:
+        mp3 = await asyncio.to_thread(_say_mp3, clean_text, language_code, cfg["ffmpeg_path"])
+    if mp3 is not None:
+        return mp3
+    return await asyncio.to_thread(
+        upstream._offline_sapi_or_tone_mp3, clean_text, speaking_rate, cfg["ffmpeg_path"]
+    )
+
+
+async def _edge_tts_mp3(text: str, voice: str, speaking_rate: float) -> bytes | None:
+    """Upstream's edge-tts call (867-879). None when the service is unreachable
+    or gives nothing, where upstream went on to PowerShell."""
+    try:
+        import edge_tts
+
+        rate = f"{int(round((speaking_rate - 1.0) * 100)):+d}%"
+        chunks: list[bytes] = []
+        async for item in edge_tts.Communicate(text=text, voice=voice, rate=rate).stream():
+            if item.get("type") == "audio" and item.get("data"):
+                chunks.append(item["data"])
+        mp3 = b"".join(chunks)
+    except Exception:
+        log.warning("edge-tts gave no speech", exc_info=True)
+        return None
+    return mp3 if len(mp3) > 64 else None
+
+
+def _say_mp3(text: str, language_code: str, ffmpeg_path: str) -> bytes | None:
+    """`text` read by macOS `say` in a woman's voice for the language, as MP3.
+    None when there is no `say`, no such voice is installed, or a program
+    fails. The tone follows."""
+    voice = _say_voice(language_code)
+    if voice is None:
+        return None
+    hidden = {"check": True, "capture_output": True, "stdin": subprocess.DEVNULL, "timeout": 30}
+    with tempfile.TemporaryDirectory(prefix="pen_hub_say_") as scratch:
+        aiff, mp3 = Path(scratch) / "speech.aiff", Path(scratch) / "speech.mp3"
+        try:
+            # Not .wav: without --data-format `say -o x.wav` fails (measured on
+            # macOS 15.7.7, "Opening output file failed: fmt?").
+            subprocess.run(["say", "-v", voice, "-o", str(aiff), text], **hidden)
+            subprocess.run(
+                [
+                    ffmpeg_path,
+                    "-y",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    str(aiff),
+                    "-ar",
+                    "24000",
+                    "-ac",
+                    "1",
+                    "-b:a",
+                    "48k",
+                    "-f",
+                    "mp3",
+                    str(mp3),
+                ],
+                **hidden,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            log.warning("say or ffmpeg made no speech: %r", error)
+            return None
+        return mp3.read_bytes()
+
+
+def _say_voice(language_code: str) -> str | None:
+    """The first of SAY_VOICES for the language that this Mac has installed."""
+    for name in SAY_VOICES.get(upstream.sogou_lang_to_short(language_code), ()):
+        if name in _installed_say_voices():
+            return name
+    return None
+
+
+@functools.cache
+def _installed_say_voices() -> frozenset[str]:
+    """The names `say -v '?'` lists, read once. Empty without `say`."""
+    if shutil.which("say") is None:
+        return frozenset()
+    try:
+        listing = subprocess.run(
+            ["say", "-v", "?"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return frozenset()
+    return frozenset(name.strip() for name in _SAY_LINE.findall(listing))
+
+
 # The rebinding. Each name is what upstream's own code calls from here on.
 upstream.load_runtime_settings = load_runtime_settings
 upstream.RevivalASREngine = RevivalASREngine
 upstream.answer_teemo_qa = answer_teemo_qa
 upstream.translate_zhiyin_text = translate_zhiyin_text
+upstream.synthesize_zhiyin_mp3 = synthesize_zhiyin_mp3
 upstream.create_revival_app = create_revival_app
