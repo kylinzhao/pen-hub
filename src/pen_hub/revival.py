@@ -5,8 +5,8 @@ Importing this module loads vendor/sogou-revival/sogou_revival_server.py and
 rebinds in it what has to change. That file is never edited
 (vendor/sogou-revival/UPSTREAM.md). Each function here names the upstream
 function and the lines it replaces. Everything else is upstream's: the routes
-(create_revival_app, lines 929-1278), the streaming ASR state machine
-(1082-1226) and the listeners (serve_multi_ports, 1292-1335).
+(create_revival_app, lines 929-1278, but for /free/common/time), the streaming
+ASR state machine (1082-1226) and the listeners (serve_multi_ports, 1292-1335).
 
 Start it with `python -m pen_hub.revival`. `settings` is what every rebound
 function reads, so a test sets it before it builds the app.
@@ -456,6 +456,7 @@ upstream.translate_zhiyin_text = translate_zhiyin_text
 upstream.synthesize_zhiyin_mp3 = synthesize_zhiyin_mp3
 upstream.create_revival_app = create_revival_app
 upstream._can_bind_port = _can_bind_port
+generate_certs.CERTS_DIR = Path(settings.revival_certs_dir)
 
 
 async def _serve() -> None:
