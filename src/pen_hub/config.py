@@ -25,6 +25,9 @@ class Settings:
     hermes_base_url: str = "http://127.0.0.1:8642/v1"
     hermes_api_key: str = ""
     hermes_model: str = ""
+    # Sent as X-Hermes-Session-Id on every chat request, so that Hermes holds
+    # one conversation for this hub (brief section 5). Empty sends no header.
+    hermes_session_id: str = "pen-hub:main"
     # Every Hermes request is a full agent run, so this is longer than a plain
     # chat call. It can only shorten a turn, never stretch it past turn_budget_s.
     hermes_timeout_s: float = 60.0
