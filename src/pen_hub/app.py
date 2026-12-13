@@ -11,6 +11,8 @@ State and its single owners:
   writer of that file, touched only from the loop;
 - the lookup log — a `JsonlLookupStore` on `settings.lookups_path`, its only
   writer, touched only from the loop;
+- the read-aloud log — a `JsonlReadAloudStore` on `settings.readaloud_path`,
+  its only writer, touched only from the loop;
 - idempotency keys for `POST /api/memos` — `Hub._memo_keys_this_run`, at the HTTP
   boundary;
 - `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice;
@@ -43,6 +45,7 @@ from pen_hub.exports import LOOKUP_COLUMNS, WORD_COLUMNS, Column, csv_file, xlsx
 from pen_hub.http import Gate, HttpServer, Request, Response, Router
 from pen_hub.memos import JsonlMemoStore
 from pen_hub.ports import Agent, ChatTurn, Memo, SpeechToText
+from pen_hub.readaloud import JsonlReadAloudStore, ReadAloud
 from pen_hub.records import JsonlLookupStore, Lookup, Word, lookups_from_json
 from pen_hub.turns import run_memo_turn, run_voice_turn
 
@@ -91,6 +94,7 @@ class Hub:
         self._memos = JsonlMemoStore(settings.memos_path)
         self._memo_keys_this_run: dict[str, asyncio.Task[Memo]] = {}
         self._lookups = JsonlLookupStore(settings.lookups_path)
+        self._readalouds = JsonlReadAloudStore(settings.readaloud_path)
         self._pen_handlers: dict[type, Callable[[PenSession, wand.PenMessage], Awaitable[None]]] = {
             wand.Hello: self._on_hello,
             wand.Heartbeat: self._on_heartbeat,
@@ -114,6 +118,7 @@ class Hub:
         self._router.add("GET", "/api/words/export.xlsx", self._api_words_xlsx)
         self._router.add("GET", "/api/history/export.csv", self._api_history_csv)
         self._router.add("GET", "/api/history/export.xlsx", self._api_history_xlsx)
+        self._router.add("GET", "/api/readaloud", self._api_readaloud)
         self._http = HttpServer(self._router)
         self._tcp_server: asyncio.AbstractServer | None = None
         self._discovery_transport: asyncio.DatagramTransport | None = None
@@ -139,6 +144,7 @@ class Hub:
         )
         await hub._memos.load()
         await hub._lookups.load()
+        await hub._readalouds.load()
         await hub._http.start(settings.bind_host, settings.http_port)
         log.info(
             "hub up: tcp=%d discovery=%d http=%s", hub.tcp_port, hub.discovery_port, hub.http_url
@@ -307,7 +313,13 @@ class Hub:
         pieces = wand.split_for_speech(text)
         for piece in pieces:
             await self._send(pen, wand.TtsSpeak(text=piece))
+        # Kept once the pen has it, so that the 朗读 page lists what the pen really read.
+        await self._readalouds.add(text)
         return Response.json(202, {"chunks": len(pieces)})
+
+    async def _api_readaloud(self, request: Request) -> Response:
+        pushed = await self._readalouds.recent()
+        return Response.json(200, {"readalouds": [_readaloud_json(item) for item in pushed]})
 
     async def _file_once(self, key: str, text: str) -> Memo:
         task = self._memo_keys_this_run.get(key)
@@ -437,6 +449,14 @@ def _lookup_json(lookup: Lookup) -> dict[str, object]:
         "detail": lookup.detail,
         "looked_up_at": lookup.looked_up_at.isoformat(),
         "source": lookup.source,
+    }
+
+
+def _readaloud_json(item: ReadAloud) -> dict[str, str]:
+    return {
+        "id": item.id,
+        "text": item.text,
+        "created_at": item.created_at.isoformat(),
     }
 
 

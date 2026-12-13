@@ -27,7 +27,8 @@ uv run ruff check . && uv run ruff format --check .
 `tests/e2e/` holds one test per requirement and passes against the real hub.
 One test loads the real speech model and transcribes the fixtures in
 `tests/fixtures/asr/`; it skips with a clear reason when `models/sensevoice/`
-has not been fetched.
+has not been fetched. Every test runs from a directory of its own, so a test
+that builds a hub never writes into this checkout's `data/`.
 
 ## Get the model
 
@@ -75,7 +76,8 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `GET /api/status` | Whether a pen is connected, and its battery |
 | `GET /api/memos` | The recent voice memos, newest first |
 | `POST /api/memos` | File a memo, body `{"text": "..."}`, honours `Idempotency-Key` |
-| `POST /api/speak` | Read `{"text": "..."}` aloud on the connected pen |
+| `POST /api/speak` | Read `{"text": "..."}` aloud on the connected pen, and keep it for the pen's 朗读 page |
+| `GET /api/readaloud` | Every text pushed through `POST /api/speak`, newest first |
 | `POST /api/lookups` | Add lookups to the log, in a batch. Answers `{"added": n, "known": m}` |
 | `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
@@ -118,6 +120,7 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `code_input_route` | `memo` | What a VOL+ push-to-talk does: `memo` or `agent` |
 | `memos_path` | `data/memos.jsonl` | Where memos are appended |
 | `lookups_path` | `data/lookups.jsonl` | Where lookups are appended |
+| `readaloud_path` | `data/readaloud.jsonl` | Where pushed read-alouds are appended |
 | `api_token` | (empty) | When set, `/api/*` requires it |
 | `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory |
 | `asr_num_threads` | `2` | ONNX threads per decode; a hub decodes one clip at a time |
@@ -144,6 +147,7 @@ hub sent that falls outside the contract.
 | `src/pen_hub/config.py` | Settings, overridable with `PEN_HUB_<FIELD>` |
 | `src/pen_hub/records.py` | The lookup log on one JSONL file, and the word book and the history read from it |
 | `src/pen_hub/exports.py` | The word book and the history as CSV and as Excel |
+| `src/pen_hub/readaloud.py` | The pushed read-alouds on one JSONL file |
 | `src/pen_hub/__main__.py` | `python -m pen_hub` |
 | `scripts/fetch_sensevoice.py` | Downloads the model, verifying size and sha256 |
 | `sim/` | A simulated pen, a fake Hermes, a fake speech-to-text. Never imported by the hub |
