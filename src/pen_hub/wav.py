@@ -4,7 +4,9 @@ The pen sends one whole WAV per push-to-talk, 16 kHz mono S16 LE. Its writer
 tooling pads RIFF files with extra chunks (`JUNK`, `FLLR`) before `fmt`, so
 the payload is found by walking the chunk table, never by assuming byte 44.
 This module is the one gate for what `SpeechToText.transcribe` accepts:
-anything else raises ValueError, which a voice turn answers with 没听清.
+anything structurally unusable raises ValueError, which a voice turn answers
+with the brain-down sentence; an empty transcript is how no speech is
+reported, and the turn answers that with 没听清.
 """
 
 from __future__ import annotations
@@ -49,6 +51,8 @@ def parse_wav(wav: bytes) -> PcmWav:
             raise ValueError(f"chunk {chunk_id!r} runs past the end of the file")
         body = wav[at + _CHUNK_HEADER.size : end]
         if chunk_id == b"fmt ":
+            if len(body) < _FMT.size:
+                raise ValueError("the fmt chunk is shorter than the 16 bytes a WAV needs")
             header = _FMT.unpack(body[: _FMT.size])
         elif chunk_id == b"data":
             pcm = body

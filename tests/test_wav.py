@@ -27,11 +27,16 @@ def wav_bytes(
     bits: int = 16,
     pcm: bytes = b"\x00\x01" * 10,
     declared_data_size: int | None = None,
+    fmt_body: bytes | None = None,
 ) -> bytes:
-    """A RIFF/WAVE file laid out the way the pen's writer lays it out."""
-    fmt = _chunk(
-        b"fmt ", _FMT.pack(fmt_tag, channels, sample_rate, sample_rate * 2, channels * 2, bits)
+    """A plain 44-byte RIFF/WAVE file; callers that pass before_fmt or
+    after_data get the padding the pen's writer adds around it."""
+    body_of_fmt = (
+        _FMT.pack(fmt_tag, channels, sample_rate, sample_rate * 2, channels * 2, bits)
+        if fmt_body is None
+        else fmt_body
     )
+    fmt = _chunk(b"fmt ", body_of_fmt)
     size = len(pcm) if declared_data_size is None else declared_data_size
     data = b"data" + _U32.pack(size) + pcm
     body = b"WAVE" + before_fmt + fmt + data + after_data
@@ -93,6 +98,7 @@ def test_the_fixture_wavs_the_pen_writer_produced_parse(path):
         (b"", "not a RIFF/WAVE file"),
         (b"this is not a wav at all", "not a RIFF/WAVE file"),
         (b"RIFF\x04\x00\x00\x00WAVE", "no fmt chunk"),
+        (wav_bytes(fmt_body=b"\x01\x00\x02\x00\xd3\x00"), "fmt chunk is shorter"),
         (wav_bytes(declared_data_size=10**6), "runs past the end"),
         (wav_bytes(pcm=b"\x00"), "odd number of bytes"),
         (wav_bytes(fmt_tag=3), "not PCM"),
