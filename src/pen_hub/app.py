@@ -42,6 +42,8 @@ import hmac
 import json
 import logging
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import TypeVar
 from urllib.parse import parse_qs, quote
@@ -73,6 +75,8 @@ BUSY_SPEECH = "我还在想，请稍等。"
 DEFAULT_LIMIT = 50
 # What a browser reaches without a session: how it signs in, and how it signs out.
 OPEN_PAGES = frozenset({"/", "/login", "/logout"})
+# How long the status page waits for the revival gateway to answer.
+GATEWAY_PROBE_S = 3.0
 
 # main.rs:280-295 — the daemon's own defaults; pushing them keeps the two
 # voice slots pinned regardless of what the pen was configured with before.
@@ -144,6 +148,7 @@ class Hub:
         self._router.add("POST", "/readaloud/text", self._page_speak_text)
         self._router.add("POST", "/readaloud/link", self._page_preview)
         self._router.add("POST", "/readaloud/again", self._page_speak_again)
+        self._router.add("GET", "/status", self._page_status)
         self._router.add("GET", "/healthz", self._api_healthz)
         self._router.add("GET", "/api/status", self._api_status)
         self._router.add("GET", "/api/memos", self._api_memos_get)
@@ -435,6 +440,16 @@ class Hub:
             return Response.redirect("/readaloud?result=gone")
         return _after_reading(await self._speak_on_pen(kept[0].text))
 
+    async def _page_status(self, request: Request) -> Response:
+        agent = self._agent
+        pen = self._latest_pen()
+        return pages.status(
+            connected=pen is not None,
+            battery=pen.battery if pen else None,
+            hermes=agent is not None and await agent.healthy(),
+            gateway=await _answered(self.settings.gateway_test_url),
+        )
+
     async def _api_status(self, request: Request) -> Response:
         pen = self._latest_pen()
         return Response.json(
@@ -655,6 +670,22 @@ def _owner_gate(token: str, owner_hash: str, sessions: owner.Sessions) -> Gate:
         return Response.redirect(_back_to_login(path))
 
     return gate
+
+
+async def _answered(url: str) -> int | None:
+    """The status a GET on `url` is answered with, or None when nothing answers in time."""
+    try:
+        return await asyncio.to_thread(_status_of, url)
+    except OSError:
+        return None
+
+
+def _status_of(url: str) -> int:
+    try:
+        with urllib.request.urlopen(url, timeout=GATEWAY_PROBE_S) as response:
+            return response.status
+    except urllib.error.HTTPError as failure:
+        return failure.code
 
 
 def _after_reading(sent: int | None) -> Response:

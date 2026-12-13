@@ -29,6 +29,7 @@ PAGES = {
     "/history": "历史记录",
     "/memos": "速记",
     "/readaloud": "推送朗读",
+    "/status": "状态",
 }
 ROWS_PER_PAGE = 50
 
@@ -54,6 +55,8 @@ OUTCOMES = {
     "bad-link": "这个链接打不开，或者里面没有可以读的文字。",
 }
 EXCERPT_CHARS = 60
+# The revival gateway's word for "I am here" (sogou-revival: /tr/wifi/test.do).
+GATEWAY_IS_UP = 204
 
 INK = "#4b3b27"
 OWL = (
@@ -115,7 +118,8 @@ border-radius:.35rem}
 .stack button{margin-top:.7rem}
 .ghost{padding:0;font:inherit;font-size:.9rem;color:#3c3223;background:none;border:0;
 text-decoration:underline}
-.act{white-space:nowrap}
+.under{display:block;font-size:.85rem;font-weight:400;color:#77684e}
+.facts th{white-space:normal;vertical-align:top;width:11rem}
 button.small{padding:.2rem .75rem;font-size:.9rem}
 .stack textarea{resize:vertical;min-height:7rem}
 .tools{font-size:.9rem;color:#5d4f39;overflow-wrap:anywhere}
@@ -240,6 +244,33 @@ def read_aloud(
     else:
         body.append('<p class="empty">还没有推送过内容。</p>')
     return _page(_frame("/readaloud", "\n".join(body)), title=PAGES["/readaloud"])
+
+
+def status(*, connected: bool, battery: int | None, hermes: bool, gateway: int | None) -> Response:
+    """What is working right now. `gateway` is the status the revival gateway answered
+    with, or None when nothing answered."""
+    if not connected:
+        pen = "没有连接"
+    else:
+        pen = f"已连接，电量 {battery}%" if battery is not None else "已连接"
+    if gateway is None:
+        gateway_state = "未运行"
+    else:
+        gateway_state = "运行中" if gateway == GATEWAY_IS_UP else f"回答 HTTP {gateway}"
+    facts = (
+        ("笔", "孩子手里的这支", pen),
+        ("Hermes", "回答孩子提问", "正常" if hermes else "没有回应"),
+        ("复活网关", "笔上的问百科和对话翻译", gateway_state),
+    )
+    rows = "".join(
+        f'<tr><th scope="row">{name}<span class="under">{what}</span></th><td>{state}</td></tr>\n'
+        for name, what, state in facts
+    )
+    body = (
+        '<table class="facts">\n<tbody>\n' + rows + "</tbody>\n</table>\n"
+        '<p class="tools">这是打开这一页时的结果。<a href="/status">再查一次</a></p>'
+    )
+    return _page(_frame("/status", body), title=PAGES["/status"])
 
 
 def preview(*, url: str, text: str, cut: bool) -> Response:
