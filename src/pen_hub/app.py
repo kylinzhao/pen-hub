@@ -12,9 +12,8 @@ State and its single owners:
 - idempotency keys for `POST /api/memos` — `Hub._memo_keys_this_run`, at the HTTP
   boundary;
 - `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice;
-- the Hermes verdict behind `/healthz` — `Hub._health_probe`, the adapter's
-  bounded `healthy()` taken at construction; a hub built with no adapter has
-  none and reads as down;
+- the Hermes verdict behind `/healthz` — asked of the agent on each request and
+  never stored; a hub built with no agent reads as down;
 - the API-token decision — `_bearer_gate(settings.api_token)`, installed on the
   router; with no token configured it passes everything.
 
@@ -78,9 +77,6 @@ class Hub:
         self.settings = settings
         self._asr = asr
         self._agent = agent
-        # The frozen Agent port has no health method, so the probe is taken
-        # from whatever the adapter offers; none reads as down on /healthz.
-        self._health_probe: Callable[[], Awaitable[bool]] | None = getattr(agent, "healthy", None)
         self._pens: dict[tuple[str, int], PenSession] = {}
         self._conn_tasks: set[asyncio.Task[None]] = set()
         self._stopped = False
@@ -260,8 +256,8 @@ class Hub:
     async def _api_healthz(self, request: Request) -> Response:
         """200 whenever the hub answers: Hermes being down is a field, not a
         failure, because memos and read-aloud keep working without it."""
-        probe = self._health_probe
-        state = "ok" if probe is not None and await probe() else "down"
+        agent = self._agent
+        state = "ok" if agent is not None and await agent.healthy() else "down"
         return Response.json(200, {"hermes": state})
 
     async def _api_memos_get(self, request: Request) -> Response:

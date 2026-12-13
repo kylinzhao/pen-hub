@@ -1,9 +1,3 @@
-"""The brain probe behind /healthz: bounded in time, honest in both states.
-
-The requirement check pins the up state through the hub; these pin the probe
-itself and the down state's status code and body.
-"""
-
 import asyncio
 import json
 import time
@@ -31,7 +25,6 @@ async def hermes() -> AsyncIterator[FakeHermes]:
 
 @pytest.fixture
 async def silent_brain() -> AsyncIterator[str]:
-    """A TCP listener that accepts and never answers, as a hung Hermes would."""
     holds: set[asyncio.Task[None]] = set()
 
     async def hold(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -55,7 +48,6 @@ async def silent_brain() -> AsyncIterator[str]:
 
 @pytest.fixture
 async def dead_url() -> AsyncIterator[str]:
-    """A port that accepted connections until just now; nothing listens anymore."""
     server = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
     url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/v1"
     server.close()

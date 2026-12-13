@@ -5,8 +5,7 @@ Every Hermes request is a full agent run, so the port's timeout defaults to
 now: one POST, the whole answer as a single piece. Brief section 8 (E1)
 reserves the streaming decision for measured numbers, and the port already
 returns pieces, so a streaming adapter can replace this class without the
-hub core noticing. `healthy()` is this adapter's bounded /health probe for
-the hub's `/healthz`; the frozen Agent port carries no health method.
+hub core noticing.
 """
 
 from __future__ import annotations
@@ -27,9 +26,6 @@ log = logging.getLogger(__name__)
 # Belt over the socket timeout: to_thread results are also awaited behind a
 # wait_for, so a pathological server cannot wedge a turn past the deadline.
 TIMEOUT_MARGIN_S = 5.0
-
-# A /health answer on the LAN takes milliseconds; 3 s covers a loaded server
-# many times over without holding /healthz near a full agent-run timeout.
 PROBE_TIMEOUT_S = 3.0
 
 

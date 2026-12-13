@@ -19,9 +19,14 @@ class ChatTurn:
 
 
 class Agent(Protocol):
-    """Yields the answer as text pieces, largest first when the backend cannot stream."""
+    """Yields the answer as text pieces, largest first when the backend cannot stream.
+
+    `healthy` is bounded in time, and is False when the backend refuses, errors or hangs.
+    """
 
     def ask(self, history: Sequence[ChatTurn], question: str) -> AsyncIterator[str]: ...
+
+    async def healthy(self) -> bool: ...
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)

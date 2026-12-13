@@ -1,9 +1,3 @@
-"""The door with the token gate: what bytes on the socket get back.
-
-The requirement checks pin no-token-401 and right-token-200 on /api/memos;
-these pin the rest of the gate's contract at the same boundary.
-"""
-
 import asyncio
 import json
 
