@@ -41,11 +41,11 @@ class JsonlMemoStore:
     async def add(self, text: str, *, source: str) -> Memo:
         self._ensure_loaded()
         memo = Memo(id=uuid4().hex, text=text, source=source, created_at=datetime.now(UTC))
-        self._memos.append(memo)
         line = json.dumps(_memo_line(memo), ensure_ascii=False)
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._path.open("a", encoding="utf-8") as file:
             file.write(line + "\n")
+        self._memos.append(memo)
         return memo
 
     async def recent(self, limit: int = 20) -> Sequence[Memo]:

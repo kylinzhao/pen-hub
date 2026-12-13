@@ -5,6 +5,8 @@ No hub, no network — a store pointed at a tmp_path file.
 
 import json
 
+import pytest
+
 from pen_hub.memos import JsonlMemoStore
 
 
@@ -58,3 +60,14 @@ async def test_a_line_that_does_not_decode_is_skipped(tmp_path):
 
     assert [memo.id for memo in memos] == ["x"]
     assert memos[0].created_at.isoformat() == "2026-12-13T08:00:00+00:00"
+
+
+async def test_a_failed_write_keeps_the_memo_out_of_the_list(tmp_path):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file where the store needs a directory", encoding="utf-8")
+    store = JsonlMemoStore(blocker / "memos.jsonl")
+
+    with pytest.raises(OSError):
+        await store.add("写不进去的一条", source="api")
+
+    assert list(await store.recent()) == []
