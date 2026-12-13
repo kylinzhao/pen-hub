@@ -26,6 +26,7 @@ import subprocess
 REPO = "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
 WANTED = ("model.int8.onnx", "tokens.txt")
 PARTS = 8
+ATTEMPTS = 60
 
 
 def sha256_of(path: pathlib.Path) -> str:
@@ -58,8 +59,11 @@ def fetch(
     name: str, size: int, digest: str | None, target: pathlib.Path, mirror: str, proxy: str | None
 ) -> None:
     final = target / name
-    present = final.exists() and final.stat().st_size == size
-    if present and (digest is None or sha256_of(final) == digest):
+    if (
+        final.exists()
+        and final.stat().st_size == size
+        and (digest is None or sha256_of(final) == digest)
+    ):
         print(f"{name}: already present and verified", flush=True)
         return
     url = f"https://{mirror}/{REPO}/resolve/main/{name}"
@@ -69,30 +73,35 @@ def fetch(
     ]
 
     def get(part: tuple[int, int, int]) -> pathlib.Path:
+        # A flaky route cuts long responses, so each attempt asks only for what
+        # the part is still missing and appends it. The size is the verdict;
+        # curl's exit code is not.
         index, start, end = part
         path = target / f"{name}.part{index}"
+        tail = target / f"{name}.part{index}.tail"
         want = end - start + 1
-        if not (path.exists() and path.stat().st_size == want):
-            cmd = [
-                "curl",
-                "-sS",
-                "-L",
-                "--fail",
-                "--retry",
-                "8",
-                "--retry-delay",
-                "3",
-                "--retry-all-errors",
-            ]
+        for _ in range(ATTEMPTS):
+            have = path.stat().st_size if path.exists() else 0
+            if have == want:
+                return path
+            if have > want:
+                path.unlink()
+                continue
+            tail.unlink(missing_ok=True)
+            cmd = ["curl", "-sS", "-L", "--fail", "--max-time", "120"]
             if proxy:
                 cmd += ["-x", proxy]
-            cmd += ["-r", f"{start}-{end}", "-o", str(path), url]
-            subprocess.run(cmd, check=True)
-        if path.stat().st_size != want:
-            raise RuntimeError(
-                f"{name} part {index} has {path.stat().st_size} bytes, wanted {want}"
-            )
-        return path
+            cmd += ["-r", f"{start + have}-{end}", "-o", str(tail), url]
+            subprocess.run(cmd, check=False)
+            got = tail.stat().st_size if tail.exists() else 0
+            if 0 < got <= want - have:
+                with path.open("ab") as out, tail.open("rb") as source:
+                    shutil.copyfileobj(source, out)
+            tail.unlink(missing_ok=True)
+        have = path.stat().st_size if path.exists() else 0
+        raise RuntimeError(
+            f"{name} part {index} stopped at {have} of {want} bytes after {ATTEMPTS} attempts"
+        )
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=PARTS) as pool:
         parts = list(pool.map(get, ranges))
@@ -119,9 +128,7 @@ def main() -> None:
         description="Fetch the SenseVoiceSmall int8 model and its tokens"
     )
     parser.add_argument(
-        "target",
-        type=pathlib.Path,
-        help="directory that will hold model.int8.onnx and tokens.txt",
+        "target", type=pathlib.Path, help="directory that will hold model.int8.onnx and tokens.txt"
     )
     parser.add_argument("--proxy", default=None, help="proxy URL for curl and the metadata call")
     parser.add_argument(
