@@ -94,6 +94,7 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `hermes_api_key` | (empty) | Hermes' bearer token |
 | `hermes_model` | (empty) | The model name Hermes is asked for |
 | `hermes_timeout_s` | `60.0` | One Hermes request is a full agent run, so this is long |
+| `answer_prompt` | (the text in `config.py`) | The first message of every Hermes request: who is holding the pen, how short to answer, and that the model never controls a device in the home |
 | `code_input_route` | `memo` | What a VOL+ push-to-talk does: `memo` or `agent` |
 | `memos_path` | `data/memos.jsonl` | Where memos are appended |
 | `api_token` | (empty) | When set, `/api/*` requires it |
@@ -149,4 +150,5 @@ hub sent that falls outside the contract.
   and the pen's own offline voice reads it. The pen truncates at 140
   characters, so the hub splits on sentence ends.
 - **The hub carries the conversation.** Hermes' `/v1/chat/completions` is
-  stateless, so the hub sends the earlier turns with each question.
+  stateless, so the hub opens each request with `answer_prompt` and sends
+  the earlier turns with each question.

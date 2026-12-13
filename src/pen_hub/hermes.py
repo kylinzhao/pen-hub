@@ -32,10 +32,19 @@ PROBE_TIMEOUT_S = 3.0
 class HermesAgent:
     """Blocking HTTP in a worker thread; failures surface as exceptions."""
 
-    def __init__(self, *, base_url: str, api_key: str, model: str, timeout_s: float) -> None:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        model: str,
+        system_prompt: str,
+        timeout_s: float,
+    ) -> None:
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
         self._model = model
+        self._system_prompt = system_prompt
         self._timeout_s = timeout_s
 
     @classmethod
@@ -44,6 +53,7 @@ class HermesAgent:
             base_url=settings.hermes_base_url,
             api_key=settings.hermes_api_key,
             model=settings.hermes_model,
+            system_prompt=settings.answer_prompt,
             timeout_s=settings.hermes_timeout_s,
         )
 
@@ -95,7 +105,8 @@ class HermesAgent:
 
     def _messages(self, history: Sequence[ChatTurn], question: str) -> list[dict[str, str]]:
         carried = [{"role": turn.role, "content": turn.content} for turn in history]
-        return carried + [{"role": "user", "content": question}]
+        opening = {"role": "system", "content": self._system_prompt}
+        return [opening, *carried, {"role": "user", "content": question}]
 
 
 def _answer_text(payload: Any) -> str:
