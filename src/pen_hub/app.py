@@ -12,6 +12,9 @@ State and its single owners:
 - idempotency keys for `POST /api/memos` — `Hub._memo_keys_this_run`, at the HTTP
   boundary;
 - `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice;
+- the Hermes verdict behind `/healthz` — `Hub._health_probe`, the adapter's
+  bounded `healthy()` taken at construction; a hub built with no adapter has
+  none and reads as down;
 - the API-token decision — `_bearer_gate(settings.api_token)`, installed on the
   router; with no token configured it passes everything.
 
@@ -75,6 +78,9 @@ class Hub:
         self.settings = settings
         self._asr = asr
         self._agent = agent
+        # The frozen Agent port has no health method, so the probe is taken
+        # from whatever the adapter offers; none reads as down on /healthz.
+        self._health_probe: Callable[[], Awaitable[bool]] | None = getattr(agent, "healthy", None)
         self._pens: dict[tuple[str, int], PenSession] = {}
         self._conn_tasks: set[asyncio.Task[None]] = set()
         self._stopped = False
@@ -91,6 +97,7 @@ class Hub:
             "memo": self._memo_turn,
         }
         self._router = Router(gate=_bearer_gate(settings.api_token))
+        self._router.add("GET", "/healthz", self._api_healthz)
         self._router.add("GET", "/api/status", self._api_status)
         self._router.add("GET", "/api/memos", self._api_memos_get)
         self._router.add("POST", "/api/memos", self._api_memos_post)
@@ -249,6 +256,13 @@ class Hub:
         return Response.json(
             200, {"pen_connected": pen is not None, "battery": pen.battery if pen else None}
         )
+
+    async def _api_healthz(self, request: Request) -> Response:
+        """200 whenever the hub answers: Hermes being down is a field, not a
+        failure, because memos and read-aloud keep working without it."""
+        probe = self._health_probe
+        state = "ok" if probe is not None and await probe() else "down"
+        return Response.json(200, {"hermes": state})
 
     async def _api_memos_get(self, request: Request) -> Response:
         memos = await self._memos.recent()
