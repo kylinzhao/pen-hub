@@ -358,7 +358,8 @@ class Hub:
                 # pen is still thinking, so say so instead of talking over the answer.
                 await self._send(session, wand.TtsSpeak(text=BUSY_SPEECH))
                 return
-            # The daemon wrote "正在切换对话..." on the screen before it asked (main.rs:1710).
+            # The daemon wrote "正在切换对话..." on the screen when it forwarded the request
+            # (main.rs:1710), and this state replaces it.
             await self._send(
                 session,
                 wand.State(
@@ -555,8 +556,9 @@ class Hub:
         return await self._speak_to(pen, text)
 
     async def _pushed(self, text: str) -> int | None:
-        """Have the pen read `text`, and keep it once the pen has it, so that the 朗读
-        page lists what the pen really read. Reading a kept text again is not a push."""
+        """Have the pen read `text`, and keep it once its last piece is sent, so a push
+        that failed on the way is not in the 朗读 page. Reading a kept text again
+        is not a push."""
         chunks = await self._speak_on_pen(text)
         if chunks is not None:
             await self._readalouds.add(text)

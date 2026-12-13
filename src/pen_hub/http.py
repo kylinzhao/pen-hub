@@ -56,7 +56,8 @@ class Response:
     status: int
     body: bytes = b""
     content_type: str = "application/json"
-    # Headers beyond the two every answer carries, such as a download's Content-Disposition.
+    # Headers beyond Content-Type, Content-Length and Connection, such as a
+    # download's Content-Disposition.
     headers: tuple[tuple[str, str], ...] = ()
 
     @classmethod

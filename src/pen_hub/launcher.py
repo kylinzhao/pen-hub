@@ -208,5 +208,4 @@ def _head(line: str, keep: int) -> tuple[str, str]:
     word_end = line.rfind(" ", cut // 2, cut)
     if word_end >= 0:
         cut = word_end
-    # A mark of punctuation that the cut lands next to is left out on both sides.
     return line[:cut].rstrip(_CUT_MARKS) + "...", line[cut:].lstrip(_CUT_MARKS)
