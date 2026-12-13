@@ -140,6 +140,9 @@ class Hub:
         self._router.add("GET", "/words", self._page_words)
         self._router.add("GET", "/history", self._page_history)
         self._router.add("GET", "/memos", self._page_memos)
+        self._router.add("GET", "/readaloud", self._page_readaloud)
+        self._router.add("POST", "/readaloud/text", self._page_speak_text)
+        self._router.add("POST", "/readaloud/again", self._page_speak_again)
         self._router.add("GET", "/healthz", self._api_healthz)
         self._router.add("GET", "/api/status", self._api_status)
         self._router.add("GET", "/api/memos", self._api_memos_get)
@@ -399,6 +402,28 @@ class Hub:
         _, offset = _window(request.query)
         return pages.memos(await self._memos.matching(), offset=offset)
 
+    async def _page_readaloud(self, request: Request) -> Response:
+        pen = self._latest_pen()
+        return pages.read_aloud(
+            connected=pen is not None,
+            battery=pen.battery if pen else None,
+            pushed=await self._readalouds.recent(),
+            outcome=request.query.get("result", ""),
+        )
+
+    async def _page_speak_text(self, request: Request) -> Response:
+        text = _form(request.body).get("text", "").strip()
+        if not text:
+            return Response.redirect("/readaloud?result=empty")
+        return _after_reading(await self._pushed(text))
+
+    async def _page_speak_again(self, request: Request) -> Response:
+        wanted = _form(request.body).get("id", "")
+        kept = [item for item in await self._readalouds.recent() if item.id == wanted]
+        if not kept:
+            return Response.redirect("/readaloud?result=gone")
+        return _after_reading(await self._speak_on_pen(kept[0].text))
+
     async def _api_status(self, request: Request) -> Response:
         pen = self._latest_pen()
         return Response.json(
@@ -428,17 +453,30 @@ class Hub:
         text = _usable_text(request.body)
         if text is None:
             return Response.json(422, {"error": 'the body needs a non-empty "text" string'})
+        chunks = await self._pushed(text)
+        if chunks is None:
+            return Response.json(409, {"error": "no pen is connected"})
+        return Response.json(202, {"chunks": chunks})
+
+    async def _speak_on_pen(self, text: str) -> int | None:
+        """Have the pen read `text`. Answers how many pieces it took, or None when no
+        pen is connected."""
         pen = self._latest_pen()
         if pen is None:
-            return Response.json(409, {"error": "no pen is connected"})
+            return None
         # The pen is half-duplex with no barge-in, so a read-aloud joins the
         # same one-voice-at-a-time rule a push-to-talk turn is admitted by.
         if pen.turn_task is not None:
             await pen.turn_task
-        chunks = await self._speak_to(pen, text)
-        # Kept once the pen has it, so that the 朗读 page lists what the pen really read.
-        await self._readalouds.add(text)
-        return Response.json(202, {"chunks": chunks})
+        return await self._speak_to(pen, text)
+
+    async def _pushed(self, text: str) -> int | None:
+        """Have the pen read `text`, and keep it once the pen has it, so that the 朗读
+        page lists what the pen really read. Reading a kept text again is not a push."""
+        chunks = await self._speak_on_pen(text)
+        if chunks is not None:
+            await self._readalouds.add(text)
+        return chunks
 
     async def _api_readaloud(self, request: Request) -> Response:
         pushed = await self._readalouds.recent()
@@ -606,6 +644,11 @@ def _owner_gate(token: str, owner_hash: str, sessions: owner.Sessions) -> Gate:
         return Response.redirect(_back_to_login(path))
 
     return gate
+
+
+def _after_reading(sent: int | None) -> Response:
+    """Back to the 推送朗读 page, which says how the reading went."""
+    return Response.redirect(f"/readaloud?result={'sent' if sent is not None else 'no-pen'}")
 
 
 def _let_in(then: str, token: str) -> Response:

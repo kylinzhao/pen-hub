@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 
 from pen_hub.http import Response
 from pen_hub.ports import Memo
+from pen_hub.readaloud import ReadAloud
 from pen_hub.records import Lookup, Word
 
 esc = escape
@@ -23,7 +24,12 @@ esc = escape
 TITLE = "词典笔后台"
 FIRST_PAGE = "/words"
 # Every page of the backend behind the door, by path and name, in the order the nav shows them.
-PAGES = {"/words": "生词本", "/history": "历史记录", "/memos": "速记"}
+PAGES = {
+    "/words": "生词本",
+    "/history": "历史记录",
+    "/memos": "速记",
+    "/readaloud": "推送朗读",
+}
 ROWS_PER_PAGE = 50
 
 # A cell of a table: the class that lays it out, and its markup, already escaped.
@@ -38,6 +44,15 @@ REFUSALS = {
     "wrong": (401, "口令不对，请再输一次。"),
     "shut_out": (429, "错的次数太多，请过一分钟再试。"),
 }
+
+# How a reading went, by what the page was sent back with.
+OUTCOMES = {
+    "sent": "已经发给笔，正在读。",
+    "no-pen": "笔没有连接，这一段没有读。",
+    "empty": "没有可以读的文字。",
+    "gone": "这一条内容已经不在了。",
+}
+EXCERPT_CHARS = 60
 
 INK = "#4b3b27"
 OWL = (
@@ -98,6 +113,9 @@ border-radius:.35rem}
 .stack button{margin-top:.7rem}
 .ghost{padding:0;font:inherit;font-size:.9rem;color:#3c3223;background:none;border:0;
 text-decoration:underline}
+.act{white-space:nowrap}
+button.small{padding:.2rem .75rem;font-size:.9rem}
+.stack textarea{resize:vertical;min-height:7rem}
 .tools{font-size:.9rem;color:#5d4f39}
 .notice{padding:.5rem .8rem;background:#f3e3ba;border-radius:.35rem}
 .empty{color:#6c5d44}
@@ -177,6 +195,45 @@ def memos(rows: Sequence[Memo], *, offset: int) -> Response:
         headings=(("time", "时间"), ("", "速记")),
         cells=lambda memo: [("time", _clock(memo.created_at)), ("", esc(memo.text))],
     )
+
+
+def read_aloud(
+    *, connected: bool, battery: int | None, pushed: Sequence[ReadAloud], outcome: str = ""
+) -> Response:
+    """The page that has the pen read. `pushed` is every text it was given, newest first."""
+    if connected:
+        charge = f"，电量 {battery}%" if battery is not None else ""
+        pen = f"笔已连接{charge}。贴一段文字，笔会直接读出来。"
+    else:
+        pen = "笔没有连接，连上之后才能朗读。"
+    form = (
+        '<form method="post" action="/readaloud/text" class="stack">\n'
+        '<label for="text">一段文字</label>\n'
+        '<textarea id="text" name="text" rows="6" required></textarea>\n'
+        '<button type="submit">让笔朗读</button>\n</form>'
+    )
+    body = [f'<p class="pen">{pen}</p>', form, "<h2>已推送的内容</h2>"]
+    if outcome in OUTCOMES:
+        body.insert(1, f'<p class="notice">{OUTCOMES[outcome]}</p>')
+    if pushed:
+        body.append(
+            '<table>\n<thead><tr><th class="time">时间</th><th>内容</th><th></th></tr></thead>\n'
+            "<tbody>\n"
+            + "".join(
+                "<tr>"
+                f'<td class="time">{_clock(item.created_at)}</td>'
+                f"<td>{esc(_excerpt(item.text))}</td>"
+                '<td class="act"><form method="post" action="/readaloud/again">'
+                f'<input type="hidden" name="id" value="{esc(item.id)}">'
+                '<button class="small">再读一遍</button></form></td>'
+                "</tr>\n"
+                for item in pushed
+            )
+            + "</tbody>\n</table>"
+        )
+    else:
+        body.append('<p class="empty">还没有推送过内容。</p>')
+    return _page(_frame("/readaloud", "\n".join(body)), title=PAGES["/readaloud"])
 
 
 def _list(
@@ -265,6 +322,12 @@ def _pager(path: str, q: str, offset: int, shown: int, total: int) -> str:
         links.append(link(offset + ROWS_PER_PAGE, "更早的"))
     where = f"第 {offset + 1} 到 {offset + shown} 条，" if links else ""
     return f'<p class="tools">{where}共 {total} 条。{" ".join(links)}</p>'
+
+
+def _excerpt(text: str) -> str:
+    """The opening of a text, on one line, for the list of what was pushed."""
+    line = " ".join(text.split())
+    return line if len(line) <= EXCERPT_CHARS else line[: EXCERPT_CHARS - 1] + "…"
 
 
 def _clock(moment: datetime) -> str:
