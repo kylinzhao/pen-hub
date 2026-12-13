@@ -183,6 +183,41 @@ def test_the_gateway_serves_four_ports_and_stops_cleanly(tmp_path, sig):
     assert "busy, skipping" not in output
 
 
+def test_a_restart_at_once_takes_back_a_port_left_in_time_wait(tmp_path):
+    """A connection the server closed first keeps its port in TIME_WAIT for
+    30 s on macOS. Upstream's port probe read that as busy and skipped the
+    port until the next start."""
+    certs = tmp_path / "certs"
+    http, https, companion_http, companion_https = four_ports()
+    listener = socket.socket()
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listener.bind(("127.0.0.1", http))
+    listener.listen(1)
+    client = socket.create_connection(("127.0.0.1", http))
+    served, _ = listener.accept()
+    listener.close()
+    served.close()
+    client.close()
+    with socket.socket() as probe:
+        with pytest.raises(OSError):
+            probe.bind(("127.0.0.1", http))
+
+    process = start(
+        environment(certs, (http, https, companion_http, companion_https)), companion_http
+    )
+    try:
+        assert portal_is_up(http), "the port in TIME_WAIT was skipped"
+        assert ask_over_http(http)["data"]["answer"]["answer_text"] == FAILURE
+    except BaseException:
+        process.kill()
+        process.communicate()
+        raise
+
+    code, output = stop(process, signal.SIGTERM)
+    assert code == 0
+    assert "busy, skipping" not in output
+
+
 def make_certs(certs: Path, *args: str) -> dict:
     result = subprocess.run(
         [sys.executable, "-m", "pen_hub.revival", "--make-certs", *args],

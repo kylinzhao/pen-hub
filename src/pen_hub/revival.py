@@ -24,6 +24,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -430,6 +431,23 @@ def _installed_say_voices() -> frozenset[str]:
     return frozenset(name.strip() for name in _SAY_LINE.findall(listing))
 
 
+def _can_bind_port(host: str, port: int) -> bool:
+    """Replaces _can_bind_port (sogou_revival_server.py:1281-1289). Upstream's
+    probe bound without SO_REUSEADDR. On macOS a connection that the server
+    closed first keeps its port in TIME_WAIT for 30 s (net.inet.tcp.msl is
+    15000 ms), and such a port read as busy, so a gateway restarted at once
+    came up without the port that had just served the pen. Measured on this
+    Mac: 31 s. asyncio binds the real listener with SO_REUSEADDR, so the probe
+    now does the same and agrees with it."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind((host, port))
+            return True
+        except OSError:
+            return False
+
+
 # The rebinding. Each name is what upstream's own code calls from here on.
 upstream.load_runtime_settings = load_runtime_settings
 upstream.RevivalASREngine = RevivalASREngine
@@ -437,6 +455,7 @@ upstream.answer_teemo_qa = answer_teemo_qa
 upstream.translate_zhiyin_text = translate_zhiyin_text
 upstream.synthesize_zhiyin_mp3 = synthesize_zhiyin_mp3
 upstream.create_revival_app = create_revival_app
+upstream._can_bind_port = _can_bind_port
 
 
 async def _serve() -> None:
