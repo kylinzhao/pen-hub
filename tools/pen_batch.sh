@@ -35,7 +35,7 @@ DONE="PEN-BATCH-DONE"
 
 log() { echo "[$(date '+%H:%M:%S')] $*"; }
 die() { echo "$*" >&2; exit 1; }
-# adb reads nothing from stdin; the scripts it runs end with `exit`.
+# adb reads nothing from stdin, so this script is safe inside a `while read` loop.
 sh_() { "$ADB" -s "$SERIAL" shell "$@" </dev/null 2>&1 | tr -d '\r'; }
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 backup_name() { echo "$1" | sed 's|^/||; s|/|__|g'; }

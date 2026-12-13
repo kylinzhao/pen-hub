@@ -21,17 +21,17 @@ SHOTS="${2:-6}"
 GAP="${3:-0.5}"
 MAC_IP=$(ipconfig getifaddr en0 2>/dev/null)
 [ -n "$MAC_IP" ] || { echo "cannot determine Mac IP" >&2; exit 2; }
-# adb reads nothing from stdin; the script ends with `exit`.
+# adb reads nothing from stdin, so this script is safe inside a `while read` loop.
 sh_() { "$ADB" -s "$SERIAL" shell "$@" </dev/null 2>&1 | tr -d '\r'; }
 
 out=$(sh_ "W=/tmp/vibewand-n8; rm -rf \$W; mkdir -p \$W || exit 3; i=0
 while [ \$i -lt $SHOTS ]; do
-  t0=\$(cut -d' ' -f1 /proc/uptime)
+  t0=\$(cut -d' ' -f1 /proc/uptime | tr -d .)
   v4l2-ctl -d /dev/video1 --set-fmt-video=width=640,height=480,pixelformat=NV12 --stream-mmap --stream-to=\$W/f.nv12 --stream-count=4 --stream-poll >/dev/null 2>&1
-  t1=\$(cut -d' ' -f1 /proc/uptime)
+  t1=\$(cut -d' ' -f1 /proc/uptime | tr -d .)
   tail -c 460800 \$W/f.nv12 >\$W/\$i.nv12
   curl -s -m 20 --data-binary @\$W/\$i.nv12 http://$MAC_IP:$PULL_PORT/n8-\$i.nv12 >/dev/null
-  echo \"shot \$i uptime=\$t0 capture_hundredths=\$(echo \"(\$t1 - \$t0) * 100\" | bc 2>/dev/null || echo ?)\"
+  echo \"shot \$i capture_hundredths=\$((t1 - t0))\"
   i=\$((i + 1)); sleep $GAP
 done
 rm -rf \$W; echo CAPTURE-DONE; exit")
@@ -44,4 +44,4 @@ while [ "$i" -lt "$SHOTS" ]; do
   [ -f "$PULL_DIR/n8-$i.nv12" ] && cp "$PULL_DIR/n8-$i.nv12" "$OUT/$(date +%H%M%S)-$i.nv12" || { echo "no frame $i arrived" >&2; exit 5; }
   i=$((i + 1))
 done
-echo "saved $SHOTS frame(s) in $OUT; view one with: python3 tools/fb2png.py ... or convert NV12 to PNG"
+echo "saved $SHOTS frame(s) in $OUT, each one NV12 frame of 640×480 (460,800 bytes)"

@@ -1,6 +1,6 @@
 # bootstrap on the home server: the project directory and the speech model.
 # Everything of this project lives under ~/pen-hub. The model download runs in the
-# background and writes shared/logs/fetch_sensevoice.log; a later run reads it.
+# background and writes shared/logs/fetch_sensevoice.log; probes/g_model_status.sh reports on it.
 set -e
 R=$HOME/pen-hub
 mkdir -p $R/shared/models $R/shared/data $R/shared/certs $R/shared/logs $R/incoming $R/releases

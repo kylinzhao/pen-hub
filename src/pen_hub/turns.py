@@ -43,13 +43,19 @@ _EMOJI = re.compile(
 )
 
 # What a model writes for an eye. The pen reads the reply aloud.
+_CODE_FENCE = re.compile(r"```[\w+-]*(?:\n|$)")
+_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_ADDRESS = re.compile(r"https?://[^\s，。！？；：、）」』】]*")
+_RULE_OR_BULLET = re.compile(r"(?m)^[ \t]*(?:-{3,}[ \t]*$|[-+•](?=[ \t])|>+)")
+_STRIKE = re.compile(r"~~")
+_EMPHASIS = re.compile(r"[*_`#]+")
 _MARKDOWN = (
-    (re.compile(r"```[\w+-]*(?:\n|$)"), ""),  # a code fence, with its language tag
-    (re.compile(r"!?\[([^\]]*)\]\([^)]*\)"), r"\1"),  # a link keeps its words
-    (re.compile(r"https?://[^\s，。！？；：、）」』】]*"), ""),  # a bare address
-    (re.compile(r"(?m)^[ \t]*(?:-{3,}[ \t]*$|[-+•](?=[ \t])|>+)"), ""),  # rules, bullets, quotes
-    (re.compile(r"~~"), ""),  # strikethrough
-    (re.compile(r"[*_`#]+"), ""),  # emphasis, code, headings
+    (_CODE_FENCE, ""),
+    (_LINK, r"\1"),  # a link keeps its words
+    (_ADDRESS, ""),
+    (_RULE_OR_BULLET, ""),
+    (_STRIKE, ""),
+    (_EMPHASIS, ""),
 )
 
 

@@ -1,7 +1,8 @@
 # deploy/203/apply.sh — put one release of pen-hub on the home server, under launchd.
-# Sent through scripts/hermes_run.py, which fills the four placeholders. Idempotent:
-# a release that is in place is left alone, and the two services are restarted only
-# when `current` moves or they are not running. Everything lives under ~/pen-hub.
+# Sent through scripts/hermes_run.py; scripts/deploy_203.sh fills the four placeholders.
+# Idempotent: a bundle already downloaded and a release already unpacked are left
+# alone. The env file is replaced and both services are restarted on every run.
+# Everything lives under ~/pen-hub.
 set -euo pipefail
 R=$HOME/pen-hub; SHA=__SHA__; FULL=__FULL__; REL=$R/releases/$SHA
 export PATH=$HOME/.local/bin:$PATH

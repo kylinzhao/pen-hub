@@ -4,8 +4,8 @@
 # The server has no SSH. This bundles HEAD with git archive, so only committed work
 # ships, serves the bundle and the environment file over the LAN from the dev Mac,
 # and runs deploy/203/apply.sh on the server through Hermes. It takes one to five
-# minutes. The last line is Hermes's verdict: VERIFIED means the script ran
-# unchanged and its output came back intact.
+# minutes. The exit status is 0 only for VERIFIED, on the `--- ... ---` line printed
+# before the output. VERIFIED means the script ran and its output came back intact.
 #
 #   scripts/make_203_env.sh                 # once: the env file, outside the repository
 #   python3 tools/pull_server.py /tmp/pen-lane/pull 9072 &

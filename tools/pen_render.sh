@@ -33,20 +33,19 @@ MAC_IP=$(ipconfig getifaddr en0 2>/dev/null)
 lsof -nP -iTCP:9073 -sTCP:LISTEN >/dev/null 2>&1 || { echo "nothing serves on 9073" >&2; exit 2; }
 lsof -nP -iTCP:"$PULL_PORT" -sTCP:LISTEN >/dev/null 2>&1 || { echo "start tools/pull_server.py first" >&2; exit 2; }
 rm -f "$PULL_DIR/render.png"
-# adb reads nothing from stdin; the script ends with `exit`.
+# adb reads nothing from stdin, so this script is safe inside a `while read` loop.
 sh_() { "$ADB" -s "$SERIAL" shell "$@" </dev/null 2>&1 | tr -d '\r'; }
 
 serve="$SERVE/pen-render"
 rm -rf "${serve:?}"; mkdir -p "$serve"
 cp "$QML" "$serve/Page.qml"
 cp "$HERE/Shot.qml" "$serve/Shot.qml"
-# The javascript becomes one QML string literal.
 printf 'import QtQuick 2.7\n\nShot { setup: "%s"; postTo: "http://%s:%s/render.png" }\n' \
   "$(printf '%s' "$JS" | sed 's/\\/\\\\/g; s/"/\\"/g')" "$MAC_IP" "$PULL_PORT" >"$serve/go.qml"
 
 out=$(sh_ 'r=/tmp/pen-render; rm -rf $r; mkdir -p $r || exit 3
-fetch() {  # curl on the pen asks the router about even a plain address, and the first
-           # ask after an idle spell now and then fails: wake the route up, then try four times
+fetch() {  # curl on the pen now and then cannot resolve a plain address (2026-12-13, cause not known),
+           # so wake the route up and try four times
   ping -c 1 -W 1 192.168.50.1 >/dev/null 2>&1
   n=0; until curl -fsS -m 30 -o "$2" "$1"; do n=$((n + 1)); [ $n -lt 4 ] || return 1; sleep $((n * 2)); done
 }

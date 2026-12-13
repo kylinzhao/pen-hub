@@ -1,12 +1,7 @@
 import QtQuick 2.7
 
-// Shot.qml — renders a page of the pen's UI off screen and sends the picture to the Mac.
-//
-// The pen's screen is composited by Weston on the GPU, so /dev/fb0 reads as
-// zeros and no screenshot can be taken from it. This harness loads the page
-// with the pen's own Qt (its fonts, its layout), runs `setup` as JavaScript
-// once the page has settled, grabs itself to an image and POSTs the PNG.
-// Started by tools/pen_render.sh with -platform offscreen, in RAM only.
+// Off-screen harness started by tools/pen_render.sh: loads Page.qml, runs `setup`,
+// grabs itself to an image and POSTs the PNG. RAM only.
 Item {
     id: shot
 
@@ -55,7 +50,7 @@ Item {
         read.send()
     }
 
-    // The first request after the pen has been idle is often lost, so post again.
+    // A POST from the pen now and then does not arrive (cause not known), so it is sent again.
     function post(body, triesLeft) {
         if (triesLeft <= 0) {
             console.log("pen-render: the picture could not be sent")
