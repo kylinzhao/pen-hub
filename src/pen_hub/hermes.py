@@ -3,10 +3,10 @@
 Every Hermes request is a full agent run. A turn is bounded by
 settings.turn_budget_s in run_voice_turn, and this adapter never waits past
 that number. settings.hermes_timeout_s can only shorten the wait. The call is
-deliberately non-streaming for now: one POST, the whole answer as a single
-piece. Brief section 8 (E1) reserves the streaming decision for measured
-numbers, and the port already returns pieces, so a streaming adapter can
-replace this class without the hub core noticing.
+non-streaming: one POST, the whole answer as a single piece, because streaming
+brought its first words only about 1.5 s earlier (docs/research/
+hermes-and-home-assistant.md). The port returns pieces, so a streaming adapter
+can replace this class without the hub core noticing.
 
 A chat request carries `X-Hermes-Session-Id` when settings.hermes_session_id is
 set. The earlier turns still travel with each question, as before.
@@ -60,7 +60,9 @@ class HermesAgent:
             base_url=settings.hermes_base_url,
             api_key=settings.hermes_api_key,
             model=settings.hermes_model,
-            system_prompt=settings.answer_prompt,
+            system_prompt=settings.answer_prompt.replace(
+                "{max_chars}", str(settings.answer_max_chars)
+            ),
             timeout_s=min(settings.hermes_timeout_s, settings.turn_budget_s),
             session_id=settings.hermes_session_id.strip(),
         )

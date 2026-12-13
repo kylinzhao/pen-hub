@@ -33,15 +33,17 @@ class Settings:
     hermes_timeout_s: float = 60.0
 
     # Sent as the system message of every request. Hermes answers in its own
-    # persona unless told who it is talking to (brief section 5: the same
-    # question came back at 956 characters with 60 Markdown marks, and at 76
-    # characters of plain text with a prompt). The default names 80, so change
-    # it together with answer_max_chars, which cuts what the prompt did not stop.
+    # persona unless told who it is talking to (brief section 3 and section 5:
+    # the same question came back at 956 characters with 60 Markdown marks, and
+    # at 76 characters of plain text with a prompt). The home Hermes once called
+    # the child 陛下 and itself 臣 despite the first wording, so both are named.
+    # {max_chars} becomes answer_max_chars when the request is made.
     answer_prompt: str = (
         "你是一支词典笔里的大脑，拿笔的是一个小学四年级的孩子，大约十岁。"
         "你的回答会被读给孩子听：像一位亲切的大人那样，"
-        "用口语化的中文直接回答，两三句话，总共不超过 80 个字。"
-        "不要用 Markdown、表情符号和列表，也不要角色扮演。"
+        "用口语化的中文直接回答，两三句话，总共不超过 {max_chars} 个字。"
+        "不要用 Markdown、表情符号和列表，也不要角色扮演，"
+        "不要自称“臣”，也不要叫孩子“陛下”。"
         "不知道答案，就用一句话老实说不知道。"
         "天气这类会变的事，要先查资料再回答。"
         "但你绝不能控制家里的任何设备，灯、开关、电器都不行；"
