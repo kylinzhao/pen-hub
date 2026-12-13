@@ -13,21 +13,25 @@ State and its single owners:
   writer, touched only from the loop;
 - the read-aloud log — a `JsonlReadAloudStore` on `settings.readaloud_path`,
   its only writer, touched only from the loop;
+- the captures waiting for their photo — `Hub._captures`, a `CaptureQueue`,
+  touched only from the loop;
 - idempotency keys for `POST /api/memos` — `Hub._memo_keys_this_run`, at the HTTP
   boundary;
 - `/api/status` — derived on the fly from `Hub._pens`, nothing stored twice;
 - the Hermes verdict behind `/healthz` — asked of the agent on each request and
   never stored; a hub built with no agent reads as down;
 - the API-token decision — `_bearer_gate(settings.api_token)`, installed on the
-  router; with no token configured it passes everything.
+  router; with no token configured it passes everything;
+- the photo recogniser — `Hub._reader`, a `PhotoToText` or None; a hub built
+  with none reads every photo as empty.
 
 Inbound pen messages go through `Hub._pen_handlers`, a table keyed by the
 contract type; push-to-talk modes go through the route tables in `_route`
 (`agent_chat` always asks the agent, `code_input` follows
 `settings.code_input_route`). `switch_conversation` is the pen's function
-list asking for a page or for one entry to be read (`launcher.intent_of`
-reads its id). Anything with no entry is ignored, which is how the pen
-daemon behaves too.
+list asking for a page, for one entry to be read, or for the pen's camera to
+be read (`launcher.intent_of` reads its id). Anything with no entry is
+ignored, which is how the pen daemon behaves too.
 """
 
 from __future__ import annotations
@@ -40,14 +44,15 @@ import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import TypeVar
 
-from pen_hub import launcher
+from pen_hub import capture, launcher
+from pen_hub.camera import FRAME_BYTES
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
 from pen_hub.discovery import DiscoveryResponder
 from pen_hub.exports import LOOKUP_COLUMNS, WORD_COLUMNS, Column, csv_file, xlsx_file
 from pen_hub.http import Gate, HttpServer, Request, Response, Router
 from pen_hub.memos import JsonlMemoStore
-from pen_hub.ports import Agent, ChatTurn, Memo, SpeechToText
+from pen_hub.ports import Agent, ChatTurn, Memo, PhotoToText, SpeechToText
 from pen_hub.readaloud import JsonlReadAloudStore, ReadAloud
 from pen_hub.records import JsonlLookupStore, Lookup, Word, lookups_from_json
 from pen_hub.turns import run_memo_turn, run_voice_turn
@@ -92,10 +97,18 @@ class PenSession:
 class Hub:
     """Composition root: binds the three transports and owns every session."""
 
-    def __init__(self, settings: Settings, *, asr: SpeechToText, agent: Agent | None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        asr: SpeechToText,
+        agent: Agent | None,
+        reader: PhotoToText | None = None,
+    ) -> None:
         self.settings = settings
         self._asr = asr
         self._agent = agent
+        self._reader = reader
         self._pens: dict[tuple[str, int], PenSession] = {}
         self._conn_tasks: set[asyncio.Task[None]] = set()
         self._stopped = False
@@ -103,6 +116,7 @@ class Hub:
         self._memo_keys_this_run: dict[str, asyncio.Task[Memo]] = {}
         self._lookups = JsonlLookupStore(settings.lookups_path)
         self._readalouds = JsonlReadAloudStore(settings.readaloud_path)
+        self._captures = capture.CaptureQueue()
         self._pen_handlers: dict[type, Callable[[PenSession, wand.PenMessage], Awaitable[None]]] = {
             wand.Hello: self._on_hello,
             wand.Heartbeat: self._on_heartbeat,
@@ -121,6 +135,8 @@ class Hub:
         self._router.add("POST", "/api/memos", self._api_memos_post)
         self._router.add("POST", "/api/speak", self._api_speak)
         self._router.add("POST", "/api/lookups", self._api_lookups_post)
+        self._router.add("GET", "/api/pen/capture/wait", self._api_capture_wait)
+        self._router.add("POST", "/api/pen/capture/*", self._api_capture_photo)
         self._router.add("GET", "/api/words", self._api_words)
         self._router.add("GET", "/api/history", self._api_history)
         self._router.add("GET", "/api/words/export.csv", self._api_words_csv)
@@ -134,7 +150,12 @@ class Hub:
 
     @classmethod
     async def start(
-        cls, settings: Settings, *, asr: SpeechToText | None = None, agent: Agent | None = None
+        cls,
+        settings: Settings,
+        *,
+        asr: SpeechToText | None = None,
+        agent: Agent | None = None,
+        reader: PhotoToText | None = None,
     ) -> Hub:
         from pen_hub.hermes import HermesAgent
 
@@ -142,7 +163,9 @@ class Hub:
             # Loading the model blocks for seconds, so build it off the loop
             # the same way its decodes run.
             asr = await asyncio.to_thread(_default_asr, settings)
-        hub = cls(settings, asr=asr, agent=agent or HermesAgent.from_settings(settings))
+        hub = cls(
+            settings, asr=asr, agent=agent or HermesAgent.from_settings(settings), reader=reader
+        )
         loop = asyncio.get_running_loop()
         hub._tcp_server = await asyncio.start_server(
             hub._serve_pen, settings.bind_host, settings.tcp_port, limit=MAX_LINE_BYTES
@@ -265,6 +288,13 @@ class Hub:
         if intent is None:
             log.debug("pen %s: ignoring a switch to %r", session.peer, message.id)
             return
+        if isinstance(intent, launcher.TakePhoto):
+            if session.busy:
+                await self._send(session, wand.TtsSpeak(text=BUSY_SPEECH))
+                return
+            look = await self._captures.open()
+            session.turn_task = asyncio.create_task(self._capture_turn(session, look))
+            return
         stores = {"readalouds": self._readalouds, "lookups": self._lookups}
         if isinstance(intent, launcher.ReadEntry):
             text = await launcher.entry_text(intent, **stores)
@@ -293,6 +323,18 @@ class Hub:
         for piece in pieces:
             await self._send(session, wand.TtsSpeak(text=piece))
         return len(pieces)
+
+    async def _capture_turn(self, session: PenSession, look: capture.Look) -> None:
+        try:
+            await capture.run_capture_turn(
+                lambda message: self._send(session, message),
+                look=look,
+                reader=self._reader,
+                timeout_s=self.settings.capture_timeout_s,
+                max_chars=self.settings.capture_max_chars,
+            )
+        finally:
+            self._captures.close(look)
 
     async def _conversation_turn(self, session: PenSession, wav: bytes) -> None:
         assert self._agent is not None
@@ -361,6 +403,25 @@ class Hub:
         # Kept once the pen has it, so that the 朗读 page lists what the pen really read.
         await self._readalouds.add(text)
         return Response.json(202, {"chunks": chunks})
+
+    async def _api_capture_wait(self, request: Request) -> Response:
+        """The helper's long poll: held until a capture is waiting for its photo, or
+        answered 204 when none came in `capture_wait_s`."""
+        look = await self._captures.next(self.settings.capture_wait_s)
+        if look is None:
+            return Response(204)
+        return Response.json(200, {"id": look.id})
+
+    async def _api_capture_photo(self, request: Request) -> Response:
+        look = self._captures.holding(request.rest)
+        if look is None:
+            return Response.json(410, {"error": "that capture is no longer wanted"})
+        if len(request.body) != FRAME_BYTES:
+            return Response.json(
+                422, {"error": f"a photo is one NV12 frame of 640 by 480, {FRAME_BYTES} bytes"}
+            )
+        look.arrive(request.body)
+        return Response.json(200, {"ok": True, "chars": len(await look.text)})
 
     async def _api_readaloud(self, request: Request) -> Response:
         pushed = await self._readalouds.recent()

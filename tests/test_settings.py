@@ -1,4 +1,5 @@
-"""The answer a child hears and the time a turn may take are settings, like every other field."""
+"""The answer a child hears, the time a turn may take and how long a photo is waited for
+are settings, like every other field."""
 
 from pen_hub.config import Settings, settings_from_env
 
@@ -8,6 +9,13 @@ def test_an_answer_is_capped_at_80_characters_and_a_turn_at_28_seconds_by_defaul
 
     assert settings.answer_max_chars == 80
     assert settings.turn_budget_s == 28.0
+
+
+def test_a_photo_is_waited_for_12_seconds_and_cut_at_the_pens_own_140_characters_by_default():
+    settings = Settings()
+
+    assert (settings.capture_wait_s, settings.capture_timeout_s) == (30, 12)
+    assert settings.capture_max_chars == 140
 
 
 def test_the_answer_settings_come_from_the_environment_by_their_type():
@@ -22,3 +30,16 @@ def test_the_answer_settings_come_from_the_environment_by_their_type():
     assert settings.answer_max_chars == 60
     assert settings.answer_prompt == "你是测试用的大脑。"
     assert settings.turn_budget_s == 12.5
+
+
+def test_the_capture_settings_come_from_the_environment():
+    settings = settings_from_env(
+        {
+            "PEN_HUB_CAPTURE_WAIT_S": "5",
+            "PEN_HUB_CAPTURE_TIMEOUT_S": "2",
+            "PEN_HUB_CAPTURE_MAX_CHARS": "60",
+        }
+    )
+
+    assert (settings.capture_wait_s, settings.capture_timeout_s) == (5, 2)
+    assert settings.capture_max_chars == 60
