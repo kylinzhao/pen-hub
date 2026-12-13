@@ -39,8 +39,8 @@ BUSY_SPEECH = "我还在想，请稍等。"
 # voice slots pinned regardless of what the pen was configured with before.
 KEY_BINDINGS = {"vol_up": "ptt_code_input", "vol_down": "ptt_agent_chat", "power": ""}
 
-# One ptt_audio line can carry 60 s of PCM (transport framing allows 16 MB),
-# which is around 22 MB once base64-wrapped.
+# The pen's framing allows a 16 MB line, about 22 MB once base64-wrapped
+# (transport.rs:67-71). A 60 s recording is only 2.6 MB of it.
 MAX_LINE_BYTES = 32 * 1024 * 1024
 
 TurnHandler = Callable[["PenSession", bytes], Awaitable[None]]
@@ -75,9 +75,7 @@ class Hub:
             wand.Ping: self._on_ping,
             wand.PttAudio: self._on_ptt_audio,
         }
-        self._code_input_routes: dict[str, TurnHandler] = {
-            "agent": self._conversation_turn,
-        }  # "memo" is registered by the memo unit
+        self._code_input_routes: dict[str, TurnHandler] = {"agent": self._conversation_turn}
         self._router = Router()
         self._router.add("GET", "/api/status", self._api_status)
         self._http = HttpServer(self._router)
@@ -104,8 +102,6 @@ class Hub:
             "hub up: tcp=%d discovery=%d http=%s", hub.tcp_port, hub.discovery_port, hub.http_url
         )
         return hub
-
-    # ------------------------------------------------------------- identity
 
     @property
     def tcp_port(self) -> int:
@@ -136,8 +132,6 @@ class Hub:
             self._tcp_server.close()
             await self._tcp_server.wait_closed()
         await self._http.stop()
-
-    # ---------------------------------------------------------- pen serving
 
     async def _serve_pen(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = writer.get_extra_info("peername")
@@ -190,8 +184,6 @@ class Hub:
     async def _on_ping(self, session: PenSession, ping: wand.Ping) -> None:
         await self._send(session, wand.Pong())
 
-    # -------------------------------------------------------- push to talk
-
     def _route(self, mode: wand.WandMode) -> TurnHandler | None:
         if mode == "agent_chat":
             return self._conversation_turn
@@ -218,8 +210,6 @@ class Hub:
             history=session.history,
             wav=wav,
         )
-
-    # ------------------------------------------------------------ http door
 
     async def _api_status(self, request: Request) -> Response:
         sessions = list(self._pens.values())

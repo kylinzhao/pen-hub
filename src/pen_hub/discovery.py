@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from typing import cast
 
 from pen_hub.contracts.wand import DISCOVERY_MAGIC, DISCOVERY_REPLY_MAGIC
 
@@ -18,16 +19,16 @@ class DiscoveryResponder(asyncio.DatagramProtocol):
 
     def __init__(self, tcp_port: int) -> None:
         self._tcp_port = tcp_port
-        self.transport: asyncio.DatagramTransport | None = None
+        self._transport: asyncio.DatagramTransport | None = None
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
-        self.transport = transport  # type: ignore[assignment]
+        self._transport = cast(asyncio.DatagramTransport, transport)
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
-        if not _is_discovery(data) or self.transport is None:
+        if self._transport is None or not _is_discovery(data):
             return
         reply = {"magic": DISCOVERY_REPLY_MAGIC, "port": self._tcp_port}
-        self.transport.sendto(json.dumps(reply).encode("utf-8"), addr)
+        self._transport.sendto(json.dumps(reply).encode("utf-8"), addr)
 
 
 def _is_discovery(data: bytes) -> bool:

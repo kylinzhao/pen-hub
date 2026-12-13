@@ -54,21 +54,13 @@ class Router:
     def add(self, method: str, path: str, handler: Handler) -> None:
         self._routes[(method.upper(), path)] = handler
 
-    def _allow(self, request: Request) -> bool:
-        # The token gate (resilience unit) plugs in here, before any route runs.
-        return True
-
     async def dispatch(self, request: Request) -> Response:
-        if not self._allow(request):
-            return Response.json(401, {"error": "unauthorized"})
         handler = self._routes.get((request.method, request.path))
         if handler is None:
             return Response.json(404, {"error": f"no route for {request.method} {request.path}"})
         try:
             return await handler(request)
         except Exception:
-            # A broken handler answers 500. The caller learns something went
-            # wrong instead of seeing the connection close with no response.
             log.exception("%s %s failed", request.method, request.path)
             return Response.json(500, {"error": "the hub mishandled this request"})
 

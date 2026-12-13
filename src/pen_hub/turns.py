@@ -27,7 +27,6 @@ BRAIN_DOWN_FOCUS = "大脑没有回应"
 NOT_HEARD = "没有听清，请再说一遍。"
 BRAIN_DOWN = "家里的大脑没有回应，请稍后再说。"
 
-# Hermes is stateless, so the hub carries the context; keep it bounded.
 MAX_HISTORY_MESSAGES = 40
 SCREEN_HEAD_CHARS = 24
 
