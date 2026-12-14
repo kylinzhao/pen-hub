@@ -222,24 +222,6 @@ def test_the_committed_hook_is_what_the_committed_source_builds(tmp_path):
 
 def test_the_batch_carries_the_same_bytes_as_the_sources():
     batch = ROOT / "pen-batches" / "unified-1"
-    for name in [
-        "libqthook.so",
-        "pen_cmd.sh",
-        "capture_once.sh",
-        "ask_once.sh",
-        "voice_once.sh",
-        "speak_once.sh",
-        "readaloud_once.sh",
-        "CastleRoot.qml",
-        "CastleHome.qml",
-        "CastleMusic.qml",
-        "PenKit.js",
-        "CapturePage.qml",
-        "ChatPage.qml",
-        "MemoPage.qml",
-        "ReadaloudPage.qml",
-    ]:
-        assert (batch / name).read_bytes() == (UNIFIED / name).read_bytes(), name
     assert (batch / "dicpen").read_bytes() == (ROOT / "pen-scripts" / "dicpen").read_bytes()
     subprocess.run(["sh", "-n", str(UNIFIED / "ask_once.sh")], check=True)
 
@@ -249,18 +231,44 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
         if line and not line.startswith("#")
     ]
     targets = {path.strip(): mode.strip() for _, path, mode in manifest}
+    shipped = [
+        (local.strip(), path.strip())
+        for local, path, _ in manifest
+        if path.strip().startswith("/userdata/vibewand/unified/")
+    ]
+    assert len(shipped) >= 14, "the hook, the engine, the helpers and the pages"
+    for local, path in shipped:
+        name = path.removeprefix("/userdata/vibewand/unified/")
+        source = UNIFIED / ("pentools/pentools" if name == "pentools" else name)
+        assert source.is_file(), f"{name} is in the batch but not in pen-unified/"
+        assert (batch / local).read_bytes() == source.read_bytes(), name
+    # and the other way: nothing shippable is left out
+    for source in UNIFIED.iterdir():
+        if source.suffix in (".qml", ".js", ".json", ".cfg") or source.name in (
+            "libqthook.so",
+            "pen_cmd.sh",
+        ):
+            assert f"/userdata/vibewand/unified/{source.name}" in targets, source.name
     assert targets["/userdata/vibewand/unified/libqthook.so"] == "755"
-    assert targets["/userdata/vibewand/unified/capture_once.sh"] == "755"
-    assert targets["/userdata/vibewand/unified/ask_once.sh"] == "755"
+    assert targets["/userdata/vibewand/unified/pentools"] == "755"
     assert targets["/userdata/vibewand/unified/pen_cmd.sh"] == "755"
     assert targets["/userdata/vibewand/unified/ChatPage.qml"] == "644"
-    assert targets["/userdata/vibewand/unified/CastleMusic.qml"] == "644"
-    assert targets["/userdata/vibewand/unified/PenKit.js"] == "644"
+    assert targets["/userdata/vibewand/unified/audio.cfg"] == "644"
     assert targets["/userdata/system/dicpen"] == "755"
     assert targets["/userdata/vibewand/dicpen"] == "755"
     for path in targets:
         assert path.startswith("/userdata/vibewand/unified/") or path.endswith("/dicpen"), path
     assert "rm -rf /userdata/vibewand/unified" in (batch / "after-rollback.sh").read_text()
+    # The pre-flight runs the engine on the pen from RAM before anything is written.
+    check = (batch / "check.sh").read_text()
+    for probe in [
+        '"$b/pentools" health',
+        '"$b/pentools" pitch echo=1',
+        '"$b/pentools" fx 2',
+        "aplay -q -D default -f S16_LE -r 16000 -c 1 -t raw",
+        "arecord -q -D default -f S16_LE -r 16000 -c 1 -t raw -d 1",
+    ]:
+        assert probe in check, probe
 
 
 def test_the_standalone_brain_asks_the_home_hub_first_and_glm_with_search_after():

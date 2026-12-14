@@ -1,18 +1,23 @@
 # file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/: do not edit by hand.
 libqthook.so | /userdata/vibewand/unified/libqthook.so | 755
-pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
-capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755
+pentools | /userdata/vibewand/unified/pentools | 755
 ask_once.sh | /userdata/vibewand/unified/ask_once.sh | 755
-voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
-speak_once.sh | /userdata/vibewand/unified/speak_once.sh | 755
+capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755
+pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
+radio_hls.sh | /userdata/vibewand/unified/radio_hls.sh | 755
 readaloud_once.sh | /userdata/vibewand/unified/readaloud_once.sh | 755
-CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
+speak_once.sh | /userdata/vibewand/unified/speak_once.sh | 755
+voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
+CapturePage.qml | /userdata/vibewand/unified/CapturePage.qml | 644
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 CastleMusic.qml | /userdata/vibewand/unified/CastleMusic.qml | 644
-PenKit.js | /userdata/vibewand/unified/PenKit.js | 644
-CapturePage.qml | /userdata/vibewand/unified/CapturePage.qml | 644
+CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
 ChatPage.qml | /userdata/vibewand/unified/ChatPage.qml | 644
 MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
 ReadaloudPage.qml | /userdata/vibewand/unified/ReadaloudPage.qml | 644
+PenKit.js | /userdata/vibewand/unified/PenKit.js | 644
+radio-stations.json | /userdata/vibewand/unified/radio-stations.json | 644
+audio.cfg | /userdata/vibewand/unified/audio.cfg | 644
 dicpen | /userdata/system/dicpen | 755
 dicpen | /userdata/vibewand/dicpen | 755
