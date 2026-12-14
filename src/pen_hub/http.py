@@ -15,7 +15,7 @@ import contextlib
 import hmac
 import json
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlsplit
@@ -59,6 +59,11 @@ class Response:
     # Headers beyond Content-Type, Content-Length and Connection, such as a
     # download's Content-Disposition.
     headers: tuple[tuple[str, str], ...] = ()
+    # A body made while it is sent, such as a file that arrives in pieces over the
+    # cable. `length` is its Content-Length. A stream that stops early leaves the
+    # connection short, so a client never takes a part for the whole.
+    stream: AsyncIterator[bytes] | None = None
+    length: int = 0
 
     @classmethod
     def json(cls, status: int, payload: object) -> Response:
@@ -216,12 +221,13 @@ def _phrase(status: int) -> str:
 
 
 async def _write(writer: asyncio.StreamWriter, response: Response) -> None:
+    size = len(response.body) if response.stream is None else response.length
     head = "\r\n".join(
         [
             f"HTTP/1.1 {response.status} {_phrase(response.status)}",
             f"Content-Type: {response.content_type}",
             *(f"{name}: {value}" for name, value in response.headers),
-            f"Content-Length: {len(response.body)}",
+            f"Content-Length: {size}",
             "Connection: close",
             "",
             "",
@@ -229,3 +235,13 @@ async def _write(writer: asyncio.StreamWriter, response: Response) -> None:
     )
     writer.write(head.encode("latin-1") + response.body)
     await writer.drain()
+    if response.stream is None:
+        return
+    try:
+        async for piece in response.stream:
+            writer.write(piece)
+            await writer.drain()
+    except ConnectionError:
+        pass  # the client went away; the socket closes below
+    except Exception:
+        log.exception("a streamed body stopped early")
