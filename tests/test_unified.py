@@ -70,6 +70,7 @@ def c_string_define(source: str, name: str) -> str:
         "ChatPage.qml",
         "MemoPage.qml",
         "ReadaloudPage.qml",
+        "RecorderPage.qml",
     ],
 )
 def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
@@ -219,14 +220,21 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
         "voice_once.sh",
         "speak_once.sh",
         "readaloud_once.sh",
+        "recorder_once.sh",
+        "sharehttpd",
         "CastleRoot.qml",
         "CastleHome.qml",
         "CapturePage.qml",
         "ChatPage.qml",
         "MemoPage.qml",
         "ReadaloudPage.qml",
+        "RecorderPage.qml",
     ]:
         assert (batch / name).read_bytes() == (UNIFIED / name).read_bytes(), name
+    # The page both servers serve comes from the package.
+    assert (batch / "share-index.html").read_bytes() == (
+        ROOT / "src/pen_hub/share/index.html"
+    ).read_bytes()
     assert (batch / "dicpen").read_bytes() == (ROOT / "pen-scripts" / "dicpen").read_bytes()
     subprocess.run(["sh", "-n", str(UNIFIED / "ask_once.sh")], check=True)
 
@@ -242,6 +250,9 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     assert targets["/userdata/vibewand/unified/capture_once.sh"] == "755"
     assert targets["/userdata/vibewand/unified/ask_once.sh"] == "755"
     assert targets["/userdata/vibewand/unified/pen_cmd.sh"] == "755"
+    assert targets["/userdata/vibewand/unified/recorder_once.sh"] == "755"
+    assert targets["/userdata/vibewand/unified/sharehttpd"] == "755"
+    assert targets["/userdata/vibewand/unified/RecorderPage.qml"] == "644"
     assert targets["/userdata/vibewand/unified/ChatPage.qml"] == "644"
     assert targets["/userdata/system/dicpen"] == "755"
     assert targets["/userdata/vibewand/dicpen"] == "755"
@@ -432,7 +443,7 @@ def test_every_fixed_json_line_the_helpers_print_is_well_formed():
 
 
 def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
-    for name in ["ChatPage.qml", "MemoPage.qml", "ReadaloudPage.qml"]:
+    for name in ["ChatPage.qml", "MemoPage.qml", "ReadaloudPage.qml", "RecorderPage.qml"]:
         page = read(name)
         assert "http://127.0.0.1:18791/" in page, name
         assert "ttsManager.play(" not in page, name

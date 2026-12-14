@@ -280,6 +280,7 @@ so no child's words pass through a shell.
 | AI 聊天 | `ChatPage.qml`. Hold the button and talk: `arecord` on the pen, the WAV to `POST /api/pen/voice-ask` at home. Away from home the WAV is heard by the Ark Agent Plan's recogniser (`arkasr.so`) and the words go to `ask_once.sh`: GLM with a `web_search` tool on Tencent WSA SearchPro, used only when the model asks. Four ready questions work on any network |
 | 语音速记 | `MemoPage.qml`. Hold and talk; the WAV goes to `POST /api/pen/voice-memo` and is filed. Needs the home hub |
 | 朗读 | `ReadaloudPage.qml`. The texts pushed on the owner's 推送朗读 page, newest first; a tap reads one whole on the pen. Needs the home hub |
+| 录音 (the small pill at the top left) | `RecorderPage.qml`. Tap once to start, talk, tap again to stop. An MP3 on the pen, with the page's address for a phone under 传到手机. See the recorder section below |
 
 What the pen says comes through `speak_once.sh`. With `ARK_PLAN_API_KEY` in
 `cloud.env` the text goes in one request to the plan's voice
@@ -318,6 +319,37 @@ WAV, heard then answered) and `POST /api/pen/voice-memo` (a WAV, filed).
 - Take it off: `tools/pen_batch.sh rollback unified-1`.
 
 Measured on the real pen on 2026-12-14, from RAM and then from flash: `docs/verification.md`.
+
+## The recorder: the recordings off the pen
+
+The 录音 pill at the top left of the castle opens `RecorderPage.qml`. Tap once
+to start, talk, tap again to stop. The sound is an MP3 on the pen (16 kHz mono,
+32 kbps, about 4 KB a second) in `/userdata/vibewand/recordings/`, one line per
+recording in its `index.tsv`. Leaving the page does not end a recording.
+Nothing else is on the pen for it yet: no transcript, no summary.
+
+Two roads bring the recordings back. Both serve the same page
+(`src/pen_hub/share/index.html`) and answer the same API
+(`docs/research/recorder.md`, section 4):
+
+- **Over the cable.** The USB port of this pen carries adb only, and one
+  transfer over about 50 KB wedges its adbd. `uv run python -m
+  pen_hub.recorder_usb` serves `http://127.0.0.1:8792/` on the computer and
+  reads each file in blocks of 32 KB, one `dd` and one pull a block: 614 to
+  632 KB/s, measured on 2026-12-14. `--serial`, `--adb` and `--port` choose the
+  pen, the adb binary and the port.
+- **Over the pen's Wi-Fi.** Under 传到手机 the page shows an address such as
+  `192.168.179.137/482913/`. A phone on the same Wi-Fi, its own hotspot or the
+  home network, opens it in its browser and plays, downloads or deletes.
+  Behind it is `sharehttpd`, a static aarch64 program of 16 KB that binds the
+  pen's address, serves only under its eight-digit token, and stops by itself
+  after fifteen quiet minutes.
+
+Both go on the pen with the castle. `tools/pen_batch.sh check unified-1`
+records three seconds from RAM and asks the server from RAM before anything
+reaches flash, then `apply` writes it. Bluetooth was weighed and left out: the
+pen's controller is BR/EDR only on a 1.5 Mbaud UART, and an iPhone cannot use
+it for files (`docs/research/recorder.md`, section 6).
 
 ## The pen's function list
 
