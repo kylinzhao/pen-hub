@@ -26,12 +26,14 @@ import re
 import subprocess
 import sys
 import time
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from tests.test_pentools import band_power, freq_of, pcm
+from tests.test_unified import ES6
 
 ROOT = Path(__file__).resolve().parents[1]
 UNIFIED = ROOT / "pen-unified"
@@ -677,3 +679,166 @@ def test_the_chord_table_has_the_18_chords_for_the_guitar_and_for_the_ukulele():
         assert sounding <= tones, (where, sounding, tones)
         for step in (*STEP[kind][:2], *((10,) if kind == "7" else ())):
             assert (root + step) % 12 in sounding, where
+
+
+# The pages. None of them can run here (the pen's Qt is 5.9 and this Mac has no
+# Qt), so they are held to what tests/test_unified.py holds the other pages to,
+# and to the helper's contract, which does run above.
+USB_LIMIT = 49152  # tools/pen_batch.sh MAX_USB_BYTES: what the cable carries at once
+
+
+def posts_of(name: str) -> list[str]:
+    """The verbs a page posts to, each once."""
+    return sorted(set(re.findall(r'Kit\.post\("([a-z0-9-]+)"', read(name))))
+
+
+def blocks(page: str, kind: str) -> list[str]:
+    """The root-level `kind { ... }` blocks of a page, each as its own text."""
+    found, inside = [], None
+    for line in page.splitlines():
+        if inside is None:
+            if line == f"    {kind} {{":
+                inside = [line]
+        else:
+            inside.append(line)
+            if line == "    }":
+                found.append("\n".join(inside))
+                inside = None
+    return found
+
+
+def test_the_tuner_page_is_javascript_5_for_the_pens_qt_5_9():
+    assert not ES6.search(read("TunerPage.qml"))
+
+
+def test_the_tuner_page_is_a_page_of_the_pen_that_stops_its_meter_when_it_is_left():
+    page = read("TunerPage.qml")
+    for kept in [
+        "import QtQuick 2.9",
+        'import "qrc:/sogou/qmls/AppUI"',
+        'import "qrc:/sogou/qmls/settings"',
+        'import "PenKit.js" as Kit',
+        "width: AppTheme.currentTheme.var_screen_width",
+        "height: AppTheme.currentTheme.var_screen_height",
+        "property bool slidePopEnabled: true",
+        "property bool hideStockStatusBar: true",
+    ]:
+        assert kept in page, kept
+    assert "ttsManager.play(" not in page
+    # The back pill stops the meter and then pops; the stock's own back gesture
+    # pops, and destruction stops the meter then.
+    assert re.search(r"page\.leave\(\)\s+PenSettings\.pageStack\.pop\(\)", page)
+    destruction = re.search(r"Component\.onDestruction: \{(.*?)\n    \}", page, re.S).group(1)
+    assert 'Kit.post("tuner-stop"' in destruction
+    # A timer repeats only while the page is in view.
+    for timer in blocks(page, "Timer"):
+        if "repeat: true" in timer:
+            assert "running: visible &&" in timer, timer
+    assert 'PenSettings.pageStack.push(Qt.resolvedUrl("ChordPage.qml"))' in page
+
+
+def test_the_tuner_page_talks_to_the_pen_in_the_four_verbs_and_one_state_file():
+    page = read("TunerPage.qml")
+    assert posts_of("TunerPage.qml") == VERBS
+    groups = re.findall(r"^ {4}([a-z0-9|*_-]+)\) ", read("pen_cmd.sh"), re.M)
+    patterns = [pattern for group in groups for pattern in group.split("|")]
+    for verb in VERBS:
+        assert any(fnmatchcase(verb, pattern) for pattern in patterns), verb
+    assert set(re.findall(r'Kit\.readState\("([^"]+)"', page)) == {"tuner"}
+    assert re.fullmatch(r"[a-z0-9-]+", "tuner"), "the hook's name for a state file"
+    assert 'STATE="$WORK/tuner.json"' in read("tuner_once.sh")
+
+
+def test_the_tuner_page_shows_the_words_of_the_design():
+    page = read("TunerPage.qml")
+    for shown in [
+        "返回",
+        "和弦指法",
+        "半音",
+        "民谣吉他",
+        "尤克里里",
+        "小提琴",
+        "自动",
+        "参考音",
+        "全部",
+        "停止",
+        "Hz",
+        "标准调音",
+        "降半音",
+        "降D",
+        "DADGAD",
+        "D调开放",
+        "G调开放",
+        "E调开放",
+        "降C",
+        "G D A E",
+        "拨一下 ",
+        "把指针调进绿框",
+        "准了",
+    ]:
+        assert shown in page, shown
+
+
+def test_the_tuner_page_opens_on_an_instrument_and_with_octaves_ring():
+    page = read("TunerPage.qml")
+    assert 'property string startMode: ""' in page
+    assert 'property string readout: "needle"' in page
+    assert 'readout === "ring"' in page and "onStartModeChanged" in page
+
+
+def tunings_in_the_page() -> dict:
+    found, mode = {}, None
+    for line in read("TunerPage.qml").splitlines():
+        instrument = re.match(r'^\s+\["(chromatic|guitar|ukulele|violin)", "[^"]+", \[', line)
+        if instrument:
+            mode = instrument.group(1)
+        # A tuning of the instrument: on its own line, or on the instrument's own line.
+        tuning = re.search(r'\["([a-z]+)", "[^"]+", \[([\d, ]*)\]', line)
+        if tuning and mode:
+            found[(mode, tuning.group(1))] = [int(n) for n in tuning.group(2).split(",") if n]
+    return found
+
+
+def test_the_page_and_the_helper_name_the_same_strings_of_every_tuning():
+    helper = {
+        (mode, key): [int(n) for n in strings.split()]
+        for mode, key, strings in re.findall(
+            r'^\s+(guitar|ukulele|violin|chromatic):([a-z]+)\) strings="([^"]*)"',
+            read("tuner_once.sh"),
+            re.M,
+        )
+    }
+    page = tunings_in_the_page()
+    assert page == helper
+    assert [key for (mode, key) in page if mode == "guitar"] == [
+        "std",
+        "ebd",
+        "drd",
+        "dad",
+        "opd",
+        "opg",
+        "ope",
+        "drc",
+    ]
+    # The four the design spells out in MIDI numbers (tuner.md 3.6).
+    assert page[("guitar", "std")] == [40, 45, 50, 55, 59, 64]
+    assert page[("guitar", "drc")] == [36, 43, 48, 53, 57, 62]
+    assert page[("ukulele", "std")] == [67, 60, 64, 69]
+    assert page[("violin", "std")] == [55, 62, 69, 76]
+
+
+def test_nothing_is_written_with_a_glyph_the_pens_font_may_not_have():
+    for name in ("TunerPage.qml", "data/chords.json", "tuner_once.sh"):
+        assert not [c for c in "♯♭♪♫●○◀▶①②③④" if c in read(name)], name
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        *(UNIFIED / name for name in ("TunerPage.qml", "data/chords.json", "tuner_once.sh")),
+        Path(__file__),
+    ],
+    ids=lambda path: path.name,
+)
+def test_every_file_of_the_play_fits_what_the_cable_carries_at_once(path):
+    assert path.stat().st_size <= USB_LIMIT, path
