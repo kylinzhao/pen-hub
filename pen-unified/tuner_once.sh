@@ -182,7 +182,10 @@ stop_round() {
     grep -q '"tone":1' "$STATE" 2>/dev/null && was_tone=1
     round_pid=$(cat "$PIDFILE" 2>/dev/null)
     rm -f "$PIDFILE"
-    killall -q aplay pentools 2>/dev/null
+    # The programs of the round by name, not the engine: it is fed by arecord or
+    # feeds aplay, so it ends with them, and pentools is also the name of what
+    # another play left running (the radio's scope).
+    killall -q aplay 2>/dev/null
     killall -q arecord 2>/dev/null
     n=0
     while [ -n "$round_pid" ] && kill -0 "$round_pid" 2>/dev/null && [ "$n" -lt 25 ]; do
@@ -245,7 +248,7 @@ do_start() {
         return 0
     fi
     kill "$meter_pid" 2>/dev/null
-    killall -q arecord pentools 2>/dev/null
+    killall -q arecord 2>/dev/null
     wait "$meter_pid" 2>/dev/null
     rm -f "$PIDFILE" "$STATE"
     printf '{"ok":false,"error":"meter_failed"}\n'
