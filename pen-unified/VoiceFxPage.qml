@@ -506,7 +506,7 @@ Item {
     }
 
     // What the pen says while the page watches: the level of the take, the
-    // voices rendered since, the end of the playback.
+    // voices rendered since, the end of the playback (the player has stopped).
     function follow(frame) {
         if (frame.have)
             have = frame.have
@@ -610,6 +610,8 @@ Item {
     }
 
     // Where the voice is, by the page's own clock: the pen keeps no position.
+    // The end is the pen's to say, in a frame that reads "ended". The clock only
+    // ends a playback two seconds past its length, on a pen whose state is not read.
     Timer {
         id: progress
 
@@ -617,7 +619,7 @@ Item {
         repeat: true
         onTriggered: {
             page.pos = page.pos + 0.1
-            if (page.dur > 0 && page.pos >= page.dur)
+            if (page.dur > 0 && page.pos >= page.dur + 2)
                 page.endPlay()
         }
     }
