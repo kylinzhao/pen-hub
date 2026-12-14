@@ -342,7 +342,7 @@ Two roads bring the recordings back. Both serve the same page
   `192.168.179.137/482913/`. A phone on the same Wi-Fi, its own hotspot or the
   home network, opens it in its browser and plays, downloads or deletes.
   Behind it is `sharehttpd`, a static aarch64 program of 16 KB that binds the
-  pen's address, serves only under its six-digit token, and stops by itself
+  pen's address, serves only under its eight-digit token, and stops by itself
   after fifteen quiet minutes.
 
 Both go on the pen with the castle. `tools/pen_batch.sh check unified-1`

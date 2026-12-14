@@ -26,6 +26,11 @@ with a time: a screenshot, a video time point, or real command output.
 - More than one session may work in this tree. Check `git status` and `git log`
   before editing, and ask about changes you did not make. Only one session
   drives the pen or the server at a time.
+  Before a batch goes to the pen, look at what is on it: the files in
+  `/userdata/vibewand/unified/` and the newest directory under
+  `/userdata/vibewand/pen-hub-bak/` tell whether another session wrote there,
+  and a branch that does not hold the trunk's version of `unified-1` would take
+  the other session's files off the pen (it happened on 2026-12-15, 06:00 to 06:44).
 - The key for Hermes lives in a file and is read into an environment variable.
   It never goes into the repository, a memory, or a chat message.
 

@@ -68,7 +68,7 @@ pen's value as the default: `ARECORD`, `LAME`, `WORK`, `REC_DIR`, `UNIFIED`.
 | `rec-state` | | `{"ok":true,"rec":false,"sec":366,"count":3,"bytes":2906800,"free":504435712,"share":{"on":true,"url":"http://10.148.7.137/482913/"}}`. `sec` is how long the running recording has lasted, `count` and `bytes` the finished ones, `free` the free bytes of the recordings directory. `share` is `{"on":false}` when it is off, `{"on":false,"error":"no_wifi"}` when Wi‑Fi has no address. |
 | `rec-list` | | `{"ok":true,"count":N,"total_bytes":N,"free":N,"recordings":[{"id":"..","t":1797257453,"dur":366,"bytes":1468800}]}`, newest first, at most 60 of them (the hook answers at most 8 KB); `count` is the whole number. |
 | `rec-delete` | the id | Removes the file and the line. `{"ok":false,"error":"unknown_id"}` or `"recording"`. The id may also come as the second argument, which is how the bridge on the computer sends it. |
-| `rec-share-on` | | Starts `sharehttpd` (§4) on the IPv4 address of `wlan0`, port 80, with a fresh token of six digits, unless it runs there already with that address (then the same URL again). Answers `{"ok":true,"share":{"on":true,"url":"http://<ip>/<token>/"}}`; with no address `{"ok":false,"error":"no_wifi","share":{"on":false,"error":"no_wifi"}}`, with no server on the pen `"no_server"`. Wi‑Fi power save is switched off first. |
+| `rec-share-on` | | Starts `sharehttpd` (§4) on the IPv4 address of `wlan0`, port 80, with a fresh token of eight digits, unless it runs there already with that address (then the same URL again). Answers `{"ok":true,"share":{"on":true,"url":"http://<ip>/<token>/"}}`; with no address `{"ok":false,"error":"no_wifi","share":{"on":false,"error":"no_wifi"}}`, with no server on the pen `"no_server"`. Wi‑Fi power save is switched off first. |
 | `rec-share-off` | | Stops `sharehttpd`: `{"ok":true,"share":{"on":false}}`. |
 
 The helper is idempotent: a `rec-stop` with nothing running, or `rec-share-on`
@@ -77,6 +77,13 @@ pipeline ignore the hangup: under adb the shell that ran `rec-start` is hung up
 when its call ends, and on the real pen a plain background recording died with
 it (2026-12-15 00:17). The hook's `popen` never hangs up, so this only shows
 through adb, which is how the pre-flight and the bridge reach the helper.
+
+A pid is the helper's only while `/proc/<pid>/cmdline` still names its own
+`arecord`, its `lame` or its `sharehttpd`. A number comes round again once its
+process is gone, and a stale `rec.pid` from a recording that died hours ago must
+never make the helper wait on, or signal, somebody else's process. A recording
+runs while its `arecord` does and until its `lame` has written the last frame:
+before that the file is not whole.
 
 `pen_cmd.sh` gets one line, in the alphabetical place of its prefix:
 `rec-*) exec "$UNIFIED/recorder_once.sh" "$verb" ;;`.
@@ -124,6 +131,9 @@ for the tests.
 - It exits with 0 when no connection has arrived and no child is alive for
   `idle-seconds` (900 by default), and on SIGTERM. Exit 2 on a wrong command
   line, 1 when it cannot bind.
+- It serves twelve connections at once, the most a browser opens and a few
+  more; the thirteenth is closed without an answer, so a token cannot be
+  guessed many at a time. A child that has ended frees its place at once.
 - It writes nothing, to a log or elsewhere, except when a phone deletes a
   recording: then the table is replaced whole, through a temporary name and a
   rename. A file is read from the recordings directory by the name in

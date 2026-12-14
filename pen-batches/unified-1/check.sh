@@ -4,13 +4,14 @@
 # RAM, and the share server answering from RAM on the loopback and on the pen's
 # Wi-Fi address), and the engine (it starts, makes a tone, hears it, changes a
 # voice, and the pen's player and microphone take its bytes).
-sh -n "$b/dicpen" && echo "syntax ok: dicpen"
+[ ! -f "$b/dicpen" ] || { sh -n "$b/dicpen" && echo "syntax ok: dicpen"; }
 for f in "$b"/*.sh; do sh -n "$f" && echo "syntax ok: ${f##*/}" || { echo "BAD SYNTAX: ${f##*/}"; exit 1; }; done
 for lib in "$b"/*.so; do
   hdr=$(head -c 4 "$lib" | od -An -tx1 | tr -d ' \n')
   [ "$hdr" = 7f454c46 ] && echo "ELF ok: ${lib##*/} ($(wc -c <"$lib" | tr -d ' ') bytes)" || { echo "BAD ELF: ${lib##*/} $hdr"; exit 1; }
 done
 for bin in pentools sharehttpd; do
+  [ -f "$b/$bin" ] || continue
   hdr=$(head -c 20 "$b/$bin" | od -An -tx1 | tr -d ' \n')
   [ "$hdr" = 7f454c460201010000000000000000000200b700 ] && echo "ELF ok: $bin ($(wc -c <"$b/$bin" | tr -d ' ') bytes, aarch64)" || { echo "BAD ELF: $bin $hdr"; exit 1; }
 done
@@ -25,8 +26,10 @@ for q in "$b"/*.qml; do
 done
 echo "$n qml pages staged"
 
-# The recorder, from RAM.
 w=/tmp/pen-batch-ram; rm -rf "$w"; mkdir -p "$w"
+
+# The recorder, from RAM, when the batch carries it.
+if [ -f "$b/recorder_once.sh" ]; then
 rec() { WORK="$w/work" REC_DIR="$w/rec" UNIFIED="$b" SHAREHTTPD="$b/sharehttpd" SHARE_PAGE="$b/share-index.html" SHARE_IDLE=5 sh "$b/recorder_once.sh" "$@"; }
 rec rec-start | grep -q '"rec":true' || { echo "the helper did not start a recording"; rm -rf "$w"; exit 1; }
 sleep 3
@@ -50,6 +53,7 @@ case "$on" in
   *) echo "no Wi-Fi address tonight, the loopback check stands: $on" ;;
 esac
 rm -rf "$w"
+fi
 
 # The engine, from RAM, exactly as it will run from flash: it starts, makes a
 # tone, hears its own tone, changes a voice, and the pen's player takes its bytes.

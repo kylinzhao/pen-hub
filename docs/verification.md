@@ -10,7 +10,7 @@ with the time they were taken.
 | # | Requirement | State | What holds now / what is still needed by hand |
 | --- | --- | --- | --- |
 | R1 | Scan and look up | NOT VERIFIED (wiring ready) | `services-1` is live on the pen. After the pen's reboot at 10:55 the wrapper is pid 880; at 09:21 the owner had tapped 查词典 and gone into the factory app. The dictionary is offline, so it works away from home too. Needs hands on the pen: scan 5 English words (check meaning + auto pronunciation) and 1 Chinese sentence on video. |
-| R2 | The function list is the home screen | PARTIAL (the castle is the stock app's first page, from flash since 12-14 18:07) | The owner approved the look of `launcher-2` on the real screen (“屏幕夜景可以”). `unified-1` is on flash (17 files since 12-15 06:15): the castle is the stock app's first page, the stock pages open on the same stack and back returns to the castle, all in one process. Needs hands on the pen: a tap on all 9 items on video, and the back gestures (N7). |
+| R2 | The function list is the home screen | PARTIAL (the castle is the stock app's first page, from flash since 12-14 18:07) | The owner approved the look of `launcher-2` on the real screen (“屏幕夜景可以”). `unified-1` is on flash (21 files since 12-15 06:44, with the recorder's and the plan's files in it): the castle is the stock app's first page, the stock pages open on the same stack and back returns to the castle, all in one process. Needs hands on the pen: a tap on all 9 items on video, and the back gestures (N7). |
 | R3 | 问百科 and AI 聊天 | PARTIAL (pen->203->Hermes wire verified; roaming answered live) | Cap raised to 200 chars per owner ruling (2026-12-14). Real-pen probe via `/etc/hosts` -> 203 -> Hermes answered in 9 s. Away from home, from flash over the phone hotspot (12-14 20:52): `POST 127.0.0.1:18791/ask` answered in 4 s without a search and 6 s with one Tencent WSA search, spoken aloud. A spoken question away from home is heard by the Ark Agent Plan's recogniser in 1.2 s (12-15). Needs hands on the pen: 10 问百科 + 10 AI 聊天 spoken questions, video, and N2 stock-app patience. |
 | R4 | Conversation translation | PARTIAL (pen->203->Hermes TLS wire verified) | Real-pen probe via `/etc/hosts` + trusted root CA -> `https://api.zhiyin.sogou.com/apis/mt/v1/translate_text` -> 203 -> Hermes succeeded for zh->en (4 s), zh->ja (3 s), zh->fr (4 s) after fixing session isolation (`60906e5`); TTS MP3 for zh/en/ja/fr all HTTP 200 in 1–6 s; faster-whisper heard French on 203 in 1.9 s (warm 1.3 s). Needs hands on the pen: 5 zh, 5 en, 1 ja, 1 fr spoken translations. |
 | R5 | Word book, history and the backend | PARTIAL (sync, login, search, exports verified) | `sync_lookups.sh` on the pen pushed 10 real SQLite rows (`1..10`) to `192.168.50.203:8790/api/pen/lookups` (07:58:12). Owner passphrase set on 203; real login (`POST /login`), `/words`, `/history`, search (`?q=ove`, `?q=ev`), and CSV/XLSX exports (`/api/{words,history}/export.{csv,xlsx}`) all verified HTTP 200 on 203 (08:03–08:10). Needs hands on the pen: scan 10 fresh words and confirm they appear and export. |
@@ -20,7 +20,7 @@ with the time they were taken.
 | R9 | The brain is down | NOT VERIFIED (e2e verified) | 28 s turn budget in hub and failure sentences in gateway proven in automated tests. Needs live test: stop Hermes on 203, ask once on the pen, confirm graceful failure and recovery after Hermes returns. |
 | R10 | Read a line through the camera | PARTIAL (every link measured on its own; the whole path with printed text not yet) | On the pen: `CapturePage.qml` asks `127.0.0.1:18791`, the helper takes four NV12 frames with the lamp on in about 3.5 s and speaks what it read (since 12-15 in the plan's voice when the pen has a network). Away from home the camera's JPEG goes to GLM-4.6V (5 s on a blank desk, 12-14 20:52); at home to `POST /api/pen/read-photo`, which answered the pen's own fixture in 0.88 s on the development Mac. Still needed, at home: that route on 203, printed Chinese and English under the pen, the time from tap to speech, and how much of a line one frame holds (N8). |
 
-`uv run pytest`: **545 passed** (0 deselected, 0 failed) on `poteto/integration` at 12-15 06:4x: 539 before, plus 6 for the plan's ear, its voice, the one stop script, the rebuilt ear and the JSON lines the helpers print. `uv run ruff check` and `ruff format --check`: clean.
+`uv run pytest`: **764 passed** (0 deselected, 0 failed) on `poteto/integration` at 12-15 06:5x, after `poteto/recorder` was merged into it: 545 on this line (539 before, plus 6 for the plan's ear, its voice, the one stop script, the rebuilt ear and the JSON lines the helpers print) and the recorder's own checks. One of the recorder's timed checks (`test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed`) failed once in a full run under load and passed alone and in the next full run. `uv run ruff check` and `ruff format --check`: clean.
 
 Two things hold the rest back on 12-15. The owner's GLM key went over its weekly allowance at some time before 06:04 (HTTP 429, code 1310, “您已达到每周/每月使用上限，您的限额将在 2026-12-15 10:50:53 重置”), so away from home the pen hears a question and then has to report `glm_failed` until then; 识图朗读 away from home uses the same key. And 203 still runs `release 60906e5796b9`, without the read-photo and voice routes, until the Mac is home.
 
@@ -122,6 +122,7 @@ be called through an API, so the brain away from home stays GLM. Raw outputs:
 | A wrong plan key | 05:5x | The pen says the text itself, 3.6 s for 9 characters |
 | aplay and a pipe | 05:5x | A WAV from a file: 13.7 s. The same WAV through a pipe: 54.7 s, whatever aplay's buffer options. Bare PCM through a pipe: 13.7 s |
 | `unified-1` to flash | 06:11, 06:15 | 17 files verified each time: the hook, `arkasr.so`, seven helpers, six QML files, the wrapper in two places |
+| `unified-1` to flash again, now with the recorder | 06:44 | 21 files verified: the same and the recorder's four files, with the castle home and the dispatcher carrying both features (next paragraph) |
 | From flash through the hook | 06:15 | `POST /stop-tts` `{"ok":true}`. `POST /voice-ask` with a recorded question: heard and passed to the brain in under 5 s, which answered `glm_failed` (the GLM cap). The plan's voice from flash: 14.5 s for 13.4 s of sound. `/stop-tts` in the middle of a long answer: curl, aplay and the script gone 1 s later, speaker idle. With no plan key: the pen's own voice, 5.1 s |
 | The voice turn with a stand-in for the brain, helpers in RAM | 06:0x | The recognised question reached `ask_once.sh` as `$1` with `ASK_SPEAK=1`, and the answer was spoken; a silent recording answers `no_speech`; a memo away from home answers `offline` |
 
@@ -144,6 +145,20 @@ the 60th). `stop_speech.sh` is the one script that silences the pen, and every h
 away from home: the recording to `arkasr.so`, once more on a new connection when the link stalls, then the words
 to `ask_once.sh` with `ASK_SPEAK=1`; it answers `no_speech`, `asr_unavailable` or `offline` as the ear's exit code
 says. At home nothing changed: the WAV still goes to the hub first.
+
+**Two sessions wrote to the same pen that night.** The recorder session (branch `poteto/recorder`) applied its own
+batch `recorder-1` at 06:00: the same single system plus its four files, with a 录音 pill on the castle and a `rec-*`
+case in the dispatcher. The two applies above, at 06:11 and 06:15, then replaced that castle home and that dispatcher
+with this branch's versions, which had no recorder in them, so for half an hour the pen carried the recorder's files
+with no way in. Found at 06:3x from the files in `/userdata/vibewand/unified/` and the 06:00 backup directory. The
+recorder's bytes on the pen were its committed branch, byte for byte, so the repair was a merge in git:
+`poteto/recorder` into `poteto/integration` (two conflicts, both in the batch's `make.sh` and `check.sh`; its
+`recorder-1` is `unified-1` under its own name, so that was generated again and its file count is 21 now), then the
+merged batch at 06:44:45. From flash through the hook at 06:46, after a restart of the stock app (0 QML warnings):
+`POST /rec-state` `{"ok":true,"rec":false,"sec":0,"count":3,"bytes":64080,…}`, `POST /stop-tts`
+`{"ok":true}`, `POST /voice-start` then `/voice-ask` on silence `no_speech`. The rule that one session drives
+the pen at a time (`docs/brief.md`) was not kept tonight; `tools/pen_batch.sh` has no lock, so a session that means
+to write should first look at what is on the pen.
 
 **Still open.** A spoken question answered by a brain away from home (the GLM cap lifts at 10:50:53 on
 2026-12-15), and any of it by hand on the pen.

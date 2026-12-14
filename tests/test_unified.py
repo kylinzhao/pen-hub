@@ -318,24 +318,47 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
 def test_the_music_room_is_a_batch_of_its_own_with_the_castle_before_it_as_its_backup():
     """`unified-1` keeps the backups of its first day (2026-12-14, before the
     recorder): applied again under that name, its rollback could only take the
-    whole castle off the pen. So the music room travels as `music-1`, the same
-    files and the same pre-flight, and `rollback music-1` leaves the rest."""
-    one = ROOT / "pen-batches" / "unified-1"
-    music = ROOT / "pen-batches" / "music-1"
-    assert (music / "manifest").read_bytes() == (one / "manifest").read_bytes()
-    assert (music / "check.sh").read_bytes() == (one / "check.sh").read_bytes()
+    whole castle off the pen. And three sessions write to one pen, so the music
+    room travels as `music-1`: what the single system's batch (recorder-1's list
+    is the trunk's unified-1) does not have, and the three files where the music
+    room added its entry. The recorder's and the speech's files are not touched,
+    and `rollback music-1` leaves the rest."""
+    batches = ROOT / "pen-batches"
+    one, system, music = batches / "unified-1", batches / "recorder-1", batches / "music-1"
+
+    def lines(batch):
+        text = (batch / "manifest").read_text()
+        return [line for line in text.splitlines() if not line.startswith("#")]
+
+    shared = {"CastleHome.qml", "pen_cmd.sh", "libqthook.so"}
+    system_files = {line.split("|")[0].strip() for line in lines(system)}
+    expected = [
+        line for line in lines(one) if line.split("|")[0].strip() not in system_files | shared
+    ] + [line for line in lines(one) if line.split("|")[0].strip() in shared]
+    music_files = {line.split("|")[0].strip() for line in lines(music)}
+    assert sorted(lines(music)) == sorted(expected)
+    assert not (music_files - shared) & system_files
+    assert shared <= music_files
     own = {"make.sh", "check.sh", "post.sh", "after-rollback.sh", "manifest"}
     listed = set()
-    for line in (music / "manifest").read_text().splitlines():
-        if line and not line.startswith("#"):
-            local = line.split("|")[0].strip()
-            listed.add(local)
-            assert (music / local).read_bytes() == (one / local).read_bytes(), local
+    for line in lines(music):
+        local = line.split("|")[0].strip()
+        listed.add(local)
+        assert (music / local).read_bytes() == (one / local).read_bytes(), local
     everything = {str(f.relative_to(music)) for f in music.rglob("*") if f.is_file()}
     assert everything == own | listed, everything ^ (own | listed)
+    assert (music / "check.sh").read_bytes() == (one / "check.sh").read_bytes()
     assert "rm -rf /userdata/vibewand/unified" not in (music / "after-rollback.sh").read_text()
     assert "rm -f /userdata/vibewand/unified/*.qmlc" in (music / "post.sh").read_text()
     assert "rm -rf /userdata/vibewand/unified" in (one / "after-rollback.sh").read_text()
+    # A narrow batch stages only its own files: the pre-flight skips what is not there.
+    check = (music / "check.sh").read_text()
+    for guard in [
+        '[ -f "$b/recorder_once.sh" ]',
+        '[ -f "$b/$bin" ] || continue',
+        '[ ! -f "$b/dicpen" ]',
+    ]:
+        assert guard in check, guard
 
 
 def test_the_standalone_brain_asks_the_home_hub_first_and_glm_with_search_after():
