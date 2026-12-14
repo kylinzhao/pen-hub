@@ -305,7 +305,7 @@ R_GST_TAIL="! tee name=t t. ! queue ! alsasink t. ! queue ! fdsink fd=1"
 r_chain_start() { # <url>: the feeder, the player and the scope in one pipe, left behind (their parent exits at once: no zombie waits on this shell); each writes its pid on the way in. Their input is the watcher's, which is nothing
     rm -f "$W/radio-vis.json" "$W/radio-feeder.pid" "$W/radio-gst.pid" "$W/radio-scope.pid" "$W/radio-curl.pid"
     (
-        sh -c "$R_PID" sh "$W/radio-feeder.pid" "$UNIFIED/radio_hls.sh" "$1" |
+        sh -c "$R_PID" sh "$W/radio-feeder.pid" "$UNIFIED/radio_hls.sh" "$1" "$W" |
         sh -c "$R_PID" sh "$W/radio-gst.pid" "$GST" $R_GST_HEAD "audio/x-raw,format=S16LE,rate=$RATE,channels=1" $R_GST_TAIL |
         sh -c "$R_PID" sh "$W/radio-scope.pid" "$PENT" scope "r=$RATE" bands=32 frame=5 "o=$W/radio-vis.json" >>"$W/radio.log" 2>&1 &
     )
@@ -318,8 +318,16 @@ r_chain_start() { # <url>: the feeder, the player and the scope in one pipe, lef
     return 1
 }
 
-r_sweep() { # ends what no pid file names any more: a chain that outlived its watcher, or lost its files
-    for r_p in $(ps -ef 2>/dev/null | awk -v me="$$" '$2 != me && ($0 ~ /fdsink fd=[1]/ || $0 ~ /radio_hls[.]sh/ || $0 ~ / scope .*radio-vis[.]json/ || $0 ~ /radio_watch[.]sh/) { print $2 }'); do
+# Ends what no pid file names any more, in this radio only: a shell the feeder
+# forked for a poll, or a chain that outlived its watcher. The command lines
+# of the feeder, the watcher and the scope name the work directory; another
+# radio, in another directory, is not touched. The player is reached through
+# its pid file alone.
+r_sweep() {
+    # names(): the line holds the work directory, as a whole path
+    for r_p in $(ps -ef 2>/dev/null | awk -v me="$$" -v w="$W" '
+        function names() { return index($0, w "/") || index($0, w " ") || substr($0, length($0) - length(w) + 1) == w }
+        names() && $2 != me && ($0 ~ /radio_hls[.]sh/ || $0 ~ / scope .*radio-vis[.]json/ || $0 ~ /radio_watch[.]sh/) { print $2 }'); do
         kill -CONT "$r_p" 2>/dev/null
         kill -TERM "$r_p" 2>/dev/null
     done

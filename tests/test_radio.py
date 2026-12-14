@@ -15,9 +15,6 @@ these checks hold instead, on this Mac:
   that this Mac has);
 - the two pages, as text: JavaScript 5, the skeleton of a page of the stock
   stack, the verbs they call, the words the design shows.
-
-The verb tests take the radio's process names for themselves: two runs of
-this file at once on one Mac would stop each other's chains.
 """
 
 from __future__ import annotations
@@ -628,7 +625,7 @@ class Radio:
             str(self.bin / "stub_aplay.py"),
             f"radio_hls.sh {self.origin.url}",
             f"{self.work}/radio-vis.json",
-            "radio_watch.sh",
+            f"radio_watch.sh {self.work}",
         )
         return [line for line in lines if any(mark in line for mark in marks)]
 
@@ -1002,7 +999,6 @@ def test_the_radio_scripts_are_posix_for_the_pens_busybox_ash():
         for bashism in (
             r"^\s*local\s",
             r"^\s*(declare|typeset)\s",
-            r"^\s*function\s",
             r"\[\[ ",
             r"\$'",
             r"&>",

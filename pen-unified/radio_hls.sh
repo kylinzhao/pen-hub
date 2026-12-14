@@ -1,5 +1,6 @@
 #!/bin/sh
-# radio_hls.sh <playlist-url> — the radio's HLS feeder, busybox sh and curl only.
+# radio_hls.sh <playlist-url> [work-directory] — the radio's HLS feeder,
+# busybox sh and curl only.
 #
 # Writes the segments of a live HLS playlist to stdout, in order, for
 # `gst-launch-1.0 fdsrc` to decode. A master playlist is followed one level
@@ -20,7 +21,8 @@
 #                 TARGETDURATION / POLL + 3)
 #   RADIO_SECONDS stop, between two segments, once this many seconds passed
 #                 (default 0: never; for probes and tests)
-#   WORK          where it keeps its files (default /tmp/vibewand-pen-cmd)
+#   WORK          where it keeps its files, as the second argument or in the
+#                 environment (default /tmp/vibewand-pen-cmd)
 #
 # Exit 3 when the playlist stopped moving, 4 when the address stopped
 # answering a playlist: radio_watch.sh reconnects on both. A segment that
@@ -32,8 +34,8 @@
 # by what the playlist's window holds.
 set -u
 
-URL="${1:?usage: radio_hls.sh <playlist-url>}"
-WORK="${WORK:-/tmp/vibewand-pen-cmd}"
+URL="${1:?usage: radio_hls.sh <playlist-url> [work-directory]}"
+WORK="${2:-${WORK:-/tmp/vibewand-pen-cmd}}"
 POLL="${POLL:-2}"
 LEAD="${RADIO_LEAD:-20}"
 case "$POLL" in ''|*[!0-9]*) POLL=2 ;; esac

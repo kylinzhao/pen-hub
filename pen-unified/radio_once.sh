@@ -86,7 +86,7 @@ case "$verb" in
         r_prefs_save
         r_state_here buffering
         r_cfg_write "$r_p_roam" 0
-        "$UNIFIED/radio_watch.sh" "$body" >>"$W/radio.log" 2>&1 </dev/null &
+        "$UNIFIED/radio_watch.sh" "$W" "$body" >>"$W/radio.log" 2>&1 </dev/null &
         echo $! >"$W/radio-watch.pid"
         r_ok '"changed":true,"phase":"buffering"'
         ;;

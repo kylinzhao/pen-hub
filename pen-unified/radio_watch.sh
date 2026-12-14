@@ -1,6 +1,6 @@
 #!/bin/sh
-# radio_watch.sh <station-id> — the radio's supervisor. radio-start leaves it
-# behind, with the chain it keeps alive:
+# radio_watch.sh <work-directory> <station-id> — the radio's supervisor.
+# radio-start leaves it behind, with the chain it keeps alive:
 #
 #   radio_hls.sh <url> | gst-launch-1.0 ... ! alsasink ... ! fdsink fd=1 | pentools scope
 #
@@ -19,15 +19,18 @@
 # once when radio-roam next raises the hop count there.
 #
 #   RADIO_MINUTE  seconds to a roaming minute (default 60; the tests shorten it)
+#   RADIO_TRACE   with any number in it, every command the watcher runs goes
+#                 into <work-directory>/radio-trace.log
 # Variables the sourced radio_lib.sh sets are read here; shellcheck cannot see that.
 # shellcheck disable=SC2034,SC2154
 set -u
 
+WORK="${1:?usage: radio_watch.sh <work-directory> <station-id>}"
+w_id="${2:?usage: radio_watch.sh <work-directory> <station-id>}"
 UNIFIED="$(cd "$(dirname "$0")" && pwd)"
 . "$UNIFIED/radio_lib.sh"
 r_init
-
-w_id="${1:?usage: radio_watch.sh <station-id>}"
+case "${RADIO_TRACE:-0}" in ''|*[!0-9]*|0) ;; *) exec 2>"$W/radio-trace.log"; set -x ;; esac
 r_check_id "$w_id" || exit 2
 echo $$ >"$W/radio-watch.pid"
 r_cfg_get hop
@@ -67,14 +70,14 @@ while :; do
             esac
             if ! r_running "$w_gst" || ! r_running "$w_feeder" || ! r_running "$w_scope"; then break; fi
             # A frame of the scope that was not there at the last look: sound is flowing.
-            r_fresh=0
-            if [ -r "$W/radio-vis.json" ] && read -r r_line <"$W/radio-vis.json"; then
-                r_jget "$r_line" seq
-                case "$r_out" in
-                    ''|*[!0-9]*) ;;
-                    *) [ "$r_out" != "$w_seq" ] && r_fresh=1; w_seq="$r_out" ;;
-                esac
-            fi
+            r_fresh=0 r_line=""
+            # The frame has no line end, so read says it failed: the line is there all the same.
+            [ -r "$W/radio-vis.json" ] && read -r r_line <"$W/radio-vis.json"
+            r_jget "$r_line" seq
+            case "$r_out" in
+                ''|*[!0-9]*) ;;
+                *) [ "$r_out" != "$w_seq" ] && r_fresh=1; w_seq="$r_out" ;;
+            esac
             if [ "$r_fresh" -eq 1 ] && [ "$w_pushed" -eq 0 ]; then
                 w_pushed=1
                 r_recent_push "$w_id" >/dev/null 2>&1
