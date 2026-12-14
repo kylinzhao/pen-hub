@@ -16,6 +16,9 @@ Item {
     height: AppTheme.currentTheme.var_screen_height
     property bool slidePopEnabled: false
     property bool hideStockStatusBar: true
+    // globalManager.netAvailable only checks tr.teemo.cn (which points at home 203),
+    // so away from home on a phone hotspot it stays false even when Wi-Fi is online.
+    readonly property bool wifiConnected: (wifiManager.connectSsid !== "") || globalManager.netAvailable
 
     // key, label, x, y, w, h, fontSize, labelCenterY (relative to tile), actionKind, stockPageId
     readonly property var tiles: [
@@ -62,7 +65,7 @@ Item {
             Image {
                 anchors.fill: parent
                 source: Qt.resolvedUrl("../assets/wifi.png")
-                opacity: globalManager.netAvailable ? 1.0 : 0.4
+                opacity: home.wifiConnected ? 1.0 : 0.35
             }
 
             Rectangle {
@@ -71,8 +74,8 @@ Item {
                 radius: 2
                 x: 11
                 y: 9
-                color: "#ffd35e"
-                visible: globalManager.netAvailable
+                color: globalManager.netAvailable ? "#ffd35e" : "#7ec8ff"
+                visible: home.wifiConnected
             }
         }
 

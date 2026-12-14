@@ -355,3 +355,10 @@ def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
     assert '"readaloud"' in read("ReadaloudPage.qml") and '"readaloud-read"' in read(
         "ReadaloudPage.qml"
     )
+
+
+def test_the_home_wifi_icon_lights_up_on_any_connected_ssid_not_just_home_portal():
+    home = read("CastleHome.qml")
+
+    assert 'wifiManager.connectSsid !== ""' in home
+    assert "home.wifiConnected" in home
