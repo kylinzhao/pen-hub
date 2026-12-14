@@ -41,8 +41,9 @@ from starlette.requests import Request
 from starlette.routing import Route
 
 from pen_hub.config import Settings, settings_from_env
-from pen_hub.hermes import HermesAgent
+from pen_hub.fallback import build_agent
 from pen_hub.http import bearer_matches
+from pen_hub.ports import Agent
 from pen_hub.turns import fit_answer
 
 if TYPE_CHECKING:
@@ -94,12 +95,12 @@ SAY_VOICES = {
 _SAY_LINE = re.compile(r"^(.+?)\s{2,}[a-z]{2,3}_[A-Z0-9]{2,3}\s+#", re.MULTILINE)
 
 
-async def _answered_by(agent: HermesAgent, text: str) -> str | None:
-    """Hermes' whole answer, or None when it errs or HermesAgent gives up on it."""
+async def _answered_by(agent: Agent, text: str) -> str | None:
+    """The agent's whole answer, or None when it errs or gives up on it."""
     try:
         return "".join([piece async for piece in agent.ask([], text)])
     except Exception as error:
-        log.warning("hermes did not answer: %r", error)
+        log.warning("the brain did not answer: %r", error)
         return None
 
 
@@ -124,7 +125,7 @@ async def answer_teemo_qa(query_text: str) -> dict[str, Any]:
     the pen shows and reads like an answer.
     """
     question = (query_text or "").strip() or "你好"
-    reply = await _answered_by(HermesAgent.from_settings(settings), question)
+    reply = await _answered_by(build_agent(settings), question)
     answer = "" if reply is None else fit_answer(reply, settings.answer_max_chars)
     return {
         "query_text": question,
@@ -161,10 +162,8 @@ async def translate_zhiyin_text(text: str, source_lang: str, target_lang: str) -
         return ""
     if source_lang == target_lang:
         return source_text
-    agent = HermesAgent(
-        base_url=settings.hermes_base_url,
-        api_key=settings.hermes_api_key,
-        model=settings.hermes_model,
+    agent = build_agent(
+        settings,
         system_prompt=INTERPRETER_PROMPT.format(
             source=_named(source_lang), target=_named(target_lang)
         ),

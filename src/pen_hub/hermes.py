@@ -56,14 +56,21 @@ class HermesAgent:
         self._session_id = session_id
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> HermesAgent:
+    def from_settings(
+        cls,
+        settings: Settings,
+        *,
+        system_prompt: str | None = None,
+        timeout_s: float | None = None,
+        session_id: str | None = None,
+    ) -> HermesAgent:
         return cls(
             base_url=settings.hermes_base_url,
             api_key=settings.hermes_api_key,
             model=settings.hermes_model,
-            system_prompt=system_prompt_for(settings),
-            timeout_s=settings.turn_budget_s,
-            session_id=settings.hermes_session_id.strip(),
+            system_prompt=system_prompt_for(settings) if system_prompt is None else system_prompt,
+            timeout_s=settings.turn_budget_s if timeout_s is None else timeout_s,
+            session_id=(settings.hermes_session_id if session_id is None else session_id).strip(),
         )
 
     def ask(self, history: Sequence[ChatTurn], question: str) -> AsyncIterator[str]:

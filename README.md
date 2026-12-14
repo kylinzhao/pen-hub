@@ -224,6 +224,10 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `hermes_api_key` | (empty) | Hermes' bearer token |
 | `hermes_model` | (empty) | The model name Hermes is asked for |
 | `hermes_session_id` | `pen-hub:main` | Sent as `X-Hermes-Session-Id` on every chat request, so that Hermes holds one conversation for the hub. Empty sends no header |
+| `fallback_base_url` | (empty) | Base URL of an Anthropic-Messages endpoint used when Hermes fails, returns nothing, or stalls past `fallback_after_s`. Requests go to `{fallback_base_url}/v1/messages`. Both `fallback_base_url` and `fallback_api_key` must be set to enable the fallback |
+| `fallback_api_key` | (empty) | Value sent in `x-api-key` to the fallback endpoint. While empty, only Hermes is asked |
+| `fallback_model` | `glm-4.5-air` | Model name sent to the fallback endpoint |
+| `fallback_after_s` | `12.0` | Seconds to wait on Hermes before failing over to the fallback when fallback is enabled. Capped at `turn_budget_s` for chat and 问百科, and at `translate_timeout_s` for 对话翻译 |
 | `turn_budget_s` | `28.0` | The one number that bounds a turn, from the question reaching the hub to the answer or the failure sentence leaving it. 28 keeps a turn under the 30 seconds a child waits (brief R3). The revival gateway's 问百科 waits the same number for Hermes |
 | `answer_prompt` | (the text in `config.py`) | The first message of every Hermes request: who is holding the pen, how short to answer (`{max_chars}` is replaced with `answer_max_chars`), and that the model never controls a device in the home |
 | `answer_max_chars` | `200` | The most an answer may run to, after Markdown and emoji are removed. A longer answer is cut after a sentence ender, and the same number fills `{max_chars}` in `answer_prompt` |
@@ -305,7 +309,9 @@ ports it bound. Ctrl-C or SIGTERM stops it with exit 0.
   `tiny` model.
 
 Hermes is found through the same three settings as the hub: `hermes_base_url`,
-`hermes_api_key` and `hermes_model`.
+`hermes_api_key` and `hermes_model`. When `fallback_base_url` and
+`fallback_api_key` are both set, both 问百科 and 对话翻译 fail over to that
+Anthropic-Messages endpoint when Hermes fails or stalls past `fallback_after_s`.
 
 ### Make the certificate set
 
@@ -334,6 +340,7 @@ hub sent that falls outside the contract.
 | `src/pen_hub/wav.py` | The WAV gate: the chunk table the pen's writer pads, and the shape the pen records |
 | `src/pen_hub/sensevoice.py` | The speech-to-text port on SenseVoiceSmall int8 |
 | `src/pen_hub/config.py` | Settings, overridable with `PEN_HUB_<FIELD>` |
+| `src/pen_hub/fallback.py` | Anthropic-Messages fallback adapter (`AnthropicAgent`), Hermes-first wrapper (`FallbackAgent`), and `build_agent` |
 | `src/pen_hub/records.py` | The lookup log on one JSONL file, and the word book and the history read from it |
 | `src/pen_hub/exports.py` | The word book, the history and the memos as CSV and as Excel |
 | `src/pen_hub/owner.py` | The owner's lock, which is the hash of the passphrase, the sessions a login opens, and the bound on guessing |
@@ -349,7 +356,7 @@ hub sent that falls outside the contract.
 | `src/pen_hub/revival.py` | `python -m pen_hub.revival`. Imports the vendored gateway and rebinds in it what must change |
 | `vendor/sogou-revival/` | Upstream's gateway, byte for byte. `UPSTREAM.md` holds the hashes. Never edited |
 | `scripts/fetch_sensevoice.py` | Downloads the model, verifying size and sha256 |
-| `sim/` | A simulated pen, a fake Hermes, a fake speech-to-text, a fake edge-tts and faster-whisper. Never imported by the hub |
+| `sim/` | A simulated pen, a fake Hermes, a fake Anthropic endpoint, a fake speech-to-text, a fake edge-tts and faster-whisper. Never imported by the hub |
 | `tests/fixtures/asr/` | Three WAVs written by the pen's writer tooling, junk chunks included |
 | `tests/fixtures/camera/` | One frame of the pen's camera with a line of Chinese and English in it, zlib-compressed |
 | `tests/contracts/` | The contract against cited upstream lines |
