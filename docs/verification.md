@@ -266,6 +266,16 @@ had the server answer on the loopback. Rollback, which touches nothing else:
 `tools/pen_batch.sh rollback recorder-2`. Until that session merges this branch again, its next
 `unified-1` puts the recorder's files on the pen back to `92cbeca`.
 
+**The branch brought up to trunk (07:00 to 07:06).** Trunk `73056dd` was merged into
+`poteto/recorder`: one conflict, `pen-unified/voice_once.sh`, where trunk stops the streamed speech
+with `stop_speech.sh` and this branch stops only its own `arecord` in place of `killall`; both kept.
+The batches were refilled from the merged sources, so `unified-1` on this branch is now trunk's
+twenty-one entries with the recorder's five at their newest. `recorder-2` was applied again at
+07:05:06 from it: four files unchanged, `voice_once.sh` on the pen now `67bce4937da6`, with
+`stop_speech.sh` called and no `killall -q arecord`; the other session's eight files checked
+unchanged. The pen holds trunk's `unified-1` and the recorder's five, and this branch holds trunk,
+so merging it again brings only its own commits.
+
 **With the final code on the pen.** 06:45:38 through the hook: `rec-start`, five seconds later `rec`
 true, `rec-stop` `dur 5, bytes 18288`. 06:50, from the pen itself to `http://192.168.179.137/35798775/`
 (the token now out of `/dev/urandom`): `api/ping` 200, the file 200 with 18,288 bytes and the pen's
@@ -283,8 +293,8 @@ and nothing since, not under eight busy loops. The helper now waits for its serv
 seconds) and knows it by name when the pid file is lost; whether either was the cause is not known.
 
 `uv run pytest` on `poteto/recorder`: 752 passed at 01:11, 757 after the first hardening, 772 with
-the review's fixes, 773 with `recorder-2` (07:00 on 2026-12-15). `uv run ruff check` and
-`ruff format --check`: clean each time.
+the review's fixes, 773 with `recorder-2` (07:00 on 2026-12-15), 778 with trunk `73056dd` merged
+in (07:03). `uv run ruff check` and `ruff format --check`: clean each time.
 
 ## The server (R8, server half + live checks)
 
