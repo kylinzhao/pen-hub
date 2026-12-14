@@ -2,9 +2,9 @@
 # radio_watch.sh <work-directory> <station-id> — the radio's supervisor.
 # radio-start leaves it behind, with the chain it keeps alive:
 #
-#   radio_hls.sh <url> | gst-launch-1.0 ... ! alsasink ... ! fdsink fd=1 | pentools scope
+#   radio_hls.sh <url> | pentools ts auto=1 | gst-launch-1.0 ... ! alsasink ... ! fdsink fd=1 | pentools scope
 #
-# Once a second it looks at the chain's three pids, at radio-state.json and
+# Once a second it looks at the chain's four pids, at radio-state.json and
 # at the scope's frame (radio-vis.json: a new "seq" is sound flowing). A
 # member that ended, a frame that stops coming for 10 seconds (15 while the
 # state is buffering) or a feeder that gave up costs one failure: the chain
@@ -50,6 +50,7 @@ while :; do
     # w_hop: the station is to change, and the chain is not at fault
     w_hop=0 w_stale=0 w_wait=0 w_stable=0 w_play_s=0 w_roam=0 w_pushed=0 w_seq=""
     if r_chain_start "$r_url"; then
+        read -r w_ts <"$W/radio-ts.pid"
         read -r w_gst <"$W/radio-gst.pid"
         read -r w_feeder <"$W/radio-feeder.pid"
         read -r w_scope <"$W/radio-scope.pid"
@@ -68,7 +69,8 @@ while :; do
             case "$r_st_phase" in
                 idle|failed) r_chain_stop; rm -f "$W/radio-watch.pid"; exit 0 ;;
             esac
-            if ! r_running "$w_gst" || ! r_running "$w_feeder" || ! r_running "$w_scope"; then break; fi
+            if ! r_running "$w_ts" || ! r_running "$w_gst" || ! r_running "$w_feeder" || \
+                ! r_running "$w_scope"; then break; fi
             # A frame of the scope that was not there at the last look: sound is flowing.
             r_fresh=0 r_line=""
             # The frame has no line end, so read says it failed: the line is there all the same.

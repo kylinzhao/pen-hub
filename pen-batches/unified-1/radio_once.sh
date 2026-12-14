@@ -104,6 +104,7 @@ case "$verb" in
         r_feeder="$r_out"
         [ -n "$r_gst" ] && [ -n "$r_feeder" ] || { r_err not_playing; exit 0; }
         kill -STOP "$r_gst"
+        r_role_pid ts; [ -z "$r_out" ] || kill -STOP "$r_out"
         kill -STOP "$r_feeder"
         r_role_pid curl
         [ -z "$r_out" ] || kill -STOP "$r_out"
@@ -116,6 +117,7 @@ case "$verb" in
             playing) r_ok '"phase":"playing"' ;;
             paused)
                 r_role_pid gst; [ -z "$r_out" ] || kill -CONT "$r_out"
+                r_role_pid ts; [ -z "$r_out" ] || kill -CONT "$r_out"
                 r_role_pid feeder; [ -z "$r_out" ] || kill -CONT "$r_out"
                 r_role_pid curl; [ -z "$r_out" ] || kill -CONT "$r_out"
                 r_state_phase playing

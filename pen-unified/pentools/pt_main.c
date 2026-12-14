@@ -241,6 +241,8 @@ int main(int argc, char **argv)
         rc = fx_level();
     else if (arg_streq(cmd, "info"))
         rc = fx_info();
+    else if (arg_streq(cmd, "ts"))
+        rc = ts_stream();
     else if (arg_streq(cmd, "selftest"))
         rc = selftest();
     else {

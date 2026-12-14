@@ -126,27 +126,40 @@ if ls "$b"/*_once.sh >/dev/null 2>&1 && arecord -L >/dev/null 2>&1; then
     case "$a" in *'"beat"'*) echo "the metronome beats: $a..." ;; *) echo "the metronome wrote no beat: $a"; oplay octave-stop >/dev/null; exit 1 ;; esac
     a=$(oplay octave-stop)
     case "$a" in *'"ok":true'*) echo "the metronome stops: $a" ;; *) echo "octave-stop said: $a"; exit 1 ;; esac
-    printf '%s\n' '{"set":{"home_last":"beat"},"get":["home_last"]}' >"$w/work/octave-db.in"
+    printf '%s\n' '{"set":{"home_last":"beat"}}' >"$w/work/octave-db.in"
     a=$(oplay octave-db)
-    case "$a" in *'"ok":true'*) echo "the toolbox keeps a setting: $a" ;; *) echo "octave-db said: $a"; exit 1 ;; esac
+    case "$a" in *'"ok":true'*) ;; *) echo "octave-db set said: $a"; exit 1 ;; esac
+    printf '%s\n' '{"get":["home_last"]}' >"$w/work/octave-db.in"
+    a=$(oplay octave-db)
+    case "$a" in *'"home_last":"beat"'*) echo "the toolbox keeps a setting: $a" ;; *) echo "octave-db get said: $a"; exit 1 ;; esac
   fi
   if [ -f "$b/radio_once.sh" ]; then
     if ping -c 1 -W 2 ngcdn001.cnr.cn >/dev/null 2>&1; then
-      rplay() { WORK="$w/work" RADIO_DATA="$w/data" sh "$b/radio_once.sh" "$1" "${2:-}"; }
-      mkdir -p "$w/data"
-      a=$(rplay radio-start nat-01)
-      case "$a" in *'"ok":true'*) echo "the radio starts: $a" ;; *) echo "radio-start said: $a"; exit 1 ;; esac
-      n=0
-      while [ "$n" -lt 150 ]; do
-        a=$(sed -n 's/.*"phase":"\([a-z]*\)".*/\1/p' "$w/work/radio-state.json" 2>/dev/null)
-        [ "$a" = playing ] && break
-        [ "$a" = failed ] && break
-        sleep 0.1; n=$((n + 1))
+      # One station of each kind: the national one, a transport stream without
+      # clock references that the engine takes apart, and a Shanghai one, bare AAC.
+      rplay() { WORK="$w/work" RADIO_DATA="$b" sh "$b/radio_once.sh" "$1" "${2:-}"; }
+      for st in nat-01 sh-04; do
+        r_ok=0
+        for try in 1 2; do
+          a=$(rplay radio-start "$st")
+          case "$a" in *'"ok":true'*) ;; *) echo "radio-start $st said: $a"; exit 1 ;; esac
+          n=0
+          while [ "$n" -lt 150 ]; do
+            a=$(sed -n 's/.*"phase":"\([a-z]*\)".*/\1/p' "$w/work/radio-state.json" 2>/dev/null)
+            [ "$a" = playing ] && break
+            [ "$a" = failed ] && break
+            sleep 0.1; n=$((n + 1))
+          done
+          echo "the radio ($st) is $a after $n tenths of a second: $(head -c 100 "$w/work/radio-state.json")"
+          [ "$a" = playing ] && { r_ok=1; break; }
+          a=$(rplay radio-stop)
+          sleep 2
+        done
+        a=$(rplay radio-stop)
+        case "$a" in *'"ok":true'*) ;; *) echo "radio-stop said: $a"; exit 1 ;; esac
+        [ "$r_ok" -eq 1 ] && echo "the radio plays $st on the pen and stops" || { echo "the radio did not play $st twice"; exit 1; }
+        sleep 1
       done
-      echo "the radio is $a after $((n / 10)) tenths of a second: $(head -c 110 "$w/work/radio-state.json")"
-      if [ "$a" = playing ]; then echo "the radio plays on the pen"; else echo "the radio did not reach playing"; fi
-      a=$(rplay radio-stop)
-      case "$a" in *'"ok":true'*) echo "the radio stops: $a" ;; *) echo "radio-stop said: $a"; exit 1 ;; esac
     else
       echo "no network tonight: the radio not checked"
     fi

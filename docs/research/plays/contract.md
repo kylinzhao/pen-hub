@@ -47,8 +47,16 @@ before a byte reaches flash.
   every pid of it in `$W/<name>.pid`, one a line. The verb that starts a sound
   first stops the previous one, so it can be called twice.
 - Stopping: the consumer first (`aplay`, `gst-launch-1.0`, `pentools`), then
-  the producer (`arecord`, `curl`); by pid file and `killall -q` of the
-  program names this play owns. Never `killall curl`.
+  the producer (`arecord`, `curl`); by pid file and `killall -q` of the program names
+  this play owns. Never `killall curl`. The engine is never swept by name: it is
+  fed by `arecord` or feeds `aplay` and ends with them, and `pentools` is also
+  the name of what another play left running.
+- The microphone is one device (measured 2026-12-15): a second `arecord` while
+  one holds it fails at once with `Device or resource busy`, and a recorder lets
+  it go about 140 ms after it is told to end. A verb that starts a capture
+  answers `no_mic` (OCTAVE) or `meter_failed` (the tuner) when the recorder is
+  gone before its first frame; a stop verb answers once nothing of the play
+  runs, so the next play starts after the device is free.
 - The microphone and the speaker do not overlap by design (RK817): stop
   `arecord`, `sleep 0.3`, then play; the other way round the same.
 - A state file is written whole: one line into `<name>.json.tmp`, then `mv`.
@@ -144,6 +152,11 @@ pentools fx <1..13 or name> [raw=0]     a WAV in, the same words in that voice o
   9 water  10 drunk  11 phone  12 reverse  13 deep
   The WAV header's sizes are not trusted: the data runs to the end of the file.
   Every voice ends at RMS 3000 and a peak under 0.9 of full scale.
+pentools ts [auto=1]                    a transport stream in, the payload of its first elementary
+  stream out: bare AAC frames. The pen's GStreamer 1.14.4 cannot demux a transport stream that
+  carries no clock references, and the national and the Beijing stations are ones (2026-12-15);
+  the radio's chain is feeder, pentools ts, gst-launch, pentools scope. With auto=1 what is
+  not a transport stream passes through unchanged
 pentools level tail_ms=200              a WAV in: {"ok":true,"level":0.42}  peak of its end
 pentools info                            a WAV in: {"ok":true,"dur":4.83,"rate":16000}
 ```
@@ -166,10 +179,10 @@ An owner changes only its own files, plus its one line in `pen_cmd.sh`.
 
 ## 7. What only the real pen can tell
 
-Nothing of this ran on the pen yet. `check.sh` covers the engine (it runs
-from RAM before the batch is applied). The designs name a probe and a
-go/no-go number for each risk; the first session with the pen runs, in this
-order:
+`check.sh` covers the engine and each play's helper (it runs from RAM before
+the batch is applied). The probes below ran on 2026-12-15; `docs/verification.md`
+("The music plays") holds what they showed. The designs name a probe and a
+go/no-go number for each risk, and the first of them, in this order:
 
 1. `pen_batch.sh check unified-1`: the engine starts, makes and hears a tone,
    `aplay -t raw` and `arecord -t raw` work.

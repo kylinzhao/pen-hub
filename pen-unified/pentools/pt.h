@@ -157,6 +157,7 @@ double arg_atof(const char *s);
 int fx_list(void);
 int fx_run(const char *name);
 int fx_level(void);
+int ts_stream(void); /* a transport stream in, its elementary stream out */
 int fx_info(void);
 
 int an_pitch(void);

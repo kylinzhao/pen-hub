@@ -152,6 +152,13 @@ recording (one line), per §2's decision.
 
 Progressive (mp3/aac, none in v1 but kept for the hub-refreshable directory):
 
+On the pen (measured 2026-12-15) the chain has one more member: `pentools ts auto=1` between the
+feeder and `gst-launch-1.0`. The pen's GStreamer 1.14.4 cannot demux a transport stream without
+clock references, and the CNR and the Beijing streams carry none; the engine takes the packets
+apart and the decoder gets bare AAC frames. The Shanghai, Guangzhou and Shenzhen streams are
+bare AAC already and pass through it. And `decodebin` is kept: it typefinds the bare frames.
+
+
 ```sh
 curl -4 -sS -L --speed-limit 2000 --speed-time 10 "$URL" \
 | gst-launch-1.0 -q fdsrc ! decodebin ! audioconvert ! audioresample \

@@ -9,7 +9,7 @@
 #   radio-vis.json    $W   the scope's frame (pentools scope), ten a second
 #   radio.cfg         $W   roam=<minutes>, hop=<count>: radio-roam writes it,
 #                          radio_watch.sh reads it once a second
-#   radio-<role>.pid  $W   watch, feeder, curl, gst, scope: one pid each
+#   radio-<role>.pid  $W   watch, feeder, ts, curl, gst, scope: one pid each
 #   radio-prefs.json  data {"city","station","roam"}: the station to offer
 #   radio-recent.json data {"items":[ids]}: the ten last heard, newest first
 # Variables the sourced radio_lib.sh sets are read here; shellcheck cannot see that.
@@ -274,7 +274,11 @@ r_recent_json() { # r_out: the remembered stations as a JSON array, with names w
 
 r_running() { # <pid>: running, and not a zombie waiting to be reaped
     kill -0 "$1" 2>/dev/null || return 1
-    [ ! -d /proc ] || [ -s "/proc/$1/cmdline" ]
+    # The state letter in /proc/<pid>/stat tells a zombie. Not the size of
+    # cmdline: /proc files read but have the size 0, so -s says no for a
+    # living process (measured on the pen, 2026-12-15: the chain was stopped
+    # as dead every second).
+    [ ! -d /proc ] || [ "$(sed -n 's/.*) \([A-Z]\) .*/\1/p' "/proc/$1/stat" 2>/dev/null)" != Z ]
 }
 
 r_cmdline() { # <pid>: r_out is the command line of that process, one line; empty when there is none
@@ -291,13 +295,14 @@ r_pid_is() { # <pid> <pattern on the command line>: that pid is still the progra
     printf '%s\n' "$r_out" | awk -v re="$2" '$0 ~ re { ok = 1 } END { exit ok ? 0 : 1 }'
 }
 
-r_role_pid() { # <watch|feeder|curl|gst|scope>: r_out is that pid, empty when its file is gone, the process ended or the pid is somebody else's now
+r_role_pid() { # <watch|feeder|curl|ts|gst|scope>: r_out is that pid, empty when its file is gone, the process ended or the pid is somebody else's now
     case "$1" in
         watch) r_f=radio-watch.pid; r_re='radio_watch[.]sh' ;;
         feeder) r_f=radio-feeder.pid; r_re='radio_hls[.]sh' ;;
         curl) r_f=radio-curl.pid; r_re='(^|[ /])curl([ ]|$)' ;;
         gst) r_f=radio-gst.pid; r_re='fdsink fd=1' ;;
         scope) r_f=radio-scope.pid; r_re=' scope .*radio-vis[.]json' ;;
+        ts) r_f=radio-ts.pid; r_re=' ts auto=' ;;
         *) return 1 ;;
     esac
     r_out=""
@@ -309,6 +314,12 @@ r_role_pid() { # <watch|feeder|curl|gst|scope>: r_out is that pid, empty when it
     r_pid_is "$r_pid" "$r_re" && r_out="$r_pid" || r_out=""
 }
 
+# Between the feeder and the player stands the engine's ts: the pen's GStreamer
+# (1.14.4) cannot demux a transport stream without clock references, which the
+# national and the Beijing stations are (measured 2026-12-15), so the packets
+# are taken apart before the decoder and it gets bare AAC frames; a stream
+# that is not a transport stream passes through it unchanged.
+#
 # What the player is asked for, after its program: the stream on stdin, two
 # megabytes of queue (a short gap in the download never reaches the speaker),
 # the decoder, the sound as S16 LE mono on the way to ALSA and to the scope.
@@ -318,15 +329,17 @@ R_GST_HEAD="-q fdsrc ! queue2 max-size-bytes=2097152 ! decodebin ! audioconvert 
 R_GST_TAIL="! tee name=t t. ! queue ! alsasink t. ! queue ! fdsink fd=1"
 
 r_chain_start() { # <url>: the feeder, the player and the scope in one pipe, left behind (their parent exits at once: no zombie waits on this shell); each writes its pid on the way in. Their input is the watcher's, which is nothing
-    rm -f "$W/radio-vis.json" "$W/radio-feeder.pid" "$W/radio-gst.pid" "$W/radio-scope.pid" "$W/radio-curl.pid"
+    rm -f "$W/radio-vis.json" "$W/radio-feeder.pid" "$W/radio-ts.pid" "$W/radio-gst.pid" "$W/radio-scope.pid" "$W/radio-curl.pid"
     (
         sh -c "$R_PID" sh "$W/radio-feeder.pid" "$UNIFIED/radio_hls.sh" "$1" "$W" |
+        sh -c "$R_PID" sh "$W/radio-ts.pid" "$PENT" ts auto=1 |
         sh -c "$R_PID" sh "$W/radio-gst.pid" "$GST" $R_GST_HEAD "audio/x-raw,format=S16LE,rate=$RATE,channels=1" $R_GST_TAIL |
         sh -c "$R_PID" sh "$W/radio-scope.pid" "$PENT" scope "r=$RATE" bands=32 frame=5 "o=$W/radio-vis.json" >>"$W/radio.log" 2>&1 &
     )
     r_n=0
     while [ "$r_n" -lt 100 ]; do
-        if [ -s "$W/radio-feeder.pid" ] && [ -s "$W/radio-gst.pid" ] && [ -s "$W/radio-scope.pid" ]; then return 0; fi
+        if [ -s "$W/radio-feeder.pid" ] && [ -s "$W/radio-ts.pid" ] && [ -s "$W/radio-gst.pid" ] && \
+           [ -s "$W/radio-scope.pid" ]; then return 0; fi
         sleep 0.02
         r_n=$((r_n + 1))
     done
@@ -350,7 +363,7 @@ r_sweep() {
 
 r_chain_stop() { # [watch]: the player first (the scope then reads the end of its input), then the feeder, its curl and what they started; with "watch" the watcher too. The watcher itself calls this without it
     r_pids="" r_gst=""
-    for r_which in gst scope feeder curl ${1:-}; do
+    for r_which in gst scope ts feeder curl ${1:-}; do
         r_role_pid "$r_which"
         [ -n "$r_out" ] || continue
         r_pids="$r_pids$r_out "
@@ -374,7 +387,7 @@ r_chain_stop() { # [watch]: the player first (the scope then reads the end of it
     done
     for r_p in $r_pids; do r_running "$r_p" && kill -KILL "$r_p" 2>/dev/null; done
     r_sweep
-    rm -f "$W/radio-feeder.pid" "$W/radio-curl.pid" "$W/radio-gst.pid" "$W/radio-scope.pid"
+    rm -f "$W/radio-feeder.pid" "$W/radio-ts.pid" "$W/radio-curl.pid" "$W/radio-gst.pid" "$W/radio-scope.pid"
     [ -z "${1:-}" ] || rm -f "$W/radio-watch.pid"
     rm -f "$W/radio-vis.json" "$W/radio-seen" "$W/radio-seen.2" "$W/radio-seen.skip"
     rm -f "$W/radio-playlist.tmp" "$W/radio-queue.tmp" "$W/radio-seg."* "$W/radio-head."*

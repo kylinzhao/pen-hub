@@ -754,3 +754,106 @@ def test_the_committed_engine_is_what_the_committed_sources_build(tmp_path):
     )
     assert "ELF 64-bit LSB executable, ARM aarch64" in built.stdout
     assert (tmp_path / "pentools").read_bytes() == ENGINE.read_bytes()
+
+
+# ---- ts: a transport stream in, its elementary stream out ----
+
+AUDIO_PID, VIDEO_PID, PMT_PID = 0x101, 0x102, 0x1001
+
+
+def ts_packet(pid, payload=b"", pusi=False, adaptation=None):
+    """One 188-byte packet. `adaptation` is the flags and their bytes; the field is
+    stuffed so that the packet is full, the way an encoder pads a PES packet's end."""
+    head = bytes([0x47, (0x40 if pusi else 0) | (pid >> 8), pid & 0xFF])
+    if adaptation is None:
+        return head + b"\x10" + payload.ljust(184, b"\xff")
+    if not payload:  # an adaptation field and nothing else
+        return head + b"\x20" + bytes([183]) + adaptation.ljust(183, b"\xff")
+    stuffing = 183 - len(adaptation) - len(payload)
+    assert stuffing >= 0
+    field = (
+        bytes([len(adaptation) + stuffing]) + adaptation + b"\xff" * stuffing
+    )  # its length, then itself
+    return head + bytes([0x30]) + field + payload
+
+
+def pes_header(stream_id, payload, pts=True):
+    body = b"\x21\x00\x00\x00\x00" if pts else b""  # a presentation time stamp
+    return (
+        bytes([0, 0, 1, stream_id])
+        + struct.pack(">H", len(payload) + len(body))
+        + (b"\x80\x80" if pts else b"\x80\x00")
+        + bytes([len(body)])
+        + body
+    )
+
+
+def split(payload, size):
+    return [payload[i : i + size] for i in range(0, len(payload), size)]
+
+
+def build_ts(payload, second_stream=True):
+    """A transport stream of `payload` as one audio elementary stream, the way an
+    encoder sends one: each PES packet is cut over whole packets, its last packet
+    padded through the adaptation field, one middle packet carrying an adaptation
+    field too; tables, null packets and a packet with no payload are mixed in,
+    and a video stream starts after the first audio PES packet."""
+    out = bytearray()
+    table = b"\x00\x00\xb0\x0d\x00\x01\xc1\x00\x00" + b"\x00" * 9  # a pointer, then a section
+    for n, chunk in enumerate(split(payload, 1200)):
+        header = pes_header(0xC0, chunk, pts=n % 2 == 0)
+        body = header + chunk
+        # The first packet holds the PES header and as much as fits after it.
+        cuts = [header + body[len(header) : 184], body[184:364]] + split(body[364:], 184)
+        out += ts_packet(0x0000, table, pusi=True)
+        out += ts_packet(PMT_PID, table, pusi=True)
+        out += ts_packet(0x1FFF, b"", pusi=False)
+        if n % 3 == 0:
+            out += ts_packet(AUDIO_PID, b"", adaptation=b"\x50" + bytes(range(6)))  # no payload
+        for k, piece in enumerate(cuts):
+            last = k == len(cuts) - 1
+            out += ts_packet(
+                AUDIO_PID,
+                piece,
+                pusi=k == 0,
+                adaptation=b"\x00" if (k == 1 or (last and len(piece) < 184)) else None,
+            )
+        if second_stream and n == 1:
+            out += ts_packet(VIDEO_PID, pes_header(0xE0, b"\x00" * 40) + b"\x00" * 40, pusi=True)
+            out += ts_packet(VIDEO_PID, b"\x11" * 184)
+    return bytes(out)
+
+
+def test_ts_takes_the_packets_apart_and_gives_the_elementary_stream(host):
+    payload = bytes((i * 7 + 3) & 0xFF for i in range(9000))
+    rc, out = run(host, "ts", data=build_ts(payload))
+    assert rc == 0 and out == payload
+
+
+def test_ts_finds_its_step_again_after_junk(host):
+    payload = bytes((i * 13) & 0xFF for i in range(3000))
+    # With auto=0 the input is taken for a transport stream whatever its start.
+    rc, out = run(host, "ts", "auto=0", data=b"junk bytes" + build_ts(payload))
+    assert rc == 0 and out == payload
+
+
+def test_ts_passes_a_stream_that_is_not_a_transport_stream(host):
+    # The Shanghai, Guangzhou and Shenzhen stations are bare AAC frames already.
+    adts = b"\xff\xf1\x4c\x80" + bytes((i * 5) & 0xFF for i in range(9000))
+    for data in (adts, adts[:600], b"\x47 only one sync byte", b""):
+        rc, out = run(host, "ts", data=data)
+        assert rc == 0 and out == data
+
+
+def test_ts_leaves_the_choice_of_the_stream_to_the_first_one_and_drops_what_is_not_its_payload(
+    host,
+):
+    payload = bytes(range(256)) * 6
+    # A continuation before the first PES start is nobody's: the output starts at a frame.
+    rc, out = run(host, "ts", data=ts_packet(AUDIO_PID, b"\x99" * 184) + build_ts(payload))
+    assert rc == 0 and out == payload
+    rc, out = run(host, "ts", data=build_ts(payload, second_stream=False))
+    assert rc == 0 and out == payload
+    # Three packets short of a whole one: a partial packet at the end writes nothing.
+    rc, out = run(host, "ts", data=build_ts(payload) + ts_packet(AUDIO_PID, b"\x00" * 184)[:100])
+    assert rc == 0 and out == payload
