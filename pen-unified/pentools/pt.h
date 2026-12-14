@@ -24,7 +24,7 @@ typedef __UINT64_TYPE__ u64;
 
 #define NULL ((void *)0)
 #define PT_PI 3.14159265358979323846
-#define PT_VERSION "0.1"
+#define PT_VERSION "0.2"
 
 /* pt_math.c: no libm on the pen, so the arithmetic is here. */
 double pt_sin(double x);
@@ -58,6 +58,7 @@ int pt_close(int fd);
 int pt_rename(const char *from, const char *to); /* 0 when it worked */
 i64 pt_mono_ns(void);
 int pt_sleep_ns(i64 ns);
+int pt_on_term(void (*on_term)(void)); /* SIGTERM (and SIGINT on a Mac) calls it */
 void pt_exit(int code) __attribute__((noreturn));
 
 /* pt_io.c: stdin and stdout as the shell pipelines see them, plus text. */
@@ -133,21 +134,21 @@ void yin_init(pt_yin_t *y, int fs, double min_hz, double max_hz, double thr, dou
               double lp_hz, double hp_hz, double a4);
 int yin_push(pt_yin_t *y, i16 s, pt_frame_t *out); /* 1 when out holds a new frame */
 
-/* pt_synth.c: what pentools plays. */
-enum { TB_SINE, TB_ORGAN, TB_STRING, TB_PLUCK, TB_TANPURA, TB_SAW, TB_SQUARE, TB_TRIANGLE };
+/* pt_synth.c: what pentools plays. Every timbre is a table of harmonics. */
+enum { TB_SINE, TB_ORGAN, TB_STRING, TB_PIANO, TB_PLUCK, TB_GUITAR, TB_TANPURA, TB_WOOD };
 typedef struct {
     double t0; /* seconds from the start */
     double dur; /* seconds held */
     double hz; /* the frequency itself when > 0, else the note's */
+    double vel; /* 0 to 1; 0 means the usual 0.8 */
     int midi;
 } ev_t;
-int synth_render(const ev_t *ev, int n, int timbre, double vol, double ring);
 int synth_run(const char *cmd);
+int metro_run(void);
+int drone_run(void);
 int arg_streq(const char *a, const char *b); /* the same text */
 int arg_atoi(const char *s);
 double arg_atof(const char *s);
-int metro_run(void);
-int drone_run(void);
 
 /* pt_fx.c: the voice changer. */
 int fx_list(void);

@@ -110,6 +110,30 @@ int pt_sleep_ns(i64 ns)
     }
 }
 
+/* Linux' own sigaction layout on aarch64: the handler, the flags, a restorer
+ * this program does not need, and the mask of one word. SIGTERM is 15, SIGINT 2,
+ * SA_RESTART makes an interrupted write start again. */
+struct kernel_sigaction {
+    void (*handler)(int);
+    unsigned long flags;
+    void *restorer;
+    unsigned long mask;
+};
+
+int pt_on_term(void (*on_term)(void))
+{
+    struct kernel_sigaction sa, old;
+    int sig;
+
+    memset(&sa, 0, sizeof(sa));
+    sa.handler = (void (*)(int))on_term;
+    sa.flags = 0x10000000; /* SA_RESTART */
+    for (sig = 15; sig >= 2; sig -= 13) /* 15 SIGTERM, then 2 SIGINT */
+        if (sc(134, sig, (long)&sa, (long)&old, 8, 0, 0) < 0)
+            return -1;
+    return 0;
+}
+
 void pt_exit(int code)
 {
     for (;;)
@@ -120,6 +144,7 @@ void pt_exit(int code)
 
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -188,6 +213,15 @@ int pt_sleep_ns(i64 ns)
     req.tv_sec = (time_t)(ns / 1000000000LL);
     req.tv_nsec = (long)(ns % 1000000000LL);
     return nanosleep(&req, NULL);
+}
+
+int pt_on_term(void (*on_term)(void))
+{
+    if (signal(SIGTERM, (void (*)(int))on_term) == SIG_ERR)
+        return -1;
+    if (signal(SIGINT, (void (*)(int))on_term) == SIG_ERR)
+        return -1;
+    return 0;
 }
 
 void pt_exit(int code)
