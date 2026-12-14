@@ -110,9 +110,47 @@ if ls "$b"/*_once.sh >/dev/null 2>&1 && arecord -L >/dev/null 2>&1; then
     a=$(play voicefx_once.sh vfx-cleanup)
     case "$a" in *'"ok":true'*) echo "the voice changer cleans up: $a" ;; *) echo "vfx-cleanup said: $a"; exit 1 ;; esac
   fi
-  n=$(ps -ef | grep -E "[a]record|[a]play|[p]entools" | wc -l | tr -d ' ')
+  if [ -f "$b/octave_once.sh" ]; then
+    mkdir -p "$w/db"
+    oplay() { WORK="$w/work" OCTAVE_DB="$w/db/octave.db" sh "$b/octave_once.sh" "$1"; }
+    printf '%s\n' '{"tool":"metro","bpm":120}' >"$w/work/octave-start.in"
+    a=$(oplay octave-start)
+    case "$a" in *'"ok":true'*) echo "the metronome starts: $a" ;; *) echo "octave-start metro said: $a"; exit 1 ;; esac
+    n=0
+    while [ ! -s "$w/work/octave-metro.json" ] && [ "$n" -lt 40 ]; do sleep 0.1; n=$((n + 1)); done
+    a=$(head -c 70 "$w/work/octave-metro.json" 2>/dev/null)
+    case "$a" in *'"beat"'*) echo "the metronome beats: $a..." ;; *) echo "the metronome wrote no beat: $a"; oplay octave-stop >/dev/null; exit 1 ;; esac
+    a=$(oplay octave-stop)
+    case "$a" in *'"ok":true'*) echo "the metronome stops: $a" ;; *) echo "octave-stop said: $a"; exit 1 ;; esac
+    printf '%s\n' '{"set":{"home_last":"beat"},"get":["home_last"]}' >"$w/work/octave-db.in"
+    a=$(oplay octave-db)
+    case "$a" in *'"ok":true'*) echo "the toolbox keeps a setting: $a" ;; *) echo "octave-db said: $a"; exit 1 ;; esac
+  fi
+  if [ -f "$b/radio_once.sh" ]; then
+    if ping -c 1 -W 2 ngcdn001.cnr.cn >/dev/null 2>&1; then
+      rplay() { WORK="$w/work" RADIO_DATA="$w/data" sh "$b/radio_once.sh" "$1" "${2:-}"; }
+      mkdir -p "$w/data"
+      a=$(rplay radio-start nat-01)
+      case "$a" in *'"ok":true'*) echo "the radio starts: $a" ;; *) echo "radio-start said: $a"; exit 1 ;; esac
+      n=0
+      while [ "$n" -lt 150 ]; do
+        a=$(sed -n 's/.*"phase":"\([a-z]*\)".*/\1/p' "$w/work/radio-state.json" 2>/dev/null)
+        [ "$a" = playing ] && break
+        [ "$a" = failed ] && break
+        sleep 0.1; n=$((n + 1))
+      done
+      echo "the radio is $a after $((n / 10)) tenths of a second: $(head -c 110 "$w/work/radio-state.json")"
+      if [ "$a" = playing ]; then echo "the radio plays on the pen"; else echo "the radio did not reach playing"; fi
+      a=$(rplay radio-stop)
+      case "$a" in *'"ok":true'*) echo "the radio stops: $a" ;; *) echo "radio-stop said: $a"; exit 1 ;; esac
+    else
+      echo "no network tonight: the radio not checked"
+    fi
+  fi
+  sleep 0.5
+  n=$(ps -ef | grep -E "[a]record|[a]play|[p]entools|[g]st-launch|radio_[a-z]+[.]sh" | grep -v "grep" | wc -l | tr -d ' ')
   if [ "$n" -eq 0 ]; then echo "nothing of the plays is left running"; else
-    echo "$n of the recorder, the player or the engine are left running:"; ps -ef | grep -E "[a]record|[a]play|[p]entools" | cut -c1-120
+    echo "$n of the recorder, the player, the engine or the radio are left running:"; ps -ef | grep -E "[a]record|[a]play|[p]entools|[g]st-launch|radio_[a-z]+[.]sh" | cut -c1-120
     rm -rf "$w"; exit 1
   fi
   rm -rf "$w"

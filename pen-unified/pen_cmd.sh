@@ -35,7 +35,7 @@ case "$verb" in
         ;;
     voice-start|voice-ask|voice-memo)
         # The microphone is one thing: a recording for the speech starts only
-        # once the radio has let go of the speaker and the microphone is free.
+        # once what was playing has let go of the speaker.
         [ "$verb" != voice-start ] || { "$UNIFIED/radio_stop.sh" >/dev/null 2>&1; sleep 0.3; }
         exec "$UNIFIED/voice_once.sh" "$verb"
         ;;

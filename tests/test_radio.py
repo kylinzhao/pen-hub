@@ -1056,7 +1056,13 @@ def test_the_hook_gets_one_radio_line_in_pen_cmd_and_nothing_else_changes():
     assert dispatcher.count(line) == 1
     body = dispatcher[dispatcher.index('verb="${1:-health}"') :]
     assert body.index(line) < body.index("    *)\n"), "before the catch-all"
-    assert body.count("radio") == 2, "the one line names the radio, twice, and nothing else does"
+    # The one line names the radio twice; and, once the play was integrated, the
+    # speech's recording names radio_stop.sh once, because it stops the radio first.
+    assert body.count("radio") == 3, "the radio's own line, and radio_stop.sh before voice-start"
+    assert (
+        '[ "$verb" != voice-start ] || { "$UNIFIED/radio_stop.sh" >/dev/null 2>&1; sleep 0.3; }'
+        in body
+    )
 
 
 # ---- the pages ----
