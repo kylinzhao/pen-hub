@@ -133,9 +133,12 @@ stop_speaker() {
     return "$sounding"
 }
 
-# reap: what the pid files never saw, by the name of this play's programs
+# reap: what the pid files never saw, by the name of the microphone and the
+# player. The engine is left alone: it is fed by arecord or feeds aplay and
+# ends with them, and pentools is also the name of what another play left
+# running (the radio's scope).
 reap() {
-    for t in "$APLAY" "$PENT" "$ARECORD"; do
+    for t in "$APLAY" "$ARECORD"; do
         killall -q "${t##*/}" 2>/dev/null || true
     done
 }

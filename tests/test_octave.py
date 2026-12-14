@@ -381,7 +381,9 @@ def test_the_microphone_hears_a_steady_tone_and_scores_a_held_note(octave):
     singing = octave.wait_state("octave-hold", lambda s: s["phase"] == "sing", timeout=4.0)
     assert singing["note"] == "A3", "220 Hz, the tone the stand-in sings"
     time.sleep(max(0.0, started + 2.6 - time.monotonic()))
-    held = octave.wait_state("octave-hold", lambda s: "score" in s, timeout=2.0)
+    # The engine always writes a score key, 0 until the note has lasted two seconds:
+    # wait for the judgement, not for the key.
+    held = octave.wait_state("octave-hold", lambda s: s["score"] > 0, timeout=3.0)
     assert isinstance(held["score"], int) and 0 <= held["score"] <= 100 and held["phase"] == "sing"
 
     assert octave.run("octave-stop", {"what": "capture"}) == {"ok": True}
@@ -450,7 +452,9 @@ def test_the_helper_is_posix_shell_and_the_dispatcher_hands_it_its_verbs():
     dispatcher = (UNIFIED / "pen_cmd.sh").read_text(encoding="utf-8")
     line = 'octave-*) exec "$UNIFIED/octave_once.sh" "$verb" ;;'
     assert line in dispatcher
-    assert dispatcher.index(line) < dispatcher.index("*)\n"), "the default case comes last"
+    # The default case is the lone `*)`; a play's own `rec-*)` or `tuner-*)` also ends in `*)`.
+    default_case = dispatcher.index("\n    *)\n") + 1
+    assert dispatcher.index(line) < default_case, "the default case comes last"
 
 
 def page_text(name: str) -> str:
