@@ -12,6 +12,8 @@ to what was measured on the real pen on 2026-12-14: the stock pages open on
 
 from __future__ import annotations
 
+import codecs
+import json
 import re
 import shutil
 import subprocess
@@ -22,6 +24,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 UNIFIED = ROOT / "pen-unified"
 HOOK = UNIFIED / "libqthook.so"
+EAR = UNIFIED / "arkasr.so"
 
 # The stock ids CastleHome may open, from PenSettings.qml of the factory app.
 STOCK_PAGES = {
@@ -48,6 +51,14 @@ ES6 = re.compile(r"\b(?:let|const)\s+\w|\)\s*=>|\b=>\s*\{|`[^`]*`")
 
 def read(name: str) -> str:
     return (UNIFIED / name).read_text(encoding="utf-8")
+
+
+def c_string_define(source: str, name: str) -> str:
+    """The value of a #define that is made of string literals."""
+    match = re.search(rf"^#define {name} (.*?(?<!\\)\n)((?:(?<!\\)\n|^))", source, re.M | re.S)
+    assert match, name
+    literals = re.findall(r'"((?:[^"\\]|\\.)*)"', match.group(1))
+    return "".join(codecs.decode(lit, "unicode_escape") for lit in literals)
 
 
 @pytest.mark.parametrize(
@@ -162,7 +173,7 @@ def test_the_capture_page_asks_the_pen_and_never_the_stock_speech():
     assert "PenSettings.pageStack.pop()" in page
 
 
-def test_the_helper_takes_one_frame_and_reads_it_aloud_offline(tmp_path):
+def test_the_helper_takes_one_frame_and_reads_it_aloud(tmp_path):
     script = UNIFIED / "capture_once.sh"
 
     subprocess.run(["sh", "-n", str(script)], check=True)
@@ -174,7 +185,8 @@ def test_the_helper_takes_one_frame_and_reads_it_aloud_offline(tmp_path):
         "trap 'lamp_back' EXIT INT TERM HUP",
         "/api/pen/read-photo",
         "$(cfg api_token)",
-        "--tts-test",
+        # speech is stopped through the one script that knows what to stop
+        'sh "$UNIFIED/stop_speech.sh"',
         '"camera_failed"',
         '"offline"',
     ]:
@@ -246,14 +258,14 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
         assert (batch / local).read_bytes() == origin.read_bytes(), name
     # and the other way: nothing shippable is left out (the rules of make.sh)
     for source in UNIFIED.iterdir():
-        shippable = source.suffix in (".qml", ".js", ".json", ".cfg") or source.name in (
-            "libqthook.so",
+        shippable = source.suffix in (".qml", ".js", ".json", ".cfg", ".so") or source.name in (
             "pentools",
             "sharehttpd",
         )
         if source.suffix == ".sh" and source.name not in (
             "build.sh",
             "share_build.sh",
+            "build_arkasr.sh",
             "push_cloud_env.sh",
         ):
             shippable = True
@@ -271,6 +283,10 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     ).read_bytes()
     assert targets["/userdata/vibewand/unified/libqthook.so"] == "755"
     assert targets["/userdata/vibewand/unified/pentools"] == "755"
+    assert targets["/userdata/vibewand/unified/arkasr.so"] == "755"
+    assert targets["/userdata/vibewand/unified/stop_speech.sh"] == "755"
+    assert targets["/userdata/vibewand/unified/capture_once.sh"] == "755"
+    assert targets["/userdata/vibewand/unified/ask_once.sh"] == "755"
     assert targets["/userdata/vibewand/unified/pen_cmd.sh"] == "755"
     assert targets["/userdata/vibewand/unified/recorder_once.sh"] == "755"
     assert targets["/userdata/vibewand/unified/sharehttpd"] == "755"
@@ -363,7 +379,7 @@ def test_the_capture_helper_reads_through_the_home_hub_and_alone_through_glm_vis
 
 
 def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
-    for name in ["voice_once.sh", "pen_cmd.sh", "speak_once.sh"]:
+    for name in ["voice_once.sh", "pen_cmd.sh", "speak_once.sh", "stop_speech.sh"]:
         subprocess.run(["sh", "-n", str(UNIFIED / name)], check=True)
 
     voice = read("voice_once.sh")
@@ -372,11 +388,17 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
         "api/pen/voice-ask",
         "api/pen/voice-memo",
         "/healthz",
-        "paas/v4/audio/transcriptions",
+        'LD_PRELOAD="$UNIFIED/arkasr.so"',
         '"asr_unavailable"',
+        '"no_speech"',
         '"offline"',
     ]:
         assert kept in voice, kept
+    assert "paas/v4/audio/transcriptions" not in voice
+    # A stalled connection gets one new one; a spoken question gets a spoken answer.
+    assert '[ "$attempt" -lt 2 ]' in voice and 'ASK_SPEAK=1 exec "$UNIFIED/ask_once.sh"' in voice
+    # The ear's verdict comes back through a file: inside $(...) it could not.
+    assert 'ark_hear "$WAV" >"$WORK/asr.txt"\near=$?' in voice
     # The dispatcher names every verb the QML pages call.
     dispatcher = read("pen_cmd.sh")
     for verb in [
@@ -391,7 +413,110 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
         assert verb in dispatcher, verb
     speak = read("speak_once.sh")
     assert "speak_once.sh" in speak and '--tts-test "$piece"' in speak
-    assert "-le 100" in speak or "-gt 100" in speak
+    # the offline pieces are cut at 100 characters, by characters
+    assert "length(rest) > 100" in speak
+
+
+def test_the_speech_helper_prefers_the_plans_voice_and_keeps_the_pens_own():
+    speak = read("speak_once.sh")
+    for kept in [
+        "plan/tts/unidirectional",
+        "X-Api-Resource-Id: seed-tts-2.0",
+        "'format', 'pcm'",
+        "aplay -q -D default -t raw -f S16_LE -r 16000 -c 1",
+        "ARK_PLAN_API_KEY",
+        # what the plan did not deliver is still said by the pen itself
+        '--tts-test "$piece"',
+    ]:
+        assert kept in speak, kept
+
+
+def test_stopping_speech_is_one_script_every_helper_calls():
+    stop = read("stop_speech.sh")
+    for kept in [
+        "killall -q aplay",
+        r"api\/v3\/plan\/tts",
+        '$9 == "--tts-test"',
+        "speak_once[.]sh$",
+    ]:
+        assert kept in stop, kept
+    for name in [
+        "pen_cmd.sh",
+        "voice_once.sh",
+        "capture_once.sh",
+        "readaloud_once.sh",
+        "ask_once.sh",
+    ]:
+        helper = read(name)
+        assert '"$UNIFIED/stop_speech.sh"' in helper, name
+        # no private copy of the list of processes to stop
+        assert "$9 ==" not in helper, name
+
+
+def test_the_ear_is_a_preloaded_constructor_and_its_request_is_well_formed():
+    source = read("arkasr.c")
+    request = json.loads(c_string_define(source, "FULL_REQUEST_JSON"))
+    assert list(request) == ["user", "audio", "request"]
+    assert request["audio"] == {
+        "format": "wav",
+        "codec": "raw",
+        "rate": 16000,
+        "bits": 16,
+        "channel": 1,
+    }
+    # The request is the service's own sample, the form verified against it on
+    # 2026-12-15 (one brace too many in it made the service reject every request).
+    assert request["request"]["model_name"] == "bigmodel"
+    assert request["request"]["show_utterances"] is True
+    assert request["request"]["enable_nonstream"] is False
+    # Entered the way libqthook.so is, with no entry point of its own.
+    assert "__attribute__((constructor))" in source and "__asm__" not in source
+    assert "LD_PRELOAD=.../arkasr.so /bin/true" in source
+    assert '"X509_check_host"' in source and '"SSL_ctrl"' in source
+    # Small segments: full-size ones vanished on one of the pen's Wi-Fi networks.
+    assert "#define TCP_MSS 1200" in source
+    assert '#define PATH "/api/v3/plan/sauc/bigmodel_nostream"' in source
+    assert '#define RESOURCE "volc.seedasr.sauc.duration"' in source
+
+    magic = EAR.read_bytes()[:20]
+    assert magic[:4] == b"\x7fELF" and magic[4] == 2, "64-bit ELF"
+    assert int.from_bytes(magic[18:20], "little") == 183, "EM_AARCH64"
+    assert int.from_bytes(magic[16:18], "little") == 3, "ET_DYN, a shared object"
+
+
+@pytest.mark.skipif(
+    not (shutil.which("clang") and list((Path.home() / ".rustup").rglob("rust-lld"))),
+    reason="needs Apple clang and rust-lld, the toolchain the ear is built with",
+)
+def test_the_committed_ear_is_what_the_committed_source_builds(tmp_path):
+    for name in ["arkasr.c", "build_arkasr.sh"]:
+        shutil.copy(UNIFIED / name, tmp_path / name)
+    built = subprocess.run(
+        [str(tmp_path / "build_arkasr.sh")], capture_output=True, text=True, check=True
+    )
+
+    assert "ELF 64-bit LSB shared object, ARM aarch64" in built.stdout
+    assert (tmp_path / "arkasr.so").read_bytes() == EAR.read_bytes()
+
+
+def test_every_fixed_json_line_the_helpers_print_is_well_formed():
+    # The pages JSON.parse whatever the hook answers, so one missing brace in a
+    # helper's printf (stop-tts lost its "}" once) shows on the pen as a failure.
+    checked = 0
+    for name in [
+        "pen_cmd.sh",
+        "voice_once.sh",
+        "ask_once.sh",
+        "capture_once.sh",
+        "readaloud_once.sh",
+    ]:
+        helper = read(name)
+        for line in re.findall(r"printf '({[^'\n]*?)\\n'", helper):
+            if "%" in line:
+                continue
+            assert json.loads(line)["ok"] in (True, False), (name, line)
+            checked += 1
+    assert checked >= 8, checked
 
 
 def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():

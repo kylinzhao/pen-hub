@@ -1,13 +1,15 @@
 # Runs on the pen with $b holding the staged files in RAM. Nothing reaches flash
-# before all of this passes: the syntax of every script, the three binaries, the
+# before all of this passes: the syntax of every script, the binaries, the
 # castle assets, the recorder (a three-second recording made by its helper from
 # RAM, and the share server answering from RAM on the loopback and on the pen's
 # Wi-Fi address), and the engine (it starts, makes a tone, hears it, changes a
 # voice, and the pen's player and microphone take its bytes).
 sh -n "$b/dicpen" && echo "syntax ok: dicpen"
 for f in "$b"/*.sh; do sh -n "$f" && echo "syntax ok: ${f##*/}" || { echo "BAD SYNTAX: ${f##*/}"; exit 1; }; done
-hdr=$(head -c 4 "$b/libqthook.so" | od -An -tx1 | tr -d ' \n')
-[ "$hdr" = 7f454c46 ] && echo "ELF ok: libqthook.so ($(wc -c <"$b/libqthook.so" | tr -d ' ') bytes)" || { echo "BAD ELF: libqthook.so $hdr"; exit 1; }
+for lib in "$b"/*.so; do
+  hdr=$(head -c 4 "$lib" | od -An -tx1 | tr -d ' \n')
+  [ "$hdr" = 7f454c46 ] && echo "ELF ok: ${lib##*/} ($(wc -c <"$lib" | tr -d ' ') bytes)" || { echo "BAD ELF: ${lib##*/} $hdr"; exit 1; }
+done
 for bin in pentools sharehttpd; do
   hdr=$(head -c 20 "$b/$bin" | od -An -tx1 | tr -d ' \n')
   [ "$hdr" = 7f454c460201010000000000000000000200b700 ] && echo "ELF ok: $bin ($(wc -c <"$b/$bin" | tr -d ' ') bytes, aarch64)" || { echo "BAD ELF: $bin $hdr"; exit 1; }

@@ -1,5 +1,6 @@
 # file in this directory | path on the pen | mode
 # Written by make.sh from pen-unified/: do not edit by hand.
+arkasr.so | /userdata/vibewand/unified/arkasr.so | 755
 libqthook.so | /userdata/vibewand/unified/libqthook.so | 755
 pentools | /userdata/vibewand/unified/pentools | 755
 sharehttpd | /userdata/vibewand/unified/sharehttpd | 755
@@ -11,6 +12,7 @@ radio_hls.sh | /userdata/vibewand/unified/radio_hls.sh | 755
 readaloud_once.sh | /userdata/vibewand/unified/readaloud_once.sh | 755
 recorder_once.sh | /userdata/vibewand/unified/recorder_once.sh | 755
 speak_once.sh | /userdata/vibewand/unified/speak_once.sh | 755
+stop_speech.sh | /userdata/vibewand/unified/stop_speech.sh | 755
 tuner_once.sh | /userdata/vibewand/unified/tuner_once.sh | 755
 voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
 voicefx_once.sh | /userdata/vibewand/unified/voicefx_once.sh | 755

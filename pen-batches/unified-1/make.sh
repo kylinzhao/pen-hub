@@ -5,8 +5,8 @@
 # `tools/pen_batch.sh check unified-1` by itself; the manifest is written here
 # and not edited by hand.
 #
-# Shipped: libqthook.so, pentools and sharehttpd (built), every *.sh of
-# pen-unified except the Mac-side build.sh, share_build.sh and push_cloud_env.sh,
+# Shipped: every built library (libqthook.so, arkasr.so), pentools and sharehttpd,
+# every *.sh of pen-unified except the Mac-side build scripts and push_cloud_env.sh,
 # every *.qml, *.js, *.json and *.cfg, everything under data/, the share page
 # from the package as share-index.html, and the wrapper dicpen to its two
 # places. The batch's own four scripts stay.
@@ -28,6 +28,7 @@ mkdir -p "$HERE/data"
 
 missing() { echo "missing $1 (run $2)" >&2; exit 1; }
 [ -f "$SRC/libqthook.so" ] || missing pen-unified/libqthook.so pen-unified/build.sh
+[ -f "$SRC/arkasr.so" ] || missing pen-unified/arkasr.so pen-unified/build_arkasr.sh
 [ -f "$SRC/pentools/pentools" ] || missing pen-unified/pentools/pentools pen-unified/pentools/build.sh
 [ -f "$SRC/sharehttpd" ] || missing pen-unified/sharehttpd pen-unified/share_build.sh
 [ -f "$ROOT/src/pen_hub/share/index.html" ] || missing src/pen_hub/share/index.html "git checkout of it"
@@ -36,8 +37,13 @@ line() { echo "$1 | $2 | $3"; }
 {
   echo "# file in this directory | path on the pen | mode"
   echo "# Written by make.sh from pen-unified/: do not edit by hand."
-  line libqthook.so "$U/libqthook.so" 755
-  cp "$SRC/libqthook.so" "$HERE/libqthook.so"
+  # The built libraries: the hook and the plan's ear
+  for f in "$SRC"/*.so; do
+    [ -f "$f" ] || continue
+    n="$(basename "$f")"
+    line "$n" "$U/$n" 755
+    cp "$f" "$HERE/$n"
+  done
   line pentools "$U/pentools" 755
   cp "$SRC/pentools/pentools" "$HERE/pentools"
   line sharehttpd "$U/sharehttpd" 755
@@ -47,8 +53,8 @@ line() { echo "$1 | $2 | $3"; }
   cp "$ROOT/src/pen_hub/share/index.html" "$HERE/share-index.html"
   for f in "$SRC"/*.sh; do
     n="$(basename "$f")"
-    # build.sh and share_build.sh build their binaries here; push_cloud_env.sh is a Mac-side tool
-    case "$n" in build.sh | share_build.sh | push_cloud_env.sh) continue ;; esac
+    # build.sh, share_build.sh and build_arkasr.sh build their binaries here; push_cloud_env.sh is a Mac-side tool
+    case "$n" in build.sh | share_build.sh | build_arkasr.sh | push_cloud_env.sh) continue ;; esac
     line "$n" "$U/$n" 755
     cp "$f" "$HERE/$n"
   done
@@ -70,7 +76,7 @@ line() { echo "$1 | $2 | $3"; }
   line dicpen /userdata/vibewand/dicpen 755
   cp "$ROOT/pen-scripts/dicpen" "$HERE/dicpen"
 } >"$HERE/manifest"
-chmod 755 "$HERE"/*.sh "$HERE/libqthook.so" "$HERE/pentools" "$HERE/sharehttpd" "$HERE/dicpen"
+chmod 755 "$HERE"/*.sh "$HERE"/*.so "$HERE/pentools" "$HERE/sharehttpd" "$HERE/dicpen"
 chmod 644 "$HERE"/*.qml "$HERE"/*.js "$HERE"/*.json "$HERE"/*.cfg "$HERE/share-index.html" 2>/dev/null || true
 find "$HERE/data" -type f -exec chmod 644 {} +
 echo "unified-1 filled: $(grep -cvE '^(#|$)' "$HERE/manifest") manifest lines"

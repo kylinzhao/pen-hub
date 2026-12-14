@@ -6,8 +6,8 @@
 #   Away from home (203 unreachable, GLM_API_KEY in cloud.env): captures a JPEG
 #     directly with gst-launch-1.0 jpegenc (~1 s, ~40 KB) and calls GLM Vision
 #     (glm-4.6v on open.bigmodel.cn/api/paas/v4/chat/completions) directly over Wi-Fi.
-#   Speaks the recognized text offline through `vibewandd --tts-test` (sgxserver_tts
-#   + aplay) and prints one line of JSON for CapturePage.qml.
+#   Speaks the recognized text through speak_once.sh (the plan's voice when it
+#   answers, else the pen's own) and prints one line of JSON for CapturePage.qml.
 set -u
 
 VW_DIR=/userdata/vibewand
@@ -17,7 +17,6 @@ DEVICE=/dev/video1
 LED=/sys/class/leds/camera-led/brightness
 LAMP=210
 FRAME_BYTES=460800
-TTS_BIN="$VW_DIR/vibewandd"
 LAST_TEXT="$WORK/last.txt"
 CLOUD_ENV="${PEN_HUB_CLOUD_ENV:-$VW_DIR/cloud.env}"
 
@@ -30,18 +29,11 @@ if [ -r "$CLOUD_ENV" ]; then
     . "$CLOUD_ENV"
 fi
 
-stop_tts() {
-    killall -q aplay 2>/dev/null || true
-    for p in $(ps -ef | awk '$9 == "--tts-test" || $10 ~ /speak_once[.]sh$/ {print $2}'); do
-        kill "$p" 2>/dev/null || true
-    done
-}
-
 speak_async() {
     txt="$1"
     [ -n "$txt" ] || return 0
     [ -x "$UNIFIED/speak_once.sh" ] || return 0
-    stop_tts
+    sh "$UNIFIED/stop_speech.sh"
     "$UNIFIED/speak_once.sh" "$txt" >/dev/null 2>&1 </dev/null &
 }
 
@@ -56,7 +48,7 @@ emit_json() {
 cmd="${1:-capture}"
 case "$cmd" in
     stop)
-        stop_tts
+        sh "$UNIFIED/stop_speech.sh"
         printf '{"ok":true}\n'
         exit 0
         ;;
