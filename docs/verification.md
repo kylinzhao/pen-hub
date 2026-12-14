@@ -5,12 +5,12 @@ Every entry below carries its time on the dev Mac's clock (CST), what was measur
 that reproduces it. An entry exists only after the check ran. Evidence files are in `docs/evidence/`, named
 with the time they were taken.
 
-## State at 2026-12-14 08:18
+## State at 2026-12-14 09:42
 
 | # | Requirement | State | What holds now / what is still needed by hand |
 | --- | --- | --- | --- |
-| R1 | Scan and look up | NOT VERIFIED (wiring ready) | `launcher-1` and `services-1` are live on the pen (`dicpen` pid 8357, `qmlscene` pid 8431). Needs hands on the pen: tap 查词典, scan 5 English words (check meaning + auto pronunciation) and 1 Chinese sentence on video. |
-| R2 | The function list is the home screen | PARTIAL (off-screen verified; V2 art in progress) | `launcher-1` runs fullscreen on the pen with zero QML errors; all 8 pages rendered off-screen (`docs/evidence/2026-12-14T0756-launcher1-*.png`) and live `words`/`history` pulled from 203 (`2026-12-14T0805-launcher1-{words,history}-live.png`). Needs hands on the pen: tap all 9 items on video, plus apply the V2 城堡夜景 batch (`launcher-2`) once confirmed. |
+| R1 | Scan and look up | NOT VERIFIED (wiring ready) | `launcher-1` and `services-1` are live on the pen (`dicpen` pid 8357; at 09:21 the owner tapped 查词典 and switched into stock mode, `/oem/bin/dicpen` pid 4104, `watch-return` pid 4105). Needs hands on the pen: scan 5 English words (check meaning + auto pronunciation) and 1 Chinese sentence on video. |
+| R2 | The function list is the home screen | PARTIAL (V2 castle-at-night ready for pen batch `launcher-2`) | `launcher-1` runs on the pen (`2026-12-14T0756-launcher1-*.png` + live `words`/`history` from 203). V2 城堡夜景 (`pen-batches/launcher-2/`, `Main.qml` 44.7 KB + 8 PNGs 38.8 KB total) passed `tools/pen_batch.sh check launcher-2` in pen RAM with **0 errors / 0 warnings** (09:38) and rendered 6 crisp pages on the real pen's Qt 5.9.4 (`docs/evidence/2026-12-14T0938-launcher2-*.png`). Awaits owner confirmation to apply `launcher-2`, then tap all 9 items on video. |
 | R3 | 问百科 and AI 聊天 | PARTIAL (pen->203->Hermes wire verified) | Cap raised to 200 chars per owner ruling (2026-12-14). Real-pen probe via `/etc/hosts` -> `http://tr.teemo.cn/api/little/timo/qa` -> 203 -> Hermes answered in 9 s (139 chars, plain kid-friendly Chinese). TTS MP3 (`zh-cmn-Hans-CN`, female) returned HTTP 200 (14,112 B, 6 s). Needs hands on the pen: 10 问百科 + 10 AI 聊天 spoken questions, video, listening for female voice, and N2 stock-app patience. |
 | R4 | Conversation translation | PARTIAL (pen->203->Hermes TLS wire verified) | Real-pen probe via `/etc/hosts` + trusted root CA -> `https://api.zhiyin.sogou.com/apis/mt/v1/translate_text` -> 203 -> Hermes succeeded for zh->en (4 s), zh->ja (3 s), zh->fr (4 s) after fixing session isolation (`60906e5`); TTS MP3 for zh/en/ja/fr all HTTP 200 in 1–6 s; faster-whisper heard French on 203 in 1.9 s (warm 1.3 s). Needs hands on the pen: 5 zh, 5 en, 1 ja, 1 fr spoken translations. |
 | R5 | Word book, history and the backend | PARTIAL (sync, login, search, exports verified) | `sync_lookups.sh` on the pen pushed 10 real SQLite rows (`1..10`) to `192.168.50.203:8790/api/pen/lookups` (07:58:12). Owner passphrase set on 203; real login (`POST /login`), `/words`, `/history`, search (`?q=ove`, `?q=ev`), and CSV/XLSX exports (`/api/{words,history}/export.{csv,xlsx}`) all verified HTTP 200 on 203 (08:03–08:10). Needs hands on the pen: scan 10 fresh words and confirm they appear and export. |
@@ -20,11 +20,7 @@ with the time they were taken.
 | R9 | The brain is down | NOT VERIFIED (e2e verified) | 28 s turn budget in hub and failure sentences in gateway proven in automated tests. Needs live test: stop Hermes on 203, ask once on the pen, confirm graceful failure and recovery after Hermes returns. |
 | R10 | Read a line through the camera | NOT VERIFIED (helper polling 203) | `capture_helper.sh` (pid 8390) is actively long-polling `192.168.50.203:8790/api/pen/capture/wait`. Needs hands on the pen: point tip at printed Chinese (3x) and English (3x) text, measure N8 field of view, record video + captured frames. |
 
-`uv run pytest`: **476 passed** (0 deselected, 0 failed) at `bc1ef54` (07:57) after applying the owner's
-rulings (200-char answer cap, removing the stale `launcher:capture` ignored-id check, migrating the e2e rig to
-`turn_budget_s` and deleting `hermes_timeout_s`), plus **7 passed** in `test_revival_translate.py` including
-the new stateless-translation regression test (`60906e5`, total 477 tests). `uv run ruff check`: all checks
-passed. Trunk `poteto/next` merged integration and pushed to `origin/main` at `66747da`.
+`uv run pytest`: **487 passed** (0 deselected, 0 failed) on merged `poteto/integration` (including `poteto/magic-ui` V2 castle-at-night QML + asset + batch checks); `scripts/qml_syntax_check.sh pen-ui/Main.qml`: all 83 checks passed; `uv run ruff check`: all checks passed. Trunk `poteto/next` merged integration and pushed to `origin/main`.
 
 ## The server (R8, server half + live checks)
 
