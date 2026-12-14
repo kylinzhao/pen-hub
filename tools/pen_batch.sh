@@ -138,14 +138,16 @@ mac_backup() {
     if [ "$how" = wifi ]; then
       rm -f "$PULL_DIR/$name--$bn"
       sh_ "[ -e ${REMOTE[$i]} ] && curl -4 -s -m 60 --data-binary @${REMOTE[$i]} http://$MAC_IP:9072/$name--$bn >/dev/null; echo done" >/dev/null
-      [ -f "$PULL_DIR/$name--$bn" ] && cp "$PULL_DIR/$name--$bn" "$MAC_BACKUPS/$name/$bn"
+      [ -e "$MAC_BACKUPS/$name/$bn" ] || [ ! -f "$PULL_DIR/$name--$bn" ] || cp "$PULL_DIR/$name--$bn" "$MAC_BACKUPS/$name/$bn"
       continue
     fi
     have=$(sh_ "[ -e ${REMOTE[$i]} ] && { wc -c <${REMOTE[$i]} | tr -d ' '; sha256sum ${REMOTE[$i]} | cut -c1-64; }")
     [ -n "$have" ] || continue
     [ "${have%%$'\n'*}" -le "$MAX_USB_BYTES" ] \
       || die "${REMOTE[$i]} is ${have%%$'\n'*} bytes on the pen, over the USB limit: the pen and this Mac need one network. Nothing was written"
-    rm -f "$MAC_BACKUPS/$name/$bn"
+    # As on the pen: the first copy of a file is kept, so a batch applied again
+    # never replaces the pre-batch original with its own earlier version.
+    [ -e "$MAC_BACKUPS/$name/$bn" ] && continue
     bounded 60 "$ADB" -s "$SERIAL" pull "${REMOTE[$i]}" "$MAC_BACKUPS/$name/$bn" \
       || die "could not pull ${REMOTE[$i]} over USB: nothing was written"
     sum=${have##*$'\n'}

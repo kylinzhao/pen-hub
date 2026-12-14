@@ -91,6 +91,10 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `GET /api/pen/capture/wait` | The pen's helper asking for a photo to take. Held open for up to `capture_wait_s`, then `{"id": "..."}` when a capture is waiting, or 204 when none is |
 | `POST /api/pen/capture/<id>` | One NV12 frame of 640 by 480 for that capture, 460,800 bytes. Answers `{"ok": true, "chars": n}` with the characters read in it, or 410 once the capture is over |
 | `POST /api/pen/read-photo` | One NV12 frame of 640 by 480, 460,800 bytes, and the text read in it, in one request: ` {"ok": true, "text": "..."}` , or `{"ok": false, "text": "", "error": "empty"}`. The 识图朗读 page of the unified system uses it; 422 for any other size |
+| `POST /api/pen/transcribe` | One WAV from the pen's microphone. Answers `{"ok": true, "text": "what was heard"}` |
+| `POST /api/pen/ask` | `{"text": "the question"}`. Hermes first, the fallback after, the conversation kept. Answers `{"ok": true, "text": "the answer"}` |
+| `POST /api/pen/voice-ask` | One WAV: heard, then answered like `/api/pen/ask`, with `question` added |
+| `POST /api/pen/voice-memo` | One WAV: heard and filed as a memo. Honours `Idempotency-Key`. Answers `{"ok": true, "id", "text"}` |
 | `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` and `/api/memos/` |
@@ -264,27 +268,47 @@ is started with `libqthook.so` preloaded. The hook answers the app's one
 page of the stock page stack. Nothing of the factory app changes on disk, and
 without the two environment variables the app runs as it always did.
 
+The hook also serves `127.0.0.1:18791` for our pages: `POST /<verb>` runs
+`pen_cmd.sh <verb>` off the Qt thread and answers its output as JSON. A request
+body (a question, or a WAV from the pen's microphone) is written to a file first,
+so no child's words pass through a shell.
+
 | Tile | What happens |
 | --- | --- |
-| 查词典, 对话翻译, AI 聊天 (问百科), 生词本, 历史记录, 设置 | `PenSettings.pageStack.pushPage(...)`: the stock page opens on the same stack, and its back button returns to the castle. No second process |
-| 识图朗读 | `CapturePage.qml` on the same stack. Its button asks `127.0.0.1:18791`, a small server in the hook, which runs `capture_once.sh`: the lamp goes on, `/dev/video1` gives four NV12 frames, the last one goes to `POST /api/pen/read-photo`, and the text comes back and is read aloud on the pen by `vibewandd --tts-test` |
-| 语音速记, 朗读 | Not in this system yet. The tile says so |
+| 查词典, 对话翻译, 生词本, 历史记录, 设置 | `PenSettings.pageStack.pushPage(...)`: the stock page opens on the same stack, and its back button returns to the castle. No second process |
+| 识图朗读 | `CapturePage.qml`. `capture_once.sh`: the lamp goes on and the camera gives a frame. At home the frame goes to `POST /api/pen/read-photo` (Vision on the server). Away from home, with `cloud.env` on the pen, it becomes a JPEG on the pen (`gst-launch-1.0 jpegenc`) and goes to GLM's vision model |
+| AI 聊天 | `ChatPage.qml`. Hold the button and talk: `arecord` on the pen, the WAV to `POST /api/pen/voice-ask` at home. Away from home the WAV goes to GLM's transcriptions API and the words to `ask_once.sh`: GLM with a `web_search` tool on Tencent WSA SearchPro, used only when the model asks. Four ready questions work on any network |
+| 语音速记 | `MemoPage.qml`. Hold and talk; the WAV goes to `POST /api/pen/voice-memo` and is filed. Needs the home hub |
+| 朗读 | `ReadaloudPage.qml`. The texts pushed on the owner's 推送朗读 page, newest first; a tap reads one whole on the pen. Needs the home hub |
 
-`capture_once.sh` reads `api_url` and `api_token` from the pen's `config.json`,
-so it needs the hub, and the home server needs `POST /api/pen/read-photo`
-(release `f759f57` or later). Without a hub it says 没有连上家里服务器.
+What the pen says comes from its own offline voice through `speak_once.sh`,
+sentence by sentence. Measured on the pen: 20 characters take 6 s (4 s of
+sound), 54 characters 14 s (11 s of sound), so a 200-character answer is a
+minute and a half of speech. The text is on the screen at once.
+
+Keys stay off the repository: `pen-unified/push_cloud_env.sh` writes
+`/userdata/vibewand/cloud.env` (mode 600) from `.audit/203/glm-direct.env` and
+`.audit/203/wsa-search.env`. GLM's transcriptions model answered “余额不足” on
+2026-12-14 with the owner's key, so away from home the pen cannot hear speech
+until that is paid for; at home the hub's own recogniser does it.
+
+The hub's side for these pages: `POST /api/pen/read-photo` (one NV12 frame, the
+text read in it), `POST /api/pen/transcribe` (one WAV, the text heard),
+`POST /api/pen/ask` (`{"text": "the question"}`, answered by Hermes first and
+the fallback after, with the conversation kept), `POST /api/pen/voice-ask` (a
+WAV, heard then answered) and `POST /api/pen/voice-memo` (a WAV, filed).
 
 - Build the hook on a Mac: `pen-unified/build.sh` (Apple clang with
   `--target=aarch64-linux-gnu` and no headers, linked by rust-lld). The
   committed `libqthook.so` is that build, and a test rebuilds it and compares.
-- Put it on the pen: `tools/pen_batch.sh plan unified-1`, then `check`, then
-  `apply`. The batch also replaces the wrapper, which then boots into the stock
-  app with the hook, and falls back to the wand launcher whenever
+- Put it on the pen: `tools/pen_batch.sh check unified-1`, then `apply`. The
+  batch also replaces the wrapper, which then boots into the stock app with the
+  hook, and falls back to the wand launcher whenever
   `/userdata/vibewand/unified/libqthook.so` or `CastleRoot.qml` is missing.
   The hardware gestures still open the wand launcher.
 - Take it off: `tools/pen_batch.sh rollback unified-1`.
 
-Measured on the real pen on 2026-12-14, from RAM: `docs/verification.md`.
+Measured on the real pen on 2026-12-14, from RAM and then from flash: `docs/verification.md`.
 
 ## The pen's function list
 
@@ -394,7 +418,7 @@ hub sent that falls outside the contract.
 | `tests/contracts/` | The contract against cited upstream lines |
 | `tests/sim/` | The rig proving it can pass a good host and fail a bad one |
 | `tests/e2e/` | The requirements, each as a test that can pass or fail |
-| `pen-unified/` | The single system: `qt_load_hook.c` and its build, `CastleRoot.qml`, `CastleHome.qml`, `CapturePage.qml`, `capture_once.sh` |
+| `pen-unified/` | The single system: `qt_load_hook.c` and its build, the castle root, our four pages (`CapturePage`, `ChatPage`, `MemoPage`, `ReadaloudPage`), and the helpers the hook runs: `pen_cmd.sh`, `capture_once.sh`, `ask_once.sh`, `voice_once.sh`, `speak_once.sh`, `readaloud_once.sh` |
 | `docs/brief.md` | The requirements and how to develop against them |
 | `docs/research/` | What was read and measured: pen protocol, revival gateway, Hermes, Home Assistant |
 

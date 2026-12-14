@@ -75,7 +75,13 @@ from pen_hub.records import (
     lookups_from_json,
     pen_lookups_from_json,
 )
-from pen_hub.turns import run_memo_turn, run_voice_turn
+from pen_hub.turns import (
+    BRAIN_DOWN,
+    MAX_HISTORY_MESSAGES,
+    fit_answer,
+    run_memo_turn,
+    run_voice_turn,
+)
 
 log = logging.getLogger(__name__)
 
@@ -141,6 +147,8 @@ class Hub:
         self._lookups = JsonlLookupStore(settings.lookups_path)
         self._readalouds = JsonlReadAloudStore(settings.readaloud_path)
         self._captures = capture.CaptureQueue()
+        # The conversation of the unified pen pages' /api/pen/ask, as /api/pen/ask left it.
+        self._unified_history: list[ChatTurn] = []
         self._pen_handlers: dict[type, Callable[[PenSession, wand.PenMessage], Awaitable[None]]] = {
             wand.Hello: self._on_hello,
             wand.Heartbeat: self._on_heartbeat,
@@ -186,6 +194,10 @@ class Hub:
         self._router.add("GET", "/api/pen/capture/wait", self._api_capture_wait)
         self._router.add("POST", "/api/pen/capture/*", self._api_capture_photo)
         self._router.add("POST", "/api/pen/read-photo", self._api_read_photo)
+        self._router.add("POST", "/api/pen/transcribe", self._api_transcribe)
+        self._router.add("POST", "/api/pen/ask", self._api_ask)
+        self._router.add("POST", "/api/pen/voice-memo", self._api_voice_memo)
+        self._router.add("POST", "/api/pen/voice-ask", self._api_voice_ask)
         self._router.add("GET", "/api/words", self._api_words)
         self._router.add("GET", "/api/history", self._api_history)
         self._router.add("GET", "/api/words/export.csv", self._api_words_csv)
@@ -599,6 +611,70 @@ class Hub:
         if len(text) < capture.MIN_READ_CHARS:
             return Response.json(200, {"ok": False, "text": "", "error": "empty"})
         return Response.json(200, {"ok": True, "text": text})
+
+    async def _api_transcribe(self, request: Request) -> Response:
+        """The unified pen pages' ear: one WAV from the pen's `arecord`, answered
+        with what the hub's recogniser heard in it. Empty text when it heard nothing."""
+        if not request.body:
+            return Response.json(422, {"error": "empty audio"})
+        try:
+            text = (await self._asr.transcribe(request.body)).strip()
+        except ValueError as problem:
+            return Response.json(422, {"error": str(problem)})
+        return Response.json(200, {"ok": bool(text), "text": text})
+
+    async def _answer_question(self, question: str) -> dict:
+        """One question answered the way a push-to-talk turn is: the same brain
+        (Hermes first, the fallback after), the same cut to `answer_max_chars`,
+        and the answer, not an exception, when the brain is down."""
+        history = self._unified_history
+        try:
+            async with asyncio.timeout(self.settings.turn_budget_s):
+                pieces = [piece async for piece in self._agent.ask(list(history), question)]
+            answer = fit_answer("".join(pieces), self.settings.answer_max_chars)
+            if not answer:
+                raise ValueError("the agent returned nothing to say")
+        except Exception:
+            log.warning("unified ask failed", exc_info=True)
+            return {"ok": False, "text": BRAIN_DOWN, "error": "brain_down"}
+        history.append(ChatTurn(role="user", content=question))
+        history.append(ChatTurn(role="assistant", content=answer))
+        del history[:-MAX_HISTORY_MESSAGES]
+        return {"ok": True, "text": answer}
+
+    async def _api_ask(self, request: Request) -> Response:
+        question = _json_body(request.body).get("text", "")
+        if not isinstance(question, str) or not question.strip():
+            return Response.json(422, {"error": 'the body is {"text": "the question"}'})
+        return Response.json(200, await self._answer_question(question.strip()))
+
+    async def _api_voice_ask(self, request: Request) -> Response:
+        """The pen's hold-to-talk: one WAV, heard here, then answered like /api/pen/ask."""
+        if not request.body:
+            return Response.json(422, {"error": "empty audio"})
+        try:
+            question = (await self._asr.transcribe(request.body)).strip()
+        except ValueError as problem:
+            return Response.json(422, {"error": str(problem)})
+        if not question:
+            return Response.json(200, {"ok": False, "text": "", "error": "no_speech"})
+        answered = await self._answer_question(question)
+        answered["question"] = question
+        return Response.json(200, answered)
+
+    async def _api_voice_memo(self, request: Request) -> Response:
+        """Transcribe one pen WAV and file it as a memo (honouring Idempotency-Key)."""
+        if not request.body:
+            return Response.json(422, {"error": "empty audio"})
+        try:
+            text = (await self._asr.transcribe(request.body)).strip()
+        except ValueError as problem:
+            return Response.json(422, {"error": str(problem)})
+        if not text:
+            return Response.json(200, {"ok": False, "text": "", "error": "no_speech"})
+        key = request.headers.get("idempotency-key", "").strip()
+        memo = await (self._file_once(key, text) if key else self._memos.add(text, source="pen"))
+        return Response.json(200, {"ok": True, "id": memo.id, "text": memo.text})
 
     async def _api_readaloud(self, request: Request) -> Response:
         pushed = await self._readalouds.recent()

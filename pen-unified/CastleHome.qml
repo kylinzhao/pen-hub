@@ -1,6 +1,6 @@
 // CastleHome.qml: V2 城堡夜景 as the native home screen of /oem/bin/dicpen.
-// Every stock function opens directly on PenSettings.pageStack with zero mode switch;
-// 识图朗读 opens CapturePage.qml in the same process.
+// Stock functions open on PenSettings.pageStack with no mode switch; 识图朗读,
+// AI 聊天, 语音速记 and 朗读 open our own pages on the same stack.
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/AppUI"
@@ -15,19 +15,18 @@ Item {
     height: AppTheme.currentTheme.var_screen_height
     property bool slidePopEnabled: false
     property bool hideStockStatusBar: true
-    property string noticeText: ""
 
     // key, label, x, y, w, h, fontSize, labelCenterY (relative to tile), actionKind, stockPageId
     readonly property var tiles: [
-        ["dict",      "查词典",   0,   0,   130, 82, 20, 24, "stock",   PenSettings.page_dictionary_main],
-        ["translate", "对话翻译", 130, 0,   95,  82, 16, 71, "stock",   PenSettings.page_dialogue_trans],
-        ["capture",   "识图朗读", 225, 0,   95,  82, 16, 71, "capture", 0],
-        ["chat",      "AI 聊天",  0,   82,  130, 44, 16, 33, "stock",   PenSettings.page_ask_wiki],
-        ["memo",      "语音速记", 130, 82,  95,  44, 16, 33, "soon",    0],
-        ["read",      "朗读",     225, 82,  95,  44, 16, 33, "soon",    0],
-        ["words",     "生词本",   0,   126, 130, 44, 16, 33, "stock",   PenSettings.page_new_words_book],
-        ["history",   "历史记录", 130, 126, 95,  44, 16, 33, "stock",   PenSettings.page_history],
-        ["settings",  "设置",     225, 126, 95,  44, 16, 33, "stock",   PenSettings.page_sys_settings]
+        ["dict",      "查词典",   0,   0,   130, 82, 20, 24, "stock", PenSettings.page_dictionary_main],
+        ["translate", "对话翻译", 130, 0,   95,  82, 16, 71, "stock", PenSettings.page_dialogue_trans],
+        ["capture",   "识图朗读", 225, 0,   95,  82, 16, 71, "page",  "CapturePage.qml"],
+        ["chat",      "AI 聊天",  0,   82,  130, 44, 16, 33, "page",  "ChatPage.qml"],
+        ["memo",      "语音速记", 130, 82,  95,  44, 16, 33, "page",  "MemoPage.qml"],
+        ["read",      "朗读",     225, 82,  95,  44, 16, 33, "page",  "ReadaloudPage.qml"],
+        ["words",     "生词本",   0,   126, 130, 44, 16, 33, "stock", PenSettings.page_new_words_book],
+        ["history",   "历史记录", 130, 126, 95,  44, 16, 33, "stock", PenSettings.page_history],
+        ["settings",  "设置",     225, 126, 95,  44, 16, 33, "stock", PenSettings.page_sys_settings]
     ]
 
     Image {
@@ -152,7 +151,6 @@ Item {
                 color: "#ffe9ad"
                 style: Text.Outline
                 styleColor: "#0a0d22"
-                opacity: tile[8] === "soon" ? 0.55 : 1.0
             }
 
             MouseArea {
@@ -161,42 +159,11 @@ Item {
                 onClicked: {
                     if (tile[8] === "stock") {
                         PenSettings.pageStack.pushPage(tile[9])
-                    } else if (tile[8] === "capture") {
-                        PenSettings.pageStack.push(Qt.resolvedUrl("CapturePage.qml"))
                     } else {
-                        home.noticeText = tile[1] + "：下一步接入，无需切系统"
-                        noticeTimer.restart()
+                        PenSettings.pageStack.push(Qt.resolvedUrl(tile[9]))
                     }
                 }
             }
         }
-    }
-
-    Rectangle {
-        visible: home.noticeText !== ""
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 8
-        width: noticeLabel.implicitWidth + 20
-        height: 24
-        radius: 12
-        color: "#ee0a0d22"
-        border.color: "#ffd35e"
-        border.width: 1
-
-        Text {
-            id: noticeLabel
-            anchors.centerIn: parent
-            text: home.noticeText
-            font.pixelSize: 12
-            font.bold: true
-            color: "#ffe9ad"
-        }
-    }
-
-    Timer {
-        id: noticeTimer
-        interval: 2200
-        onTriggered: home.noticeText = ""
     }
 }

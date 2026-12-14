@@ -235,7 +235,7 @@ while :; do
             if [ -r "${VW_DIR}/unified/libqthook.so" ] && [ -r "${VW_DIR}/unified/CastleRoot.qml" ]; then
                 LD_PRELOAD="${VW_DIR}/unified/libqthook.so" \
                 PEN_HUB_UNIFIED_QML="${VW_DIR}/unified/CastleRoot.qml" \
-                PEN_HUB_CAPTURE_CMD="${VW_DIR}/unified/capture_once.sh" \
+                PEN_HUB_CAPTURE_CMD="${VW_DIR}/unified/pen_cmd.sh" \
                 /oem/bin/dicpen "$@"
             else
                 /oem/bin/dicpen "$@"

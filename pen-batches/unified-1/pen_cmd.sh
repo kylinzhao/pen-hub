@@ -1,0 +1,54 @@
+#!/bin/sh
+# pen_cmd.sh <verb> — the one command libqthook.so runs for every request of our
+# QML pages on 127.0.0.1:18791. A request body, when there is one, is already in
+# /tmp/vibewand-pen-cmd/<verb>.in (a question as UTF-8 text, or an entry id).
+#
+#   health                          {"ok":true}
+#   capture | replay | stop         capture_once.sh (识图朗读)
+#   ask                             ask_once.sh with the typed question
+#   voice-start | voice-ask | voice-memo   voice_once.sh (the pen's microphone)
+#   readaloud                       readaloud_once.sh: newest pushed texts
+#   readaloud-read                  readaloud_once.sh: speak one pushed text
+#   stop-tts                        silence the pen
+set -u
+
+VW_DIR=/userdata/vibewand
+# The helpers sit beside this script, wherever the wrapper installed them.
+UNIFIED="$(cd "$(dirname "$0")" && pwd)"
+WORK=/tmp/vibewand-pen-cmd
+mkdir -p "$WORK" 2>/dev/null
+
+verb="${1:-health}"
+case "$verb" in
+    health)
+        printf '{"ok":true}\n'
+        ;;
+    capture|replay|stop)
+        exec "$UNIFIED/capture_once.sh" "$verb"
+        ;;
+    ask)
+        if [ -s "$WORK/ask.in" ]; then
+            exec "$UNIFIED/ask_once.sh" "$(cat "$WORK/ask.in")"
+        fi
+        printf '{"ok":false,"text":"","searched":false,"error":"empty_question"}\n'
+        ;;
+    voice-start|voice-ask|voice-memo)
+        exec "$UNIFIED/voice_once.sh" "$verb"
+        ;;
+    readaloud)
+        exec "$UNIFIED/readaloud_once.sh" list
+        ;;
+    readaloud-read)
+        exec "$UNIFIED/readaloud_once.sh" read
+        ;;
+    stop-tts)
+        killall -q aplay 2>/dev/null || true
+        for p in $(ps -ef | awk '$9 == "--tts-test" || $10 ~ /speak_once[.]sh$/ {print $2}'); do
+            kill "$p" 2>/dev/null || true
+        done
+        printf '{"ok":true}\n'
+        ;;
+    *)
+        printf '{"ok":false,"error":"unknown_verb"}\n'
+        ;;
+esac
