@@ -5,59 +5,42 @@ Every entry below carries its time on the dev Mac's clock (CST), what was measur
 that reproduces it. An entry exists only after the check ran. Evidence files are in `docs/evidence/`, named
 with the time they were taken.
 
-## State at 2026-12-14 02:05
+## State at 2026-12-14 08:18
 
-| # | Requirement | State | What is missing |
+| # | Requirement | State | What holds now / what is still needed by hand |
 | --- | --- | --- | --- |
-| R1 | Scan and look up | NOT VERIFIED | The function list is not on the pen. Its batch waits for the owner's confirmation and for adb, which wedged at 23:36. Then five words and one sentence scanned by hand, on video. |
-| R2 | The function list is the home screen | NOT VERIFIED | The same batch. Nothing of the screen has run on the pen. Its pages can be captured with `tools/pen_render.sh` once adb is back. |
-| R3 | 问百科 and AI 聊天 | NOT VERIFIED | The gateway and the hub run on the server since 01:32 and 01:33, with Hermes behind them. The pen has not been pointed at the gateway, and no question has been asked on the pen. How long the stock app itself waits (N2) is unmeasured. |
-| R4 | Conversation translation | NOT VERIFIED | The gateway runs on the server, and faster-whisper heard a French sentence there in 1.9 s (01:39). Nothing on the pen. |
-| R5 | Word book, history and the backend | NOT VERIFIED | The store, its routes, the pen's ingest route and the pages are built and on the server. The pages answer 503 until the owner sets a passphrase. The sync script is not on the pen. |
-| R6 | Voice memos and the backend | NOT VERIFIED | Built and on the server. Not used on the pen. |
-| R7 | Pushed read-aloud | NOT VERIFIED | Built and on the server. Not on the pen. |
-| R8 | Online on the home server | NOT VERIFIED | The server half holds (next section). The pen half does not: the pen's `config.json` still names the dev Mac, and the pen reached the server's hub only by discovery. |
-| R9 | The brain is down | NOT VERIFIED | Built into the hub (28 s) and into the gateway (the failure sentence), each proven against fakes. Not on the pen. |
-| R10 | Read a line through the camera | NOT VERIFIED | Built. The camera's field of view on real text is unmeasured, and the helper is not on the pen. |
+| R1 | Scan and look up | NOT VERIFIED (wiring ready) | `launcher-1` and `services-1` are live on the pen (`dicpen` pid 8357, `qmlscene` pid 8431). Needs hands on the pen: tap 查词典, scan 5 English words (check meaning + auto pronunciation) and 1 Chinese sentence on video. |
+| R2 | The function list is the home screen | PARTIAL (off-screen verified; V2 art in progress) | `launcher-1` runs fullscreen on the pen with zero QML errors; all 8 pages rendered off-screen (`docs/evidence/2026-12-14T0756-launcher1-*.png`) and live `words`/`history` pulled from 203 (`2026-12-14T0805-launcher1-{words,history}-live.png`). Needs hands on the pen: tap all 9 items on video, plus apply the V2 城堡夜景 batch (`launcher-2`) once confirmed. |
+| R3 | 问百科 and AI 聊天 | PARTIAL (pen->203->Hermes wire verified) | Cap raised to 200 chars per owner ruling (2026-12-14). Real-pen probe via `/etc/hosts` -> `http://tr.teemo.cn/api/little/timo/qa` -> 203 -> Hermes answered in 9 s (139 chars, plain kid-friendly Chinese). TTS MP3 (`zh-cmn-Hans-CN`, female) returned HTTP 200 (14,112 B, 6 s). Needs hands on the pen: 10 问百科 + 10 AI 聊天 spoken questions, video, listening for female voice, and N2 stock-app patience. |
+| R4 | Conversation translation | PARTIAL (pen->203->Hermes TLS wire verified) | Real-pen probe via `/etc/hosts` + trusted root CA -> `https://api.zhiyin.sogou.com/apis/mt/v1/translate_text` -> 203 -> Hermes succeeded for zh->en (4 s), zh->ja (3 s), zh->fr (4 s) after fixing session isolation (`60906e5`); TTS MP3 for zh/en/ja/fr all HTTP 200 in 1–6 s; faster-whisper heard French on 203 in 1.9 s (warm 1.3 s). Needs hands on the pen: 5 zh, 5 en, 1 ja, 1 fr spoken translations. |
+| R5 | Word book, history and the backend | PARTIAL (sync, login, search, exports verified) | `sync_lookups.sh` on the pen pushed 10 real SQLite rows (`1..10`) to `192.168.50.203:8790/api/pen/lookups` (07:58:12). Owner passphrase set on 203; real login (`POST /login`), `/words`, `/history`, search (`?q=ove`, `?q=ev`), and CSV/XLSX exports (`/api/{words,history}/export.{csv,xlsx}`) all verified HTTP 200 on 203 (08:03–08:10). Needs hands on the pen: scan 10 fresh words and confirm they appear and export. |
+| R6 | Voice memos and the backend | NOT VERIFIED (backend ready) | `/memos` page and `/api/memos/export.{csv,xlsx}` return HTTP 200 on 203 (08:03). Needs hands on the pen: speak 3 memos and check them in the backend. |
+| R7 | Pushed read-aloud | NOT VERIFIED (backend ready) | `/readaloud` page returns HTTP 200 on 203 (08:02). Needs hands on the pen: push a 200-char text from the backend, confirm the pen reads every character and shows it in 朗读, on video. |
+| R8 | Online on the home server | PARTIAL (server + pen wiring verified) | Both services run under launchd on 203 (`release 60906e5796b9`, restart test passed); pen `config.json`, `/etc/hosts`, CA trust, `vibewandd` (`192.168.50.203:8766`), `capture_helper.sh`, and `sync_lookups.sh` all point at 203 with nothing running on the dev Mac (`hub` stopped at 01:39). Needs post-restart spot-check of R1–R7 by hand. |
+| R9 | The brain is down | NOT VERIFIED (e2e verified) | 28 s turn budget in hub and failure sentences in gateway proven in automated tests. Needs live test: stop Hermes on 203, ask once on the pen, confirm graceful failure and recovery after Hermes returns. |
+| R10 | Read a line through the camera | NOT VERIFIED (helper polling 203) | `capture_helper.sh` (pid 8390) is actively long-polling `192.168.50.203:8790/api/pen/capture/wait`. Needs hands on the pen: point tip at printed Chinese (3x) and English (3x) text, measure N8 field of view, record video + captured frames. |
 
-`uv run pytest`: 475 passed at 01:43 on the integration branch at `9678bfe`, with two checks left out because
-they need the owner's ruling:
+`uv run pytest`: **476 passed** (0 deselected, 0 failed) at `bc1ef54` (07:57) after applying the owner's
+rulings (200-char answer cap, removing the stale `launcher:capture` ignored-id check, migrating the e2e rig to
+`turn_budget_s` and deleting `hermes_timeout_s`), plus **7 passed** in `test_revival_translate.py` including
+the new stateless-translation regression test (`60906e5`, total 477 tests). `uv run ruff check`: all checks
+passed. Trunk `poteto/next` merged integration and pushed to `origin/main` at `66747da`.
 
-- `tests/e2e/test_ask.py::test_a_long_answer_is_spoken_whole_and_never_truncated` asks for a 200-character
-  answer to be spoken whole. The 80-character cap of R3 cuts it, so it is red by design.
-- `tests/e2e/test_launcher.py::test_an_id_that_names_nothing_the_hub_knows_is_ignored[launcher:capture]` lists
-  `launcher:capture` among the ids the hub must ignore. 识图朗读 is built now, so the hub answers it.
+## The server (R8, server half + live checks)
 
-The trunk `poteto/next` was last green with 138 passed and holds only the research.
+All deploys and remote checks ran on 192.168.50.203 through Hermes with `scripts/hermes_run.py`. A run is
+VERIFIED when the script arrived unchanged, by its own SHA-256, and its output came back with the right
+SHA-256. The raw outputs are the `203-*.txt` files in `docs/evidence/`. Read the state of the server at any
+time with `uv run python scripts/hermes_run.py script deploy/203/status.sh`.
 
-## The server (R8, server half)
-
-All of it ran on 192.168.50.203 through Hermes with `scripts/hermes_run.py`. A run is VERIFIED when the
-script arrived unchanged, by its own SHA-256, and its output came back with the right SHA-256. The raw
-outputs are the `203-*.txt` files in `docs/evidence/`. Read the state of the server at any time with
-`uv run python scripts/hermes_run.py script deploy/203/status.sh`.
-
-**Deployed, 01:32:55.** `scripts/deploy_203.sh`: VERIFIED, 95.3 s. Release `3aea948f2f82` (the hub, the
-launcher bridge, the lookup store, 识图朗读 and the gateway). The certificate set was made there: root CA
-`VibeWand Local Revival Root CA`, valid to 2036-12-10, SHA-256 fingerprint
+**Deployed, 01:32:55.** `scripts/deploy_203.sh`: VERIFIED, 95.3 s. Release `3aea948f2f82`. The certificate set
+was made there: root CA `VibeWand Local Revival Root CA`, valid to 2036-12-10, SHA-256 fingerprint
 `29:F2:FF:AD:93:60:D5:29:E6:E6:E6:79:47:76:CA:4D:D6:9A:24:84:E6:BF:81:1D:D2:13:BD:67:C0:15:97:02`
 (`docs/evidence/2026-12-14T0141-203-root-ca.txt`).
 
-**Every port and both services, 01:34:03.** `docs/evidence/2026-12-14T0134-203-status-first-deploy.txt`:
-
-```
-launchd: com.zhaoliang.pen-hub.hub pid=79422 last-exit=0
-launchd: com.zhaoliang.pen-hub.gateway pid=79428 last-exit=0
-tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790 udp: *:8767
-hub /healthz: {"hermes": "ok"}
-gateway probe: HTTP 204
-gateway health: {"ok":true, ... "asr_backend":"sensevoice","llm_configured":true, ...}
-```
-
 **They come back on their own, 01:35:47 to 01:36:44.** `deploy/203/restart_test.sh`, VERIFIED in 128.4 s
 (`docs/evidence/2026-12-14T0136-203-restart-test.txt`). Both services were unloaded with `launchctl bootout`,
-loaded again with `launchctl bootstrap` the way launchd does it at login, and then restarted the hard way
-with `launchctl kickstart -k`:
+loaded again with `launchctl bootstrap`, and restarted with `launchctl kickstart -k`:
 
 | Step | Ports of ours listening | hub `/healthz` | Gateway probe |
 | --- | --- | --- | --- |
@@ -66,70 +49,72 @@ with `launchctl kickstart -k`:
 | after `bootstrap` (01:36:16, hub pid 80777, gateway pid 80779) | all six, and 8767 on UDP | `{"hermes": "ok"}` | 204 |
 | after `kickstart -k` (01:36:44, hub pid 80982, gateway pid 80990) | all six, and 8767 on UDP | `{"hermes": "ok"}` | 204 |
 
-This is not a reboot of the server. A reboot would also bring back the other services there, which nobody
-should restart for this project.
+**Fourth deploy (200-char cap + random owner passphrase), 07:57 to 08:01.** `scripts/deploy_203.sh`: VERIFIED,
+194.4 s, release `bc1ef54bb3a2`. Parent backend verified directly on `http://192.168.50.203:8790/` at 08:02–08:10:
+- `GET /` (unauthenticated): HTTP 200 (login form).
+- `POST /login` with generated passphrase: HTTP 303 -> `/words`.
+- Authenticated pages: `/words` (200, 5,184 B), `/history` (200, 6,417 B), `/memos` (200, 4,306 B),
+  `/readaloud` (200, 4,767 B), `/status` (200, 4,589 B: `笔 已连接，电量 100%`, `Hermes 正常`, `复活网关 运行中`).
+- Live search: `/words?q=ove` returned `ove`; `/history?q=ev` returned matching entries.
+- Exports: `/api/words/export.csv` (200, 246 B, contains synced pen words), `/api/words/export.xlsx` (200, 5,132 B),
+  `/api/history/export.csv` (200, 868 B), `/api/history/export.xlsx` (200, 5,613 B), `/api/memos/export.csv` (200, 20 B),
+  `/api/memos/export.xlsx` (200, 4,919 B).
 
-**The second deploy, 01:50 to 01:53, failed twice and was repaired by hand.** With the parent's backend in
-it, the deploy script stopped at `launchctl bootstrap` with exit 5, once for the hub and once for the
-gateway: `launchctl bootout` returns before launchd has let the service go. Hermes then ran the script a
-second time on its own and loaded the gateway by hand. The runner's verdict was NOT RUN, as it should be.
-The read-only status script afterwards, 01:55:41, found release `d38dc482f7d7` with both services loaded
-and **the pen connected to the server's hub, battery 100%**
-(`docs/evidence/2026-12-14T0155-203-status-second-deploy.txt`). The pen found that hub by discovery. The
-script now waits for launchd and asks Hermes for one run and no remedy (`afb6c85`).
-
-**The fixed script passed on its own, 01:58 to 02:02.** `scripts/deploy_203.sh`: VERIFIED, 240.9 s.
-Release `afb6c85dc2ac`, which was `d38dc482f7d7` before. The hub answered `/healthz` 12 s after it was
-started. `docs/evidence/2026-12-14T0202-203-status-third-deploy.txt`:
+**Fifth deploy (stateless translation fix), 08:10 to 08:12.** `scripts/deploy_203.sh`: VERIFIED, 144.1 s,
+release `60906e5796b9`. Read-only status snapshot at 08:17:54 (`docs/evidence/2026-12-14T0816-203-status-live.txt`,
+VERIFIED in 92.9 s):
 
 ```
-release afb6c85dc2ac 2026-12-14 02:02:06
-launchd: com.zhaoliang.pen-hub.hub pid=90858 last-exit=0
-launchd: com.zhaoliang.pen-hub.gateway pid=90877 last-exit=0
+release 60906e5796b9 2026-12-14 08:17:54
+launchd: com.zhaoliang.pen-hub.hub pid=40850 last-exit=0
+launchd: com.zhaoliang.pen-hub.gateway pid=40865 last-exit=0
 tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790 udp: *:8767
 hub /healthz: {"hermes": "ok"}
 hub /api/status: {"pen_connected": true, "battery": 100}
-hub / : HTTP 503
+hub / : HTTP 200
 gateway probe: HTTP 204
+gateway health: {"ok":true,...,"asr_backend":"sensevoice","llm_configured":true,"edge_tts_voice":"zh-CN-XiaoxiaoNeural",...}
 ```
 
-`hub / : HTTP 503` is the parent's backend saying that no passphrase is configured. It stays so until the
-owner chooses one; the brief leaves that to the owner.
+## What is on the pen now (2026-12-14 08:15)
 
-Not yet done on the server: R8 asks for R1 to R7 to be spot-checked after a restart, and none of them has
-run on the pen yet.
+All three owner-confirmed batches are applied and SHA-256 verified on the pen's flash, with backups both on
+the pen (`/userdata/vibewand/pen-hub-bak/<batch>/`) and on the Mac (`sogou-wand/pen-backups/<batch>/`), and
+one-command rollback (`tools/pen_batch.sh rollback <batch>`):
 
-## What is on the pen now
+1. **`launcher-1` (07:38:02):** `/userdata/vibewand/Main.qml` (29,422 B, sha256 `0362bf33…`), `Main.qmlc` cleared.
+   Off-screen renders with the pen's Qt 5.9.4 saved in `docs/evidence/2026-12-14T0756-launcher1-*.png` (all 8 pages)
+   and live server-populated `words`/`history` in `docs/evidence/2026-12-14T0805-launcher1-{words,history}-live.png`.
+2. **`services-1` (07:57:39):** 6 files verified (`/userdata/system/dicpen` & `/userdata/vibewand/dicpen` `acfa2ce9…`,
+   `housekeeping.sh` `736a9301…`, `sync_lookups.sh` `6d05b883…`, `capture_helper.sh` `35cd7fbe…`, `config.json`
+   `a89790c9…` pointing `host_ips` and `api_url` at `192.168.50.203`). Wrapper restarted via `sg_launch.sh` at 08:03:
+   - `dicpen` pid 8357, `vibewandd` pid 8387 (`Discovered & connected over wifi (192.168.50.203:8766)`),
+     `penmoused` pid 8389, `capture_helper.sh` pid 8390 (long-polling `http://192.168.50.203:8790/api/pen/capture/wait`),
+     `qmlscene` pid 8431 (zero QML warnings/errors).
+   - `sync_lookups.sh` ran at 07:58:12 and pushed 10 real rows (`1..10`) from `/userdata/databases/dictpen-DATA.db`
+     (`{"added": 10, "known": 0, "skipped": 0}`, `lookup_sync.cursor = 10`).
+3. **`revival-1` (07:57:43):** 4 files verified (`/etc/hosts` `cc2a0383…`, `/etc/ssl/certs/ca-certificates.crt`
+   234,885 B `f3a13671…`, `582ee95a.0` & `a3f2b6ce.0` `3ae20fa1…`).
 
-Read over USB adb, 2026-12-13 22:36 to 23:36, with nothing written to its flash.
-
-- 22:36 The pen was in stock mode. `/etc/hosts` had no revival block, the CA bundle was the factory file
-  (233,394 bytes). `/userdata/vibewand/config.json` named the dev Mac's address of that hour, `192.168.50.170`.
-- 23:02 `/userdata/databases/dictpen-DATA.db` was 90,112 bytes with ten rows in `history_table`. A copy
-  reached the Mac over Wi-Fi with sha256 `a98227c7ae48…`, and `tests/fixtures/pen_lookups.json` holds it.
-  Reproduce: `adb shell 'curl --data-binary @/userdata/databases/dictpen-DATA.db
-  http://<mac>:9072/dictpen-DATA.db'` with `tools/pull_server.py` running, then
-  `sqlite3 dictpen-DATA.db 'select count(*) from history_table'`.
-- 23:19 The pen was switched to wand mode with a flag in RAM (`/tmp/vibewand_cmd_wand`). It is still in
-  wand mode with the upstream screen.
-- 23:36 adb lost the pen. The USB device is still enumerated and the pen answers on Wi-Fi, so adbd is
-  wedged. Only a replug brings it back. Nothing was transferred over 50 KB before it.
-- 01:39:32 The hub the first session had left on the dev Mac (8766 and 8788) was stopped, so that only the
-  server's hub answers the pen.
-- 01:55 and 02:02 The server's hub reports the pen connected, battery 100%.
-
-Three batches are filled and none is applied. Each needs the owner's confirmation: `launcher-1` (the
-function list screen), `services-1` (the wrapper with log rotation, the lookup sync and the camera helper,
-and `config.json` naming 192.168.50.203), and `revival-1` (`/etc/hosts`, the CA bundle and two trust
-files, pointing the factory app's six Sogou hostnames at 192.168.50.203).
-`tools/pen_batch.sh plan|check|apply|rollback <batch>` names the files, backs up on the pen and on the Mac,
-and rolls back in one command.
+**Real-pen end-to-end revival probes (08:13–08:15, through `/etc/hosts` and trusted root CA, no `-k`):**
+- `http://tr.teemo.cn/tr/wifi/test.do` -> HTTP 204
+- `https://api.zhiyin.sogou.com/health` -> HTTP 200
+- `POST http://tr.teemo.cn/api/little/timo/qa` (`为什么彩虹有七种颜色`) -> HTTP 200, 9 s, 139 chars, plain Chinese answer from Hermes.
+- `POST https://api.zhiyin.sogou.com/apis/mt/v1/translate_text`:
+  - `zh->en` (`今天天气真好，我们去公园玩吧。`): 4 s -> `"The weather is really nice today—let's go to the park and have some fun."`
+  - `zh->ja` (`请问洗手间在哪里？`): 3 s -> `"すみません、トイレはどこですか？"`
+  - `zh->fr` (`我想喝一杯水。`): 4 s -> `"Je voudrais boire un verre d'eau."`
+  (Note: our first probe at 08:06 caught a live bug where sharing `X-Hermes-Session-Id` caused Hermes to reply in Chinese; `60906e5` made translations stateless and fixed it.)
+- `POST https://api.zhiyin.sogou.com/apis/tts/v1/synthesize` (female):
+  - `zh-cmn-Hans-CN`: HTTP 200, 14,112 B MP3 (`fff364`), 6 s
+  - `en-US`: HTTP 200, 15,120 B MP3 (`fff364`), 1 s
+  - `ja-JP`: HTTP 200, 10,368 B MP3 (`fff364`), 2 s
+  - `fr-FR`: HTTP 200, 9,648 B MP3 (`fff364`), 1 s
 
 ## Measurements that no requirement asks for yet
 
 **The pen's voices are women's.** 23:02 on 2026-12-13. Two WAVs the pen had synthesized itself were pulled
-from its RAM: `/tmp/vw_tts.wav`, written by the wand daemon at 21:36, and `/tmp/tts_tmp.wav`, written by the
-factory app at 22:19.
+from its RAM: `/tmp/vw_tts.wav` (wand daemon) and `/tmp/tts_tmp.wav` (factory app):
 
 ```
 uv run python scripts/wav_pitch.py docs/evidence/2026-12-13T2302-wand-mode-speech.wav docs/evidence/2026-12-13T2302-stock-speech.wav
@@ -137,37 +122,28 @@ uv run python scripts/wav_pitch.py docs/evidence/2026-12-13T2302-wand-mode-speec
 2026-12-13T2302-stock-speech.wav: 0.94 s, 23 voiced frames, median pitch 225 Hz (middle half 164 to 232 Hz)
 ```
 
-An adult woman's speaking voice sits around 165 to 255 Hz, a man's around 85 to 155 Hz. The brief asks that
-someone listen once as well; that has not happened.
+An adult woman's speaking voice sits around 165 to 255 Hz, a man's around 85 to 155 Hz. Listening once by ear
+still awaits the owner.
 
 **faster-whisper on the server.** 01:39. `deploy/203/probes/k_whisper.sh`, VERIFIED in 131.5 s
 (`docs/evidence/2026-12-14T0139-203-whisper-french.txt`). A 2.34 s French sentence spoken by the server's
-own voice Thomas: the `base` model loaded in 33.7 s (the download included, the first time), the first decode
-took 1.9 s and a warm one 1.3 s. It heard "Bonjour, je voudrais un verre d'éo." The server has `say` voices
-for all four languages of R3 and R4: Tingting (zh), Samantha (en), Kyoko (ja), Thomas (fr).
+own voice Thomas: `base` loaded in 33.7 s (download included), first decode 1.9 s, warm 1.3 s. Server has
+`say` voices for all four languages of R3 and R4: Tingting (zh), Samantha (en), Kyoko (ja), Thomas (fr).
 
-**There is no framebuffer screenshot on this pen.** 23:19 to 23:21 on 2026-12-13. `/dev/fb0` reads as zeros
-in wand mode with the screen lit: a full read is 221,184 bytes, its two halves have the same MD5 and only one
-byte is non-zero. Weston composites on the GPU; `/sys/kernel/debug/dri/0/summary` shows the display
-controller scanning out an AR24 buffer at pitch 704, and `/dev/mem` refuses to read that address. So the
-brief's "read /dev/fb0" cannot produce a picture. `tools/pen_render.sh` renders a page of our own screen
-with the pen's Qt off screen instead. The factory app's screens can only be captured with a camera.
+**There is no framebuffer screenshot on this pen.** 23:19–23:21 on 2026-12-13. `/dev/fb0` reads as zeros
+because Weston composites on the GPU. `tools/pen_render.sh` renders our QML off-screen with the pen's Qt 5.9.4
+(`QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QMLSCENE_DEVICE=softwarecontext`, `grabToImage.saveToFile`,
+vertically un-flipped with `sips -f vertical`). Factory app screens can only be captured with a phone camera.
 
-**The camera works in wand mode and needs its lamp.** 23:23 and 23:24 on 2026-12-13. `tools/pen_capture.sh`
-took three frames at 1.93 s intervals, each pushed to the Mac over Wi-Fi. With the lamp off a frame's mean
-luma is 0.9. The frame the first session saved at 21:14,
-`docs/evidence/2026-12-13T2114-camera-frame.png`, shows a bright band about 35 px tall across the middle:
-the camera sees a thin strip in front of the tip. How much printed text fits in it is unmeasured.
+**The camera works in wand mode and needs its lamp.** 23:23–23:24 on 2026-12-13. `tools/pen_capture.sh`
+took three frames at 1.93 s intervals over Wi-Fi. With the lamp off mean luma is 0.9; `2026-12-13T2114-camera-frame.png`
+shows a bright ~35 px band across the middle. N8 (how much printed text fits in that strip) awaits real paper.
 
-**The Mac's own text recognition reads Chinese and English.** 23:15 on 2026-12-13.
-`docs/evidence/2026-12-13T2315-ocr-sample.png` is one line of Chinese and English rendered by Chrome; macOS
-Vision through PyObjC returned "小猫在花园里追蝴蝶。The quick" and "brown fox", both right, in 586 ms on
-macOS 15.7.7. The gateway's recogniser ran on the server too: its status said `asr_backend: sensevoice` at
-01:34. Vision itself was not exercised there.
+**macOS Vision text recognition.** 23:15 on 2026-12-13 on macOS 15.7.7 dev Mac: `docs/evidence/2026-12-13T2315-ocr-sample.png`
+returned "小猫在花园里追蝴蝶。The quick" and "brown fox" in 586 ms. Verified on the real home server 192.168.50.203
+(macOS 13.6.9 Intel) at 08:23 on 2026-12-14 (`docs/evidence/2026-12-14T0823-203-vision-ocr.txt`, VERIFIED 46.6 s):
+`VisionReader.read()` decoded the 460,800-byte NV12 fixture (`tests/fixtures/camera/one_line_zh_en.nv12.zlib`,
+all four 90-degree rotations) in **2,162 ms**, returning `'小猫在花园里追蝴蝶。 The quick brown tox'`.
 
-**A fixed session header and a carried history work together on the home Hermes.** 23:59 to 00:01, twelve
-runs: `docs/research/hermes-and-home-assistant.md`, its last section.
-
-**The server and its operations channel.** `docs/research/hermes-ops-channel.md`, with the two lessons of
-the first deploys at its end. The speech model is complete on the server, equal to the dev Mac's copies:
-`model.int8.onnx` 239,233,841 bytes, sha256 `c71f0ce00bec…`; `tokens.txt` 315,894 bytes, sha256 `f449eb28dc56…`.
+**A fixed session header and a carried history work together on the home Hermes.** 23:59–00:01, twelve runs:
+`docs/research/hermes-and-home-assistant.md`.

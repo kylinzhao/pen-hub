@@ -1,0 +1,21 @@
+sent: status.sh, 2010 bytes, sha256 fde9ffac2de3
+--- VERIFIED rc=0 after 92.9 s ---
+release 60906e5796b9 2026-12-14 08:17:54
+launchd: com.zhaoliang.pen-hub.hub pid=40850 last-exit=0
+launchd: com.zhaoliang.pen-hub.gateway pid=40865 last-exit=0
+tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790 udp: *:8767
+hub /healthz: {"hermes": "ok"}
+hub /api/status: {"pen_connected": true, "battery": 100}
+hub / : HTTP 200
+gateway probe: HTTP 204
+gateway health: {"ok":true,"uptime_sec":325.6,"bound_ports":{"http":[8780,80],"https":[8783,443]},"asr_backend":"sensevoice","llm_configured":true,"edge_tts_voice":"zh-CN-XiaoxiaoNeural","counters":{"portal_204":2,"zhiyin_token":0,"asr_sessions":0,"teemo_q
+--- hub.log
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+--- gateway.log
+[SogouRevival 08:15:18] [TTS] lang=zh-cmn-Hans-CN speaker=female len=14112B text='你好，我是词典笔。'
+[SogouRevival 08:15:20] [TTS] lang=en-US speaker=female len=15120B text='Hello, nice to meet you.'
+[SogouRevival 08:15:22] [TTS] lang=ja-JP speaker=female len=10368B text='こんにちは。'
+[SogouRevival 08:15:23] [TTS] lang=fr-FR speaker=female len=9648B text='Bonjour.'
