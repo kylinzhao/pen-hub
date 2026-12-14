@@ -100,9 +100,12 @@ cmd_plan() {
 cmd_check() {
   stage
   if [ -f "$dir/check.sh" ]; then
-    sh_ "b=/tmp/pen-batch/$name
+    local out
+    out=$(sh_ "b=/tmp/pen-batch/$name
 $(cat "$dir/check.sh")
-echo $DONE; exit"
+echo $DONE; exit")
+    printf '%s\n' "$out"
+    printf '%s\n' "$out" | grep -qx "$DONE" || die "check.sh of $name stopped early: read its lines above. Nothing was written"
   else
     echo "this batch has no check.sh"
   fi

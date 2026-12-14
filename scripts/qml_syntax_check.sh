@@ -9,6 +9,20 @@
 # the file uses that the upstream HUD does not.
 # Needs Node 22 (nvm is loaded if node is not on the path), a C compiler and, once, GitHub.
 # Exit status: 0 all green, 1 a check failed.
+#
+# On every run the script:
+# 1. Parses with tree-sitter and fails on any ERROR or MISSING node.
+# 2. Breaks the target in six ways and fails if the parser does not report each break.
+# 3. Fails on a character in a string literal that the pen font does not have.
+# 4. Fails when a picture named in a Qt.resolvedUrl("assets/...") is not beside the file.
+# 5. Fails on let, const, an arrow function or a template literal: the pen's Qt 5.9.4 runs ES5.
+# 6. Fails on a timer that runs at rest, other than the socket's retry and the clock.
+# 7. Fails when the file is over 60 KB. The pen receives it over Wi-Fi tftp at about 95 KB/s.
+# 8. Takes the functions out of Main.qml and runs them against a fake daemon: scripted
+#    snapshots for each screen, with no hub, with no answer, with a late answer, and the
+#    owl's 8 s flight from its start to its hover.
+# 9. With PEN_UI_UPSTREAM set, lists the types, bindings and constants that the upstream
+#    HUD does not use.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -225,9 +239,10 @@ function logic(src) {
     const P = root.pendingLine, LOOK = root.lookingLine, READ = root.readLine, UNREAD = root.unreadLine;
     const rows = [{ id: 'w1', title: 'apple', sub: '苹果' }, { id: 'w2', title: 'banana', sub: '香蕉' }, { id: 'w3', title: 'cat', sub: '猫' }, { id: 'w4', title: 'dog', sub: '狗' }];
     const overlap = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
-    const box = (t) => [root.margin + t.col * (root.tileW + root.gap), root.margin + t.row * (root.tileH + root.gap), t.cs * root.tileW + (t.cs - 1) * root.gap, t.rs * root.tileH + (t.rs - 1) * root.gap];
+    const box = (t) => [t.x, t.y, t.w, t.h];
     const boxes = root.homeItems.map(box);
     const selectors = [root.listPageOpen, root.listening, root.talkHeadline, root.busyLabel, root.captureLabel, root.listEmptyLine, root.captureBusy, root.talkBusy, root.thinkCaption];
+    if (root.owlFlying) selectors.push(root.owlFlying, root.owlX, root.owlBobY, root.owlWingDown, root.wifiColor);
     const answer = () => selectors.every(f => { try { f(); return true; } catch (e) { console.log('     ' + e.message); return false; } });
 
     console.log('-- home');
@@ -354,6 +369,72 @@ function logic(src) {
 
     console.log('-- parser');
     check(same(['第 1/3 页', '第12/40页', '恐龙', '第 1/3 页。'].map(t => root.parsePager(t)), [[1, 3], [12, 40], null, null]), 'the pager text parses to page and total');
+
+    if (root.owlFlying) {
+        console.log('-- thinking animation & status');
+        root.setDemoState('chat-thinking', 0);
+        check(root.owlFlying() && root.owlX() === -34 && !root.owlWingDown(), 'at t=0 owl starts at left edge (-34) with wings up');
+        root.setDemoState('chat-thinking', 4000);
+        check(root.owlX() === 131 && root.owlBobY() >= -4 && root.owlBobY() <= 0, 'at t=4s owl is mid-flight with bob within [-4, 0]');
+        root.setDemoState('chat-thinking', 8000);
+        check(root.owlX() === 296, 'at t=8s owl arrives and hovers at x=296');
+        root.setDemoState('chat-thinking', 12000);
+        check(root.owlX() === 296, 'past t=8s owl holds at x=296');
+        check([0, 190, 380, 570].map(t => { root.owlMs = t; return root.owlWingDown(); }).join() === 'false,true,false,true', 'the wings change every 190 ms');
+        check([0, 1, 2].every(i => root.dotOpacity(i) >= 0.15 && root.dotOpacity(i) <= 1.0), 'dot opacities stay in [0.15, 1.0]');
+        check([0, 1, 2].every(g => root.starOpacity(g) >= 0.2 && root.starOpacity(g) <= 1.0), 'star opacities stay in [0.2, 1.0]');
+        check(root.formatClock(new Date(2026, 0, 1, 9, 5)) === '09:05' && root.formatClock(new Date(2026, 0, 1, 21, 8)) === '21:08', 'clock formats zero-padded HH:MM');
+        root.setDemoState('home');
+        check(!root.owlFlying() && root.page === 'home', 'home demo state leaves thinking idle');
+    }
+}
+
+// The code with its comments and its strings blanked out, so a // inside a URL, or a let
+// inside a comment, is not taken for code.
+function codeOnly(src) {
+    let out = '';
+    for (let i = 0; i < src.length;) {
+        const c = src[i], d = src[i + 1];
+        if (c === '/' && d === '/') { while (i < src.length && src[i] !== '\n') { out += ' '; i++; } }
+        else if (c === '/' && d === '*') { while (i < src.length && src[i] + src[i + 1] !== '*/') { out += src[i] === '\n' ? '\n' : ' '; i++; } out += '  '; i += 2; }
+        else if (c === '"' || c === "'") {
+            const q = c; out += ' ';
+            for (i++; i < src.length && src[i] !== q && src[i] !== '\n'; i++) { if (src[i] === '\\') { out += '  '; i++; } else out += ' '; }
+            if (i < src.length && src[i] === q) { out += ' '; i++; }
+        } else { out += c; i++; }
+    }
+    return out;
+}
+
+function es6In(code) {
+    const found = [];
+    if (/\b(?:let|const)\s+[A-Za-z_$]/.test(code)) found.push('let/const');
+    if (/=>/.test(code)) found.push('arrow function');
+    if (/`/.test(code)) found.push('template literal');
+    return found;
+}
+
+function picturesMissing(file, text) {
+    const names = [...new Set([...text.matchAll(/Qt\.resolvedUrl\("([^"]+)"\)/g)].map(m => m[1]))];
+    return names.filter(rel => !fs.existsSync(path.join(path.dirname(file), rel)));
+}
+
+// At rest the screen costs nothing: a timer that is on whatever the state wakes the pen for
+// nothing. Two are on at rest on purpose, the socket's retry and the clock.
+function timersAtRest(src) {
+    const ids = [...src.matchAll(/^    Timer \{\n        id: (\w+)\n[\s\S]*?^    \}$/gm)].filter(m => /^        running: true$/m.test(m[0])).map(m => m[1]);
+    check(same(ids, ['reconnectTimer', 'clockTimer']), 'at rest only reconnectTimer and clockTimer run; every other timer waits for its state (' + ids.join(', ') + ')');
+}
+
+function assetsAndEs5(file, src) {
+    const missing = picturesMissing(file, src);
+    check(missing.length === 0, 'assets: every picture Qt.resolvedUrl names is beside the file' + (missing.length ? ' (missing: ' + missing.join(', ') + ')' : ''));
+    check(picturesMissing(file, 'Qt.resolvedUrl("assets/absent.png")').length === 1, 'self-test: a picture that is not beside the file is reported');
+    const es6 = es6In(codeOnly(src));
+    check(es6.length === 0, 'es5: no ES6 for the Qt 5.9.4 engine' + (es6.length ? ' (found: ' + es6.join(', ') + ')' : ''));
+    const caught = es6In(codeOnly('var f = (x) => x;\nlet n = 1;\nconst s = "const x";\nvar u = "http://x//y";\n// let a = 1\n'));
+    check(same(caught, ['let/const', 'arrow function']), 'self-test: the ES5 check reports an arrow function and a let, and not a string or a comment');
+    timersAtRest(src);
 }
 
 let status = 0;
@@ -366,6 +447,7 @@ console.log('== self-test on ' + target);
 selfTest(src);
 console.log('== glyphs');
 glyphs(src);
+assetsAndEs5(target, src);
 const bytes = fs.statSync(target).size;
 check(bytes < SIZE_BUDGET, 'size: ' + target + ' is ' + (bytes / 1024).toFixed(1) + ' KB, under the 60 KB budget; ' + (bytes / 95 / 1024).toFixed(1) + ' s over tftp at 95 KB/s');
 console.log('== logic');
