@@ -1,0 +1,39 @@
+Read on the real pen over USB adb on 2026-12-14, with every file of the unified system in RAM (/tmp/pen-hub-preload) and
+the wrapper paused with SIGSTOP. /oem/bin/dicpen was started from the adb shell with:
+  LD_PRELOAD=/tmp/pen-hub-preload/unified/libqthook.so
+  PEN_HUB_UNIFIED_QML=/tmp/pen-hub-preload/unified/CastleRoot.qml
+  PEN_HUB_CAPTURE_CMD=/tmp/pen-hub-preload/unified/capture_once.sh
+Nothing was written to the pen's flash.
+
+15:13  the stock app's own log (dicpen.log):
+       [pen-hub preload] load -> file:///tmp/pen-hub-preload/unified/CastleRoot.qml
+       [pen-hub preload] capture server listening on 127.0.0.1:18791
+       StackView depth 1
+       QML warnings or errors: 0
+       GET http://127.0.0.1:18791/health -> {"ok":true}
+       POST http://127.0.0.1:18791/capture -> {"ok":false,"text":"","error":"offline"}   (camera took its frames; no hub reachable)
+
+15:19  one process, driven by timers in a RAM-only copy of CastleHome.qml:
+       15:19:02  StackView depth 1            (castle)
+       15:19:07  StackView depth 2            (PenSettings.pageStack.pushPage(PenSettings.page_dictionary_main))
+       15:19:15  StackView depth 1            (PenSettings.pageStack.pop())
+       pictures: 2026-12-14T1513-unified-castle-in-stock-app.png,
+                 2026-12-14T1519-unified-dictionary-page-in-process.png
+
+15:57  CapturePage.qml pushed on the same stack; its takePhoto() did
+       XMLHttpRequest POST http://127.0.0.1:18791/capture:
+       [pen-hub preload] capture server: request -> POST /capture HTTP/1.1
+       PENHUB-TEST xhr status=200 text=OK len=25      (a stand-in answered with a known line)
+       v4l2-ctl on /dev/video1 took 4 frames with the lamp at 210 in about 3.5 s.
+
+16:19  the production helper with no hub: curl to api_url failed, /tmp/vw_tts.wav was
+       written again (68,524 bytes for 没有连上家里服务器) and /proc/asound/card0/pcm0p/sub0/status
+       read RUNNING from +18.0 s after launch for 4 quarter-second samples.
+
+16:34  picture of the page: 2026-12-14T1634-unified-capture-page-hub-offline.png
+
+Hub side, on the development Mac (macOS 15.7.7, real Vision recogniser), the same frame the pen's camera took:
+       POST /api/pen/read-photo, 460,800 bytes -> {"ok": true, "text": "小猫在花园里追蝴蝶。The quick brown fox"} in 0.88 s
+
+Not measured on this day: the whole path pen -> hub -> text -> speech with printed text, because the pen was away
+from home with no network (adb reverse is not supported by the pen's adbd: "adb: error: closed").
