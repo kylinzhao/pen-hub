@@ -1,0 +1,17 @@
+sent: restart_test.sh, 2484 bytes, sha256 ffe28a75753b
+--- VERIFIED rc=0 after 252.4 s ---
+before:
+com.zhaoliang.pen-hub.hub pid=40850 last-exit=0; com.zhaoliang.pen-hub.gateway pid=40865 last-exit=0;
+tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790 udp: *:8767
+hub /healthz: {"hermes": "ok"} gateway probe: HTTP 204 08:33:39
+after bootout, nothing of ours listening: 0 port(s)
+after bootstrap:
+com.zhaoliang.pen-hub.hub pid=49546 last-exit=0; com.zhaoliang.pen-hub.gateway pid=49548 last-exit=0;
+tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790 udp: *:8767
+hub /healthz: {"hermes": "ok"} gateway probe: HTTP 204 08:34:08
+after kickstart -k:
+com.zhaoliang.pen-hub.hub pid=49743 last-exit=0; com.zhaoliang.pen-hub.gateway pid=49753 last-exit=0;
+tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790 udp: *:8767
+hub /healthz: {"hermes": "ok"} gateway probe: HTTP 204 08:34:36
+hub.log: hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+gateway.log: [SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)

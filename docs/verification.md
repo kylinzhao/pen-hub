@@ -76,6 +76,13 @@ gateway probe: HTTP 204
 gateway health: {"ok":true,...,"asr_backend":"sensevoice","llm_configured":true,"edge_tts_voice":"zh-CN-XiaoxiaoNeural",...}
 ```
 
+**Live restart test on production release `60906e5796b9`, 08:33 to 08:34.** `deploy/203/restart_test.sh`,
+VERIFIED in 252.4 s (`docs/evidence/2026-12-14T0826-203-restart-live.txt`):
+- `bootout`: 0 ports listening.
+- `bootstrap` (08:34:08): hub pid 49546, gateway pid 49548, all six TCP ports + UDP 8767, `/healthz` `{"hermes": "ok"}`, gateway probe HTTP 204.
+- `kickstart -k` (08:34:36): hub pid 49743, gateway pid 49753, all six TCP ports + UDP 8767, `/healthz` `{"hermes": "ok"}`, gateway probe HTTP 204.
+- Auto-reconnect verified 5 s later from LAN: `GET http://192.168.50.203:8790/api/status` -> `{"pen_connected": true, "battery": 100}`.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 All three owner-confirmed batches are applied and SHA-256 verified on the pen's flash, with backups both on
