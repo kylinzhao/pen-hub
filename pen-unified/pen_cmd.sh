@@ -49,6 +49,7 @@ case "$verb" in
         sh "$UNIFIED/stop_speech.sh"
         printf '{"ok":true}\n'
         ;;
+    octave-*) exec "$UNIFIED/octave_once.sh" "$verb" ;;
     tuner-*) exec "$UNIFIED/tuner_once.sh" "$verb" ;;
     vfx-*) exec "$UNIFIED/voicefx_once.sh" "$verb" ;;
     *)
