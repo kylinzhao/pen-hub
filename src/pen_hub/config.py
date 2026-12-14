@@ -30,6 +30,14 @@ class Settings:
     # one conversation for this hub (brief section 5). Empty sends no header.
     hermes_session_id: str = "pen-hub:main"
 
+    # Optional Anthropic-Messages fallback (such as GLM over its Anthropic API)
+    # used when Hermes fails, returns nothing, or stalls past fallback_after_s.
+    # Both fallback_base_url and fallback_api_key must be set to enable it.
+    fallback_base_url: str = ""
+    fallback_api_key: str = ""
+    fallback_model: str = "glm-4.5-air"
+    fallback_after_s: float = 12.0
+
     # Sent as the system message of every request. Hermes answers in its own
     # persona unless told who it is talking to (brief section 3 and section 5:
     # the same question came back at 956 characters with 60 Markdown marks, and
