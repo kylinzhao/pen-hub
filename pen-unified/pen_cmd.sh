@@ -42,10 +42,7 @@ case "$verb" in
         exec "$UNIFIED/readaloud_once.sh" read
         ;;
     stop-tts)
-        killall -q aplay 2>/dev/null || true
-        for p in $(ps -ef | awk '$9 == "--tts-test" || $10 ~ /speak_once[.]sh$/ {print $2}'); do
-            kill "$p" 2>/dev/null || true
-        done
+        sh "$UNIFIED/stop_speech.sh"
         printf '{"ok":true}\n'
         ;;
     *)

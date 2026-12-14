@@ -277,20 +277,28 @@ so no child's words pass through a shell.
 | --- | --- |
 | 查词典, 对话翻译, 生词本, 历史记录, 设置 | `PenSettings.pageStack.pushPage(...)`: the stock page opens on the same stack, and its back button returns to the castle. No second process |
 | 识图朗读 | `CapturePage.qml`. `capture_once.sh`: the lamp goes on and the camera gives a frame. At home the frame goes to `POST /api/pen/read-photo` (Vision on the server). Away from home, with `cloud.env` on the pen, it becomes a JPEG on the pen (`gst-launch-1.0 jpegenc`) and goes to GLM's vision model |
-| AI 聊天 | `ChatPage.qml`. Hold the button and talk: `arecord` on the pen, the WAV to `POST /api/pen/voice-ask` at home. Away from home the WAV goes to GLM's transcriptions API and the words to `ask_once.sh`: GLM with a `web_search` tool on Tencent WSA SearchPro, used only when the model asks. Four ready questions work on any network |
+| AI 聊天 | `ChatPage.qml`. Hold the button and talk: `arecord` on the pen, the WAV to `POST /api/pen/voice-ask` at home. Away from home the WAV is heard by the Ark Agent Plan's recogniser (`arkasr.so`) and the words go to `ask_once.sh`: GLM with a `web_search` tool on Tencent WSA SearchPro, used only when the model asks. Four ready questions work on any network |
 | 语音速记 | `MemoPage.qml`. Hold and talk; the WAV goes to `POST /api/pen/voice-memo` and is filed. Needs the home hub |
 | 朗读 | `ReadaloudPage.qml`. The texts pushed on the owner's 推送朗读 page, newest first; a tap reads one whole on the pen. Needs the home hub |
 
-What the pen says comes from its own offline voice through `speak_once.sh`,
-sentence by sentence. Measured on the pen: 20 characters take 6 s (4 s of
-sound), 54 characters 14 s (11 s of sound), so a 200-character answer is a
-minute and a half of speech. The text is on the screen at once.
+What the pen says comes through `speak_once.sh`. With `ARK_PLAN_API_KEY` in
+`cloud.env` the text goes in one request to the plan's voice
+(`doubao-seed-tts-2.0`, bare PCM over HTTPS) and is played as it arrives:
+measured on the pen on 2026-12-15, a 65-character text starts at 1.5 s and a
+182-character one at 1.3 s, and 13.4 s of sound takes 14.6 s. Without the plan
+(cannot be reached, or it says no) the pen's own offline voice says it, sentence
+by sentence, cut by `sqlite3` because the pen's sed, cut and awk count bytes and
+cut Chinese text inside a character: 65 characters take 16 s. `stop_speech.sh`
+silences the pen (`POST /stop-tts`): the player, the offline voice, the script
+that feeds them and a request still on its way.
 
 Keys stay off the repository: `pen-unified/push_cloud_env.sh` writes
-`/userdata/vibewand/cloud.env` (mode 600) from `.audit/203/glm-direct.env` and
-`.audit/203/wsa-search.env`. GLM's transcriptions model answered “余额不足” on
-2026-12-14 with the owner's key, so away from home the pen cannot hear speech
-until that is paid for; at home the hub's own recogniser does it.
+`/userdata/vibewand/cloud.env` (mode 600) from `.audit/203/glm-direct.env`,
+`.audit/203/wsa-search.env` and `.audit/203/ark-plan.env`. The plan carries
+speech only; its text models may not be called through an API, so the brain
+away from home stays GLM (whose key went over its weekly allowance on
+2026-12-15 until 10:50), and at home the hub's own recogniser hears the pen
+first.
 
 The hub's side for these pages: `POST /api/pen/read-photo` (one NV12 frame, the
 text read in it), `POST /api/pen/transcribe` (one WAV, the text heard),
@@ -298,9 +306,10 @@ text read in it), `POST /api/pen/transcribe` (one WAV, the text heard),
 the fallback after, with the conversation kept), `POST /api/pen/voice-ask` (a
 WAV, heard then answered) and `POST /api/pen/voice-memo` (a WAV, filed).
 
-- Build the hook on a Mac: `pen-unified/build.sh` (Apple clang with
-  `--target=aarch64-linux-gnu` and no headers, linked by rust-lld). The
-  committed `libqthook.so` is that build, and a test rebuilds it and compares.
+- Build the hook on a Mac: `pen-unified/build.sh`, and the ear with
+  `pen-unified/build_arkasr.sh` (Apple clang with `--target=aarch64-linux-gnu`
+  and no headers, linked by rust-lld). The committed `libqthook.so` and
+  `arkasr.so` are those builds, and a test rebuilds each and compares.
 - Put it on the pen: `tools/pen_batch.sh check unified-1`, then `apply`. The
   batch also replaces the wrapper, which then boots into the stock app with the
   hook, and falls back to the wand launcher whenever
@@ -418,7 +427,7 @@ hub sent that falls outside the contract.
 | `tests/contracts/` | The contract against cited upstream lines |
 | `tests/sim/` | The rig proving it can pass a good host and fail a bad one |
 | `tests/e2e/` | The requirements, each as a test that can pass or fail |
-| `pen-unified/` | The single system: `qt_load_hook.c` and its build, the castle root, our four pages (`CapturePage`, `ChatPage`, `MemoPage`, `ReadaloudPage`), and the helpers the hook runs: `pen_cmd.sh`, `capture_once.sh`, `ask_once.sh`, `voice_once.sh`, `speak_once.sh`, `readaloud_once.sh` |
+| `pen-unified/` | The single system: `qt_load_hook.c` and its build, `arkasr.c` (the plan's ear, a WebSocket recogniser client built the same way), the castle root, our four pages (`CapturePage`, `ChatPage`, `MemoPage`, `ReadaloudPage`), and the helpers the hook runs: `pen_cmd.sh`, `capture_once.sh`, `ask_once.sh`, `voice_once.sh`, `speak_once.sh`, `readaloud_once.sh` |
 | `docs/brief.md` | The requirements and how to develop against them |
 | `docs/research/` | What was read and measured: pen protocol, revival gateway, Hermes, Home Assistant |
 
