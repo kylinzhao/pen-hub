@@ -1,0 +1,263 @@
+#!/bin/sh
+# recorder_once.sh <verb> [id] — 录音笔 on the pen: a recording is an MP3 with a
+# line in <REC_DIR>/index.tsv, and at most one runs at a time. The answer is one
+# line of JSON.
+#
+#   rec-start    arecord piped into lame, into <REC_DIR>/<id>.mp3 (16 kHz mono,
+#                32 kbps), and returns at once.
+#   rec-stop     stops it, waits for lame, and adds its line.
+#   rec-state    whether one runs and for how long, what is filed, how much room
+#                is left, and whether the share server runs.
+#   rec-list     the newest 60 recordings, newest first.
+#   rec-delete   removes the recording named in the body (or in the argument).
+#   rec-share-on | rec-share-off   sharehttpd, for a phone on the pen's Wi-Fi.
+#
+# A recording runs exactly while one of the pids in $WORK/rec.pid is alive:
+# arecord and lame. The line is <id>\t<file>\t<start>\t<dur>\t<bytes>, oldest
+# first, and index.tsv is only ever replaced whole. Everything that outlives a
+# call runs detached from its stdio, so libqthook.so's popen() never waits on it.
+set -u
+
+UNIFIED="${UNIFIED:-$(cd "$(dirname "$0")" && pwd)}"
+WORK="${WORK:-/tmp/vibewand-pen-cmd}"
+REC_DIR="${REC_DIR:-/userdata/vibewand/recordings}"
+ARECORD="${ARECORD:-arecord}"
+LAME="${LAME:-lame}"
+DATE="${DATE:-date}"
+DF="${DF:-df}"
+IPCMD="${IPCMD:-ip}"
+IW="${IW:-iw}"
+SHAREHTTPD="${SHAREHTTPD:-$UNIFIED/sharehttpd}"
+SHARE_PAGE="${SHARE_PAGE:-$UNIFIED/share-index.html}"
+SHARE_PORT="${SHARE_PORT:-80}"
+SHARE_IDLE="${SHARE_IDLE:-900}"
+SPACE_WATCH="${SPACE_WATCH:-10}"   # seconds between two looks at the room left
+
+FRAME=144                      # bytes of one MP3 frame at 32 kbps and 16 kHz: less is no audio
+FREE_MIN=20480                 # KB left under which no recording starts, and one ends
+LIST_MAX=60                    # the hook answers at most 8 KB
+IDPAT='[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]'
+GOOD="^${IDPAT}"'\t[^\t]+\t[0-9]+\t[0-9]+\t[0-9]+$'
+INDEX="$REC_DIR/index.tsv"
+PIDFILE="$WORK/rec.pid"
+IDFILE="$WORK/rec.id"
+STARTFILE="$WORK/rec.start"
+SHARE_PID="$WORK/share.pid"
+SHARE_IP="$WORK/share.ip"
+SHARE_TOKEN="$WORK/share.token"
+
+answer() { printf '%s\n' "$1"; exit 0; }
+alive() { kill -0 "$1" 2>/dev/null; }
+now() { "$DATE" +%s; }
+size_of() { wc -c 2>/dev/null <"$1" | tr -d ' '; }
+free_kb() { v=$("$DF" -k "$REC_DIR" 2>/dev/null | awk 'NR == 2 { print $4 + 0 }'); printf '%s' "${v:-0}"; }
+wlan_ip() {   # wlan0's IPv4 address, the field after "inet"; nothing when it is off Wi-Fi
+    "$IPCMD" -4 -o addr show wlan0 2>/dev/null \
+        | awk '{ for (i = 1; i < NF; i++) if ($i == "inet") { split($(i + 1), a, "/"); print a[1]; exit } }'
+}
+filed() {   # how many recordings are filed and their bytes: "count bytes"
+    awk -F'\t' -v good="$GOOD" '$0 ~ good { n++; b += $5 } END { print n + 0, b + 0 }' "$INDEX"
+}
+
+recording() {   # a recording runs exactly while one of its pids is alive
+    for p in $(cat "$PIDFILE" 2>/dev/null); do
+        alive "$p" && return 0
+    done
+    return 1
+}
+
+add_line() {   # add_line <id> <start> <dur> <bytes>: a line an id, the table replaced whole
+    { awk -F'\t' -v id="$1" '$1 != id' "$INDEX"
+      printf '%s\t%s.mp3\t%s\t%s\t%s\n' "$1" "$1" "$2" "$3" "$4"
+    } >"$INDEX.$$" && mv -f "$INDEX.$$" "$INDEX" || rm -f "$INDEX.$$"
+}
+
+file_recording() {   # file_recording <id> [<start>]: the line of a recording that has
+                      # stopped. With its start the length is the clock's, without it
+                      # the file's own: start is its mtime, the length its bytes.
+                      # Less than a frame came out: no line, and the file goes.
+    file="$REC_DIR/$1.mp3"
+    BYTES=$(size_of "$file")
+    [ -n "$BYTES" ] && [ "$BYTES" -ge "$FRAME" ] || { rm -f "$file"; return 1; }
+    stamp=$("$DATE" -r "$file" +%s)
+    case "$stamp" in ''|*[!0-9]*) stamp=$(now) ;; esac
+    if [ -n "${2:-}" ]; then
+        DUR=$((stamp - $2))
+    else
+        DUR=$((BYTES * 8 / 32000))
+    fi
+    add_line "$1" "${2:-$stamp}" "$DUR" "$BYTES"
+}
+
+adopt() {   # an .mp3 with no line (the pen died while recording) gets one from the file
+    recording && return 0
+    for f in "$REC_DIR"/*.mp3; do
+        [ -e "$f" ] || continue
+        base=${f##*/}
+        base=${base%.mp3}
+        # Only a file named the way this helper names one is a recording.
+        printf '%s\n' "$base" | grep -Eq "^${IDPAT}$" || continue
+        awk -F'\t' -v id="$base" '$1 == id { found = 1 } END { exit !found }' "$INDEX" 2>/dev/null \
+            || file_recording "$base" || :
+    done
+    return 0
+}
+
+sharing() { [ -s "$SHARE_PID" ] && alive "$(cat "$SHARE_PID" 2>/dev/null)"; }
+
+share_off() {
+    sharing && kill "$(cat "$SHARE_PID")" 2>/dev/null
+    rm -f "$SHARE_PID" "$SHARE_IP" "$SHARE_TOKEN"
+    return 0
+}
+
+share_on() {   # the server on the pen's Wi-Fi address: 0 it serves, 1 no address, 2 no server
+    ip=$(wlan_ip)
+    if sharing; then
+        [ -n "$ip" ] && [ "$(cat "$SHARE_IP" 2>/dev/null)" = "$ip" ] && return 0
+        share_off
+    fi
+    [ -n "$ip" ] || return 1
+    [ -x "$SHAREHTTPD" ] || return 2
+    "$IW" dev wlan0 set power_save off >/dev/null 2>&1 || :
+    token=$(printf '%06d' $(( ( $(now) * 31 + $$ ) % 1000000 )))
+    printf '%s' "$ip" >"$SHARE_IP"
+    printf '%s' "$token" >"$SHARE_TOKEN"
+    ( trap '' HUP
+      exec "$SHAREHTTPD" "$ip" "$SHARE_PORT" "$token" "$REC_DIR" "$SHARE_PAGE" "$SHARE_IDLE" ) \
+        >/dev/null 2>&1 </dev/null &
+    printf '%s' "$!" >"$SHARE_PID"
+}
+
+share_json() {   # the share object of rec-state
+    if sharing; then
+        printf '{"on":true,"url":"http://%s/%s/"}' "$(cat "$SHARE_IP" 2>/dev/null)" "$(cat "$SHARE_TOKEN" 2>/dev/null)"
+    elif [ -n "$(wlan_ip)" ]; then
+        printf '{"on":false}'
+    else
+        printf '{"on":false,"error":"no_wifi"}'
+    fi
+}
+
+kind="${1:-}"
+mkdir -p "$WORK" 2>/dev/null
+# A redirection that fails on a special builtin ends an ash script silently, so
+# a recordings directory that cannot be made is answered, not run into.
+mkdir -p "$REC_DIR" 2>/dev/null
+[ -d "$REC_DIR" ] || answer '{"ok":false,"error":"no_disk"}'
+[ -f "$INDEX" ] || { : >"$INDEX" 2>/dev/null || answer '{"ok":false,"error":"no_disk"}'; }
+
+# One that ended without rec-stop is filed from what the pen still holds of it;
+# after a reboot nothing is held, and the file speaks for itself.
+if ! recording; then
+    if [ -s "$IDFILE" ]; then
+        file_recording "$(cat "$IDFILE")" "$(cat "$STARTFILE" 2>/dev/null)" || :
+    fi
+    rm -f "$PIDFILE" "$IDFILE" "$STARTFILE"
+    adopt
+fi
+
+case "$kind" in
+    rec-start)
+        recording && answer '{"ok":false,"error":"recording"}'
+        [ "$(free_kb)" -ge "$FREE_MIN" ] || answer '{"ok":false,"error":"low_space"}'
+        set -- $("$DATE" '+%Y%m%dT%H%M%S %s')
+        while [ -e "$REC_DIR/$1.mp3" ]; do     # an id is a second, and is only used once
+            sleep 1
+            set -- $("$DATE" '+%Y%m%dT%H%M%S %s')
+        done
+        printf '%s' "$2" >"$STARTFILE"
+        printf '%s' "$1" >"$IDFILE"
+        : >"$PIDFILE"
+        sh -c 'echo $$ >"$1"; shift; exec "$@"' sh "$PIDFILE" "$ARECORD" \
+            -q -D default -f S16_LE -r 16000 -c 1 -t raw </dev/null 2>/dev/null \
+          | "$LAME" -r -s 16 -m m -b 32 -S -t - "$REC_DIR/$1.mp3" >/dev/null 2>&1 &
+        lame_pid=$!
+        i=0
+        while [ "$i" -lt 50 ] && ! read -r arecord_pid <"$PIDFILE"; do
+            sleep 0.02
+            i=$((i + 1))
+        done
+        printf '%s\n%s\n' "${arecord_pid:-}" "$lame_pid" >"$PIDFILE"
+        # The room left is watched while it records. Under FREE_MIN the recording
+        # ends the way a stop ends it, and the next call files it.
+        ( while alive "${arecord_pid:-}"; do
+              [ "$(free_kb)" -ge "$FREE_MIN" ] || { kill "${arecord_pid:-}" 2>/dev/null; break; }
+              sleep "$SPACE_WATCH"
+          done ) >/dev/null 2>&1 </dev/null &
+        answer "{\"ok\":true,\"id\":\"$1\",\"rec\":true}"
+        ;;
+    rec-stop)
+        recording || answer '{"ok":false,"error":"not_recording"}'
+        set -- $(cat "$PIDFILE")
+        alive "${1:-}" && kill "${1:-}" 2>/dev/null
+        i=0
+        while alive "${2:-}" && [ "$i" -lt 30 ]; do
+            sleep 0.1
+            i=$((i + 1))
+        done
+        alive "${2:-}" && kill -9 "${2:-}" 2>/dev/null
+        id=$(cat "$IDFILE")
+        if file_recording "$id" "$(cat "$STARTFILE" 2>/dev/null)"; then
+            rm -f "$PIDFILE" "$IDFILE" "$STARTFILE"
+            answer "{\"ok\":true,\"id\":\"$id\",\"dur\":$DUR,\"bytes\":$BYTES}"
+        fi
+        rm -f "$PIDFILE" "$IDFILE" "$STARTFILE"
+        answer '{"ok":false,"error":"not_recording"}'
+        ;;
+    rec-state)
+        rec=false
+        sec=0
+        if recording; then
+            rec=true
+            start=$(cat "$STARTFILE" 2>/dev/null)
+            [ -n "$start" ] || start=$(now)
+            sec=$(( $(now) - start ))
+        fi
+        set -- $(filed)
+        printf '{"ok":true,"rec":%s,"sec":%s,"count":%s,"bytes":%s,"free":%s,"share":%s}\n' \
+            "$rec" "$sec" "${1:-0}" "${2:-0}" "$(( $(free_kb) * 1024 ))" "$(share_json)"
+        ;;
+    rec-list)
+        set -- $(filed)
+        # The table is oldest first: the newest LIST_MAX lines, turned around.
+        rows=$(awk -F'\t' -v good="$GOOD" '$0 ~ good' "$INDEX" | tail -n "$LIST_MAX" \
+            | awk '{ a[NR] = $0 } END { for (i = NR; i > 0; i--) print a[i] }' \
+            | awk -F'\t' 'BEGIN { sep = "" }
+                         { printf "%s{\"id\":\"%s\",\"t\":%s,\"dur\":%s,\"bytes\":%s}", sep, $1, $3, $4, $5
+                           sep = "," }')
+        printf '{"ok":true,"count":%s,"total_bytes":%s,"free":%s,"recordings":[%s]}\n' \
+            "${1:-0}" "${2:-0}" "$(( $(free_kb) * 1024 ))" "$rows"
+        ;;
+    rec-delete)
+        id="${2:-$(cat "$WORK/rec-delete.in" 2>/dev/null)}"
+        case "$id" in ''|*[!A-Za-z0-9_-]*) answer '{"ok":false,"error":"unknown_id"}' ;; esac
+        # The one that runs has no line yet; it is known by its id alone.
+        if recording && [ "$(cat "$IDFILE" 2>/dev/null)" = "$id" ]; then
+            answer '{"ok":false,"error":"recording"}'
+        fi
+        awk -F'\t' -v id="$id" '$1 == id { found = 1 } END { exit !found }' "$INDEX" 2>/dev/null \
+            || answer '{"ok":false,"error":"unknown_id"}'
+        awk -F'\t' -v id="$id" '$1 != id' "$INDEX" >"$INDEX.$$" \
+            && mv -f "$INDEX.$$" "$INDEX" || rm -f "$INDEX.$$"
+        rm -f "$REC_DIR/$id.mp3"
+        answer '{"ok":true}'
+        ;;
+    rec-share-on)
+        share_on
+        rc=$?
+        [ "$rc" -eq 0 ] || share_off
+        case "$rc" in
+            0) answer "{\"ok\":true,\"share\":$(share_json)}" ;;
+            1) answer '{"ok":false,"error":"no_wifi","share":{"on":false,"error":"no_wifi"}}' ;;
+            *) answer '{"ok":false,"error":"no_server","share":{"on":false,"error":"no_server"}}' ;;
+        esac
+        ;;
+    rec-share-off)
+        share_off
+        answer "{\"ok\":true,\"share\":$(share_json)}"
+        ;;
+    *)
+        answer '{"ok":false,"error":"unknown_verb"}'
+        ;;
+esac
