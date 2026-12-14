@@ -32,6 +32,7 @@ SHARE_PAGE="${SHARE_PAGE:-$UNIFIED/share-index.html}"
 SHARE_PORT="${SHARE_PORT:-80}"
 SHARE_IDLE="${SHARE_IDLE:-900}"
 SPACE_WATCH="${SPACE_WATCH:-10}"   # seconds between two looks at the room left
+PROC="${PROC:-/proc}"           # where a pid says which program it is
 
 FRAME=144                      # bytes of one MP3 frame at 32 kbps and 16 kHz: less is no audio
 FREE_MIN=20480                 # KB left under which no recording starts, and one ends
@@ -46,8 +47,18 @@ SHARE_PID="$WORK/share.pid"
 SHARE_IP="$WORK/share.ip"
 SHARE_TOKEN="$WORK/share.token"
 
+ARECORD_NAME="${ARECORD##*/}"
+LAME_NAME="${LAME##*/}"
+SHARE_NAME="${SHAREHTTPD##*/}"
+
 answer() { printf '%s\n' "$1"; exit 0; }
 alive() { kill -0 "$1" 2>/dev/null; }
+is_ours() {   # is_ours <pid> <program>: a live pid whose first word names our program.
+              # A pid is reused once its process is gone; a stale file must never
+              # make this helper signal, or wait on, somebody else's process.
+    [ -n "$1" ] && alive "$1" && [ -r "$PROC/$1/cmdline" ] \
+        && tr '\0' '\n' <"$PROC/$1/cmdline" | head -n 1 | grep -q "$2"
+}
 now() { "$DATE" +%s; }
 size_of() { wc -c 2>/dev/null <"$1" | tr -d ' '; }
 free_kb() { v=$("$DF" -k "$REC_DIR" 2>/dev/null | awk 'NR == 2 { print $4 + 0 }'); printf '%s' "${v:-0}"; }
@@ -59,11 +70,10 @@ filed() {   # how many recordings are filed and their bytes: "count bytes"
     awk -F'\t' -v good="$GOOD" '$0 ~ good { n++; b += $5 } END { print n + 0, b + 0 }' "$INDEX"
 }
 
-recording() {   # a recording runs exactly while one of its pids is alive
-    for p in $(cat "$PIDFILE" 2>/dev/null); do
-        alive "$p" && return 0
-    done
-    return 1
+recording() {   # a recording runs while its arecord does, and until its lame has
+                # written the last frame: before that the file is not whole
+    is_ours "$(head -n 1 "$PIDFILE" 2>/dev/null)" "$ARECORD_NAME" \
+        || is_ours "$(tail -n 1 "$PIDFILE" 2>/dev/null)" "$LAME_NAME"
 }
 
 add_line() {   # add_line <id> <start> <dur> <bytes>: a line an id, the table replaced whole
@@ -103,7 +113,7 @@ adopt() {   # an .mp3 with no line (the pen died while recording) gets one from 
     return 0
 }
 
-sharing() { [ -s "$SHARE_PID" ] && alive "$(cat "$SHARE_PID" 2>/dev/null)"; }
+sharing() { is_ours "$(cat "$SHARE_PID" 2>/dev/null)" "$SHARE_NAME"; }
 
 share_off() {
     sharing && kill "$(cat "$SHARE_PID")" 2>/dev/null
@@ -120,13 +130,19 @@ share_on() {   # the server on the pen's Wi-Fi address: 0 it serves, 1 no addres
     [ -n "$ip" ] || return 1
     [ -x "$SHAREHTTPD" ] || return 2
     "$IW" dev wlan0 set power_save off >/dev/null 2>&1 || :
-    token=$(printf '%06d' $(( ( $(now) * 31 + $$ ) % 1000000 )))
+    token=$(printf '%08d' $(( ( $(now) * 31 + $$ ) % 100000000 )))
     printf '%s' "$ip" >"$SHARE_IP"
     printf '%s' "$token" >"$SHARE_TOKEN"
     ( trap '' HUP
       exec "$SHAREHTTPD" "$ip" "$SHARE_PORT" "$token" "$REC_DIR" "$SHARE_PAGE" "$SHARE_IDLE" ) \
         >/dev/null 2>&1 </dev/null &
     printf '%s' "$!" >"$SHARE_PID"
+    i=0
+    while [ "$i" -lt 50 ] && ! sharing; do   # one that cannot bind is gone at once
+        sleep 0.02
+        i=$((i + 1))
+    done
+    sharing || return 2
 }
 
 share_json() {   # the share object of rec-state
@@ -182,10 +198,15 @@ case "$kind" in
             i=$((i + 1))
         done
         printf '%s\n%s\n' "${arecord_pid:-}" "$lame_pid" >"$PIDFILE"
+        i=0
+        while [ "$i" -lt 50 ] && ! is_ours "${arecord_pid:-}" "$ARECORD_NAME"; do
+            sleep 0.02
+            i=$((i + 1))
+        done
         # The room left is watched while it records. Under FREE_MIN the recording
         # ends the way a stop ends it, and the next call files it.
         ( trap '' HUP
-          while alive "${arecord_pid:-}"; do
+          while is_ours "${arecord_pid:-}" "$ARECORD_NAME"; do
               [ "$(free_kb)" -ge "$FREE_MIN" ] || { kill "${arecord_pid:-}" 2>/dev/null; break; }
               sleep "$SPACE_WATCH"
           done ) >/dev/null 2>&1 </dev/null &
@@ -194,13 +215,13 @@ case "$kind" in
     rec-stop)
         recording || answer '{"ok":false,"error":"not_recording"}'
         set -- $(cat "$PIDFILE")
-        alive "${1:-}" && kill "${1:-}" 2>/dev/null
+        is_ours "${1:-}" "$ARECORD_NAME" && kill "${1:-}" 2>/dev/null
         i=0
-        while alive "${2:-}" && [ "$i" -lt 30 ]; do
+        while is_ours "${2:-}" "$LAME_NAME" && [ "$i" -lt 30 ]; do
             sleep 0.1
             i=$((i + 1))
         done
-        alive "${2:-}" && kill -9 "${2:-}" 2>/dev/null
+        is_ours "${2:-}" "$LAME_NAME" && kill -9 "${2:-}" 2>/dev/null
         id=$(cat "$IDFILE")
         if file_recording "$id" "$(cat "$STARTFILE" 2>/dev/null)"; then
             rm -f "$PIDFILE" "$IDFILE" "$STARTFILE"

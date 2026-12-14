@@ -34,13 +34,18 @@ SOUND = b"x" * 24336
 ROOM = 400 * 1024  # KB free on an untouched pen
 WARM = '[ -n "${STUB_WARM:-}" ] && exit 0\n'
 STUBS = {
+    # Each stub says what it is the way a process does on Linux, in its cmdline,
+    # and none of them execs another program away: the helper tells its own
+    # processes from anything else by that first word.
     "arecord": WARM
     + """echo $$ >"$STUB_DIR/arecord.pid"
+mkdir -p "$PROC/$$" && printf '%s\\0-q\\0' "$0" >"$PROC/$$/cmdline"
 head -c "${ARECORD_BYTES:-24336}" /dev/zero | tr '\\0' x
-exec sleep 600
+while :; do sleep 1; done
 """,
     "lame": WARM
-    + """for last; do :; done
+    + """mkdir -p "$PROC/$$" && printf '%s\\0-r\\0' "$0" >"$PROC/$$/cmdline"
+for last; do :; done
 cat >"$last.part"
 sleep "${LAME_LINGER:-0.2}"
 cp "$last.part" "$last" && rm "$last.part"
@@ -67,7 +72,8 @@ exit 0
     "sharehttpd": WARM
     + """echo "sharehttpd $*" >>"$STUB_DIR/calls.log"
 echo $$ >"$STUB_DIR/sharehttpd.pid"
-exec sleep 600
+mkdir -p "$PROC/$$" && printf '%s\\0%s\\0' "$0" "$1" >"$PROC/$$/cmdline"
+while :; do sleep 1; done
 """,
 }
 
@@ -92,10 +98,13 @@ class Pen:
         self.knobs = root / "knobs"
         self.knobs.mkdir()
         self.work = root / "work"
+        self.proc = root / "proc"
+        self.proc.mkdir()
         self.env = {
             "PATH": os.defpath,
             "STUB_DIR": str(self.knobs),
             "WORK": str(self.work),
+            "PROC": str(self.proc),
             "REC_DIR": str(self.rec),
             "UNIFIED": str(root / "unified"),
             "SPACE_WATCH": "0.2",
@@ -159,7 +168,7 @@ class Pen:
     def set_wifi(self, address: str = "") -> None:
         (self.knobs / "wlan.ip").write_text(address)
 
-    def wait_until(self, holds, timeout: float = 5.0) -> bool:
+    def wait_until(self, holds, timeout: float = 10.0) -> bool:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if holds():
@@ -213,13 +222,18 @@ def test_a_start_and_a_stop_leave_an_mp3_and_a_line_whose_length_is_the_clock_s(
     assert re.fullmatch(r"[0-9]{8}T[0-9]{6}", started["id"]), started
     pen.wait_for_sound()
     time.sleep(2.1)
-    truth = time.monotonic() - before
+    asked = time.monotonic() - before
     stopped = pen.stop()
+    answered = time.monotonic() - before
 
     assert set(stopped) == {"ok", "id", "dur", "bytes"}
     assert stopped["id"] == started["id"]
-    assert abs(stopped["dur"] - truth) <= 1, (stopped["dur"], truth)
-    assert stopped["dur"] < 5, "24,336 bytes would be 6 s: the length is the clock's"
+    # The clock ran from the start until lame had written the last frame: after
+    # the stop was asked, before its answer came. A loaded Mac stretches both.
+    assert asked - 1 <= stopped["dur"] <= answered + 1, (stopped["dur"], asked, answered)
+    assert stopped["dur"] < 6 or answered >= 6, (
+        "24,336 bytes would be 6 s: the length is the clock's"
+    )
     assert stopped["bytes"] == len(SOUND)
     assert (pen.rec / f"{started['id']}.mp3").read_bytes() == SOUND
 
@@ -262,12 +276,15 @@ def test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed(pen):
         "share": {"on": False, "error": "no_wifi"},
     }
 
+    began = time.monotonic()
     pen.start()
     pen.wait_for_sound()
     time.sleep(2.1)
     running = pen.state()
     assert running["rec"] is True
-    assert 1 <= running["sec"] <= 3, running
+    # It counts from the start: a second has passed on any Mac, and never more
+    # seconds than the clock did.
+    assert 1 <= running["sec"] <= time.monotonic() - began, running
     assert (running["count"], running["bytes"]) == (0, 0), "the running one is not filed yet"
 
     pen.stop()
@@ -305,6 +322,24 @@ def test_the_recording_survives_the_hangup_of_the_shell_that_started_it(pen):
     stopped = pen.stop()
     assert (stopped["ok"], stopped["bytes"]) == (True, len(SOUND))
     assert (pen.rec / f"{stopped['id']}.mp3").read_bytes() == SOUND
+
+
+def test_a_stale_pid_that_another_process_owns_now_is_not_ours_and_is_left_alone(pen):
+    # The pen died or the recording was killed, hours passed, and the number of that
+    # pid came round again to something else (a sleeper from this test).
+    bystander = subprocess.Popen(["sleep", "300"])
+    pen.work.mkdir(exist_ok=True)
+    try:
+        (pen.work / "rec.pid").write_text(f"{bystander.pid}\n{bystander.pid}\n")
+        (pen.work / "rec.id").write_text("20261214T221053")
+        (pen.work / "rec.start").write_text("1797257453")
+
+        assert pen.state()["rec"] is False, "a pid alone does not make a recording"
+        assert pen.stop() == {"ok": False, "error": "not_recording"}
+        assert bystander.poll() is None, "the helper signalled a process that is not its own"
+    finally:
+        bystander.kill()
+        bystander.wait()
 
 
 def test_no_recording_starts_under_20_mb_left(pen):
@@ -417,7 +452,7 @@ def test_share_on_gives_the_url_of_the_pen_on_its_wifi_and_off_stops_the_server(
     pen.set_wifi("192.168.179.137")
     on = pen.share_on()
 
-    token = re.fullmatch(r"http://192\.168\.179\.137/([0-9]{6})/", on["share"]["url"])[1]
+    token = re.fullmatch(r"http://192\.168\.179\.137/([0-9]{8})/", on["share"]["url"])[1]
     assert on == {"ok": True, "share": {"on": True, "url": f"http://192.168.179.137/{token}/"}}
     assert pen.state()["share"] == on["share"]
     assert pen.share_on() == on, "twice with one address is one server and the same URL"

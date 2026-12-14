@@ -72,6 +72,8 @@ extern char **environ;
 #define WNOHANG 1
 #define SIGPIPE 13
 #define SIGTERM 15
+#define SIGCHLD 17
+#define EINTR 4
 #define SA_RESTORER 0x04000000
 #define CLOCK_MONOTONIC 1
 
@@ -208,6 +210,12 @@ static int s_timeout(int fd, int seconds)
     return (int)sc(105, fd, SOL_SOCKET, SO_RCVTIMEO, (long)&tv, sizeof(tv), 0);
 }
 
+/* Whether a poll that returned nothing was only interrupted by a child that ended. */
+static int s_eintr(long ready)
+{
+    return ready == -EINTR;
+}
+
 /* aarch64 has no poll, only ppoll: the timeout is a timespec, not a count of
  * milliseconds. On the real pen the first build passed the count where the
  * kernel wanted an address, poll failed at once and the parent never accepted. */
@@ -293,6 +301,10 @@ static void s_on_term(void (*handler)(int))
     /* A browser that goes away in the middle of a file must not kill the child. */
     sa.handler = 1; /* SIG_IGN */
     sc(134, SIGPIPE, (long)&sa, 0, 8, 0, 0);
+    /* A child that ends breaks the parent's poll, so a finished child is gathered
+     * at once and its place is free for the next connection. */
+    sa.handler = (u64)handler;
+    sc(134, SIGCHLD, (long)&sa, 0, 8, 0, 0);
 }
 
 #endif /* not PT_HOST */
@@ -436,10 +448,16 @@ static long s_free_bytes(const char *path)
     return (long)v.f_bsize * (long)v.f_bavail;
 }
 
+static int s_eintr(long ready)
+{
+    return ready < 0 && errno == EINTR;
+}
+
 static void s_on_term(void (*handler)(int))
 {
     signal(SIGTERM, handler);
     signal(SIGPIPE, SIG_IGN);
+    signal(SIGCHLD, handler); /* its return is empty: it only breaks the poll */
 }
 
 #endif /* PT_HOST */
@@ -452,6 +470,9 @@ static void s_on_term(void (*handler)(int))
 #define INDEX_MAX (1024 * 1024)
 #define PAGE_MAX (1024 * 1024)
 #define ROWS_MAX 200
+#define SIGTERM_VALUE 15
+#define KIDS_MAX 12  /* connections served at once: a browser opens six, a guesser opens more */
+#define DIGITS_MAX 20 /* a number in the table is read only as long as one that fits */
 #define ID_MAX 64
 #define NAME_MAX_X 255
 #define PATH_MAX_X 1024
@@ -469,7 +490,7 @@ static char g_index_buf[INDEX_MAX];
 static char g_table[INDEX_MAX];
 static char g_page_buf[PAGE_MAX];
 static char g_file_buf[FILE_BUF];
-static char g_json[ROWS_MAX * (ID_MAX + NAME_MAX_X + 96) + 128];
+static char g_json[ROWS_MAX * (ID_MAX + NAME_MAX_X + 128) + 128]; /* a row is 41 marks and three numbers */
 
 static u64 xlen(const char *s)
 {
@@ -585,7 +606,7 @@ static const char NOT_ALLOWED[] = "{\"ok\":false,\"error\":\"method_not_allowed\
 static void respond(int cli, int head_only, int status, const char *type, u64 length,
                      const char *extra, const char *body)
 {
-    char out[512];
+    char out[1024]; /* the status line, the headers, and a file's whole name */
     u64 n = 0;
     put(out, &n, "HTTP/1.1 ");
     put_u(out, &n, (u64)status);
@@ -722,6 +743,8 @@ static int parse_row(const char *line, u64 len, struct row *r)
         return 0;
     if (!digits_only(f[2], n[2]) || !digits_only(f[3], n[3]) || !digits_only(f[4], n[4]))
         return 0;
+    if (n[2] > DIGITS_MAX || n[3] > DIGITS_MAX || n[4] > DIGITS_MAX)
+        return 0; /* read as text and written back: it must stay as long as a number */
     r->id = f[0], r->id_n = n[0];
     r->name = f[1], r->name_n = n[1];
     r->start = f[2], r->start_n = n[2];
@@ -834,6 +857,8 @@ static int parse_range(const char *s, u64 n, u64 size, u64 *first, u64 *last)
         a = a * 10 + (u64)(s[i] - '0');
     if (i >= n || s[i] != '-')
         return WHOLE;
+    if (i > 18)
+        return NONE; /* a start no file can have */
     if (i + 1 < n) {
         u64 j = i + 1;
         for (; j < n && s[j] >= '0' && s[j] <= '9'; j++)
@@ -841,6 +866,8 @@ static int parse_range(const char *s, u64 n, u64 size, u64 *first, u64 *last)
         if (j != n)
             return WHOLE;
         have_b = 1;
+        if (j - i > 19)
+            b = size; /* longer than any file: the whole of it, or none */
     }
     if (i == 0) {
         /* bytes=-n: the last n bytes, and none when n is 0 or the file is. */
@@ -1200,7 +1227,7 @@ static void answer(int cli)
             u64 vn = line_len >= 15 ? line_len - 15 : 0;
             while (vn && *v == ' ')
                 v++, vn--;
-            content_length = digits_only(v, vn) ? (long)to_u(v, vn) : -1;
+            content_length = digits_only(v, vn) ? (vn > 9 ? BODY_MAX + 1 : (long)to_u(v, vn)) : -1;
         }
         i = j + 1;
     }
@@ -1329,10 +1356,10 @@ static long parse_number(const char *s, long min, long max)
     return v >= min ? v : -1;
 }
 
-static void on_term(int sig)
+static void on_signal(int sig)
 {
-    (void)sig;
-    s_exit(0);
+    if (sig == SIGTERM_VALUE)
+        s_exit(0); /* on SIGCHLD it only returns, and breaks the parent's poll */
 }
 
 /* The parent: accept, give each connection a child, and go when all is quiet. */
@@ -1397,20 +1424,21 @@ int run(int argc, char **argv, char **envp)
         s_close(srv);
         return 1;
     }
-    s_on_term(on_term);
+    s_on_term(on_signal);
     {
         u64 last = s_now_ms();
+        int kids = 0;
         for (;;) {
             int cli, pid;
             while (s_wait_any() > 0)
-                ; /* the children that are done are gathered */
+                kids--; /* the children that are done are gathered */
             if (s_wait_any() == 0)
                 last = s_now_ms(); /* a child still serving: the server is busy */
             if (s_now_ms() - last >= (u64)idle * 1000)
                 return 0;
             {
                 long ready = s_poll(srv, POLL_MS);
-                if (ready < 0)
+                if (ready < 0 && !s_eintr(ready))
                     s_sleep_ms(POLL_MS); /* never a busy loop on a poll that fails */
                 if (ready <= 0)
                     continue;
@@ -1419,7 +1447,13 @@ int run(int argc, char **argv, char **envp)
             if (cli < 0)
                 continue;
             last = s_now_ms();
+            if (kids >= KIDS_MAX) {
+                s_close(cli); /* nobody is answered, so nobody is timed */
+                continue;
+            }
             pid = s_fork();
+            if (pid > 0)
+                kids++;
             if (pid == 0) {
                 s_close(srv);
                 answer(cli);

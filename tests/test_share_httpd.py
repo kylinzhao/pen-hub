@@ -689,3 +689,68 @@ def test_the_committed_binary_is_what_the_committed_source_builds(tmp_path):
 
     assert "ELF 64-bit LSB executable, ARM aarch64" in built.stdout
     assert (tmp_path / "sharehttpd").read_bytes() == BINARY.read_bytes()
+
+
+def test_a_number_too_long_to_be_one_is_not_a_recording(server):
+    add_recording(server.recordings, "a", DATA, start=1)
+    with (server.recordings / "index.tsv").open("a") as index:
+        index.write(f"long\tlong.mp3\t{'9' * 30}\t1\t{len(DATA)}\n")
+
+    status, _, body = server.ask("GET", "api/list")
+
+    assert status == 200
+    assert [row["id"] for row in json.loads(body)["recordings"]] == ["a"]
+
+
+def test_a_file_with_the_longest_name_is_sent_and_named_whole(server):
+    name = "n" * 251 + ".mp3"
+    add_recording(server.recordings, "a1", DATA, name=name)
+
+    status, headers, body = server.ask("GET", "api/file/a1?dl=1")
+
+    assert (status, body) == (200, DATA)
+    assert headers["content-disposition"] == f'attachment; filename="{name}"'
+
+
+def test_a_range_with_a_start_no_file_could_have_is_refused(server):
+    add_recording(server.recordings, "a", DATA)
+
+    assert server.ask("GET", "api/file/a", headers={"Range": f"bytes={'9' * 30}-"})[0] == 416
+    status, headers, body = server.ask("GET", "api/file/a", headers={"Range": f"bytes=-{'9' * 30}"})
+    assert (status, body) == (206, DATA)
+    assert headers["content-range"] == f"bytes 0-{N - 1}/{N}"
+
+
+def test_no_more_than_twelve_are_served_at_once_and_the_server_lives(launch, host_build):
+    share = launch(host_build)
+    share.wait_ready()
+    add_recording(share.recordings, "a", DATA)
+    held = []
+    try:
+        for _ in range(12):  # twelve heads that never end hold twelve children
+            sock = socket.create_connection(("127.0.0.1", share.port), timeout=10)
+            sock.sendall(f"GET /{TOKEN}/api/ping HTTP/1.1\r\nHost: pen\r\n".encode())
+            held.append(sock)
+        time.sleep(0.3)
+        thirteenth = f"GET /{TOKEN}/api/ping HTTP/1.1\r\nHost: pen\r\n\r\n".encode()
+        began = time.monotonic()
+
+        try:
+            got = raw(share, thirteenth)
+        except ConnectionError:
+            got = None  # closed with the request unread: a reset, which is a close
+        assert got is None, "the thirteenth connection is closed, not answered"
+        assert time.monotonic() - began < 0.9
+    finally:
+        for sock in held:
+            sock.close()
+
+    assert share.running()
+    for _ in range(30):  # the twelve are gathered as they end, not a second later
+        try:
+            if share.ask("GET", "api/ping")[0] == 200:
+                break
+        except (ConnectionError, http.client.HTTPException):
+            time.sleep(0.05)
+    else:
+        pytest.fail("not back to serving once the twelve are gone")
