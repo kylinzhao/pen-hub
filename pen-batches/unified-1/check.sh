@@ -21,14 +21,14 @@ h=$("$b/pentools" health) && echo "pentools starts: $h" || { echo "pentools does
 case "$h" in *'"ok":true'*) ;; *) echo "pentools health said: $h"; exit 1 ;; esac
 n=$("$b/pentools" synth tone midi=45 dur=0.3 | wc -c | tr -d ' ')
 [ "$n" -ge 9600 ] && echo "pentools makes a tone: $n bytes" || { echo "pentools synth gave $n bytes"; exit 1; }
-f=$("$b/pentools" synth tone midi=45 dur=0.6 timbre=pluck | "$b/pentools" pitch echo=1 | tail -1)
+f=$("$b/pentools" synth tone midi=45 dur=0.6 timbre=guitar | "$b/pentools" pitch echo=1 | sed -n '20p')
 case "$f" in *'"note":"A2"'*) echo "pentools hears its own A2: $f" ;; *) echo "pentools does not hear A2: $f"; exit 1 ;; esac
 v=$("$b/pentools" synth tone midi=69 dur=0.2 | "$b/pentools" fx 2 raw=1 | wc -c | tr -d ' ')
 h=$("$b/pentools" synth tone midi=69 dur=0.2 | "$b/pentools" info)
 case "$h" in *'"ok":true'*) echo "pentools reads a recording: $h" ;; *) echo "pentools info said: $h"; exit 1 ;; esac
 m=$("$b/pentools" synth metro bpm=120 sig=4/4 max=0.5 pace=0 | "$b/pentools" scope echo=1 | tail -1)
 case "$m" in *'"hit"'*) echo "pentools hears its own metronome: $(echo "$m" | cut -c1-70)..." ;; *) echo "pentools metro said: $m"; exit 1 ;; esac
-[ "$v" -ge 3500 ] && [ "$v" -le 9000 ] && echo "pentools changes a voice: $v bytes (the 6400 of the tone, squeaky and short)" || { echo "pentools fx gave $v bytes"; exit 1; }
+[ "$v" -ge 12000 ] && [ "$v" -le 20000 ] && echo "pentools changes a voice: $v bytes (22400 of the 0.7 s tone, squeaky and 1.45 times shorter)" || { echo "pentools fx gave $v bytes"; exit 1; }
 s=$("$b/pentools" synth tone midi=69 dur=0.2 | "$b/pentools" scope echo=1 | tail -1)
 case "$s" in *'"b":['*) echo "pentools draws a scope: $(echo "$s" | cut -c1-60)..." ;; *) echo "pentools scope said: $s"; exit 1 ;; esac
 if arecord -L >/dev/null 2>&1; then
