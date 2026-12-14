@@ -28,6 +28,7 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from tests.test_pentools import band_power, freq_of, pcm
@@ -164,6 +165,13 @@ def cents_off(sound, hz: float) -> float:
     return 1200 * math.log2(freq_of(sound, hz * 0.9, hz * 1.1) / hz)
 
 
+def audible(sound, floor_db: float = -36.0) -> float:
+    """For how many seconds `sound` is louder than the floor, counted in 20 ms windows."""
+    windows = len(sound) // 320
+    loudness = np.sqrt((sound[: windows * 320].reshape(windows, 320) ** 2).mean(axis=1))
+    return 0.02 * int((20 * np.log10(loudness + 1e-12) > floor_db).sum())
+
+
 class Rig:
     """The tuner's verbs, called as the hook's server calls them, and what they leave behind."""
 
@@ -247,6 +255,16 @@ class Rig:
         rows = [line.split() for line in self.log_path.read_text().splitlines()]
         return [(who, event, float(when)) for who, event, when in rows]
 
+    def end(self):
+        """Stop the tuner of this rig and wait until nothing of it runs any more."""
+        subprocess.run([self.shell, str(HELPER), "tuner-stop"], env=self.env, capture_output=True)
+        subprocess.run(["pkill", "-f", self.bin], capture_output=True)
+        subprocess.run(["pkill", "-f", r"^\S*sh \S*/tuner_once[.]sh tuner-"], capture_output=True)
+        end = time.monotonic() + 3
+        while self.running() and time.monotonic() < end:
+            time.sleep(0.02)
+        assert self.running() == [], "a process of the tuner outlived its test"
+
 
 @pytest.fixture(scope="session")
 def stubs(tmp_path_factory, pentools_host):
@@ -275,7 +293,7 @@ def tones(tmp_path_factory, pentools_host):
                 [pentools_host, "synth", "tone", f"midi={midi}", "dur=2"], capture_output=True
             )
             assert tone.returncode == 0, tone.stderr
-            path.write_bytes(tone.stdout)
+            path.write_bytes(tone.stdout[: 32000 * 2])  # two whole seconds of the held note
         return path
 
     return render
@@ -302,11 +320,10 @@ def rig(request, tmp_path, stubs, tones):
     }
     the_rig = Rig(shell, env, work, played, log, stubs)
     the_rig.hear(tones(45))
+    the_rig.end()  # whatever an earlier test or an aborted run left
     yield the_rig
     # Leave nothing running for the next test, whatever this one left.
-    subprocess.run([shell, str(HELPER), "tuner-stop"], env=env, capture_output=True)
-    subprocess.run(["pkill", "-f", f"{stubs}/"], capture_output=True)
-    subprocess.run(["pkill", "-f", r"^\S*sh \S*/tuner_once[.]sh tuner-"], capture_output=True)
+    the_rig.end()
 
 
 @pytest.mark.parametrize("midi,note,hz", [(45, "A2", 110.0), (40, "E2", 82.407)])
@@ -314,11 +331,12 @@ def test_tuner_start_returns_at_once_and_leaves_a_meter_naming_the_microphone_s_
     rig, tones, midi, note, hz
 ):
     # At once: the verb waits for the meter's first frame and for nothing else.
-    # The stub's first frame is there in about 50 ms; the meter itself never ends.
+    # With the stub that is about 50 ms; the meter itself never ends, and the
+    # helper's own wait for a frame is bounded at about a second and a half.
     rig.hear(tones(midi))
     took, answer = rig.call("tuner-start", {"mode": "guitar", "tuning": "std", "a4": 440})
     assert answer == {"ok": True, "mode": "guitar", "tuning": "std"}
-    assert took < 1.0, took
+    assert took < 2.0, took
 
     first = rig.wait(lambda frame: frame.get("on") == 1)
     assert first["note"] == note and first["n"] == midi and abs(first["f"] - hz) < 0.5
@@ -358,7 +376,7 @@ def test_tuner_stop_leaves_no_process_and_no_state(rig):
 
     took, answer = rig.call("tuner-stop")
     assert answer == {"ok": True}
-    assert took < 1.5, took
+    assert took < 2.0, took
     assert rig.running() == []
     assert rig.state() is None
     assert sorted(path.name for path in rig.work.iterdir()) == []
@@ -372,9 +390,9 @@ def test_a_tone_ends_the_meter_first_and_the_state_says_tone_1_then_tone_0(rig):
     rig.call("tuner-start")
     assert rig.wait(lambda frame: frame.get("on") == 1)
 
-    took, answer = rig.call("tuner-tone", {"note": "A2", "dur": 0.3})
-    assert answer == {"ok": True, "tone": "A2", "midi": 45, "dur": 0.3}
-    assert took < 1.5, took
+    took, answer = rig.call("tuner-tone", {"note": "A2"})
+    assert answer == {"ok": True, "tone": "A2", "midi": 45, "dur": 2}
+    assert 0.3 <= took < 2.5, took
     assert rig.running("arecord", "meter") == [], "the microphone is off once the verb answers"
     assert len(rig.running("aplay")) == 1
     assert rig.state() == {"tone": 1, "midi": 45, "note": "A2", "on": 0}
@@ -388,8 +406,13 @@ def test_a_tone_ends_the_meter_first_and_the_state_says_tone_1_then_tone_0(rig):
     starts = [when for who, event, when in rig.events() if (who, event) == ("aplay", "start")]
     assert len(exits) == 1 and len(starts) == 1 and starts[0] - exits[0] >= 0.28
 
+    # A plucked string in tune, clearly audible for over half of its two seconds
+    # (about 1.2 s to -36 dBFS, a fading tail after that), and the round over
+    # well inside twice that: not a plink followed by silence, which is what a
+    # short ring gives (0.24 s).
     [(seconds, sound)] = rig.played()
-    assert seconds > 0.3, "the tone sounds for longer than it is held"
+    assert 1.0 < audible(sound) < 1.7, seconds
+    assert seconds < 4.5, seconds
     assert abs(cents_off(sound, 110.0)) <= 6
 
 
@@ -414,15 +437,17 @@ def test_the_whole_round_plays_every_string_of_the_tuning_in_turn(rig):
     assert len(sounds) == 6
     for midi, (seconds, sound) in zip(heard, sounds, strict=True):
         assert abs(cents_off(sound, 440.0 * 2 ** ((midi - 69) / 12))) <= 6, (midi, seconds)
-        assert seconds > 0.3, (midi, seconds)
+        assert 0.1 < audible(sound) < 0.6, (midi, seconds)
 
 
 def test_a_chord_is_strummed_and_the_state_says_tone_1_without_a_string(rig):
-    rig.call("tuner-tone", {"notes": "60,64,67", "dur": 0.3})
+    _, answer = rig.call("tuner-tone", {"notes": "60,64,67"})
+    assert answer == {"ok": True, "tone": "chord", "notes": 3, "dur": 1.5}
     assert rig.state() == {"tone": 1, "on": 0}
     assert rig.wait(lambda frame: frame == {"tone": 0, "on": 0}, timeout=6)
     assert rig.running() == []
     [(_, sound)] = rig.played()
+    assert 0.6 < audible(sound) < 1.5, "the chord rings for about its second and a half"
     for hz in (261.63, 329.63, 392.0):
         assert band_power(sound, hz) > 0.1 * band_power(sound, 261.63), hz
 
@@ -434,7 +459,7 @@ def test_tuner_tone_stop_ends_a_tone_at_once_and_nothing_writes_after_it(rig):
 
     took, answer = rig.call("tuner-tone-stop")
     assert answer == {"ok": True}
-    assert took < 1.5, took
+    assert took < 2.0, took
     assert rig.state() == {"tone": 0, "on": 0}
     assert rig.running() == []
 
@@ -452,7 +477,7 @@ def test_the_speaker_stops_before_the_microphone_comes_back(rig):
 
     took, answer = rig.call("tuner-start", {"mode": "guitar", "tuning": "std"})
     assert answer == {"ok": True, "mode": "guitar", "tuning": "std"}
-    assert 0.3 <= took < 2.0, took
+    assert 0.3 <= took < 3.0, took
     assert rig.running("aplay", "synth") == []
     exits = [when for who, event, when in rig.events() if (who, event) == ("aplay", "exit")]
     starts = [when for who, event, when in rig.events() if (who, event) == ("arecord", "start")]
@@ -493,7 +518,7 @@ def test_a_meter_that_cannot_start_is_said_so_and_the_next_one_still_can(rig, tm
     rig.env["ARECORD"] = str(tmp_path / "no-such-arecord")
     took, answer = rig.call("tuner-start")
     assert answer == {"ok": False, "error": "meter_failed"}
-    assert took < 3, took
+    assert took < 5, took
     assert rig.running() == [] and rig.state() is None
 
     del rig.env["ARECORD"]

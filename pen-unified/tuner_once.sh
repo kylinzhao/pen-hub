@@ -33,7 +33,8 @@
 #
 # mode is guitar, ukulele, violin or chromatic; tuning is one of the eight
 # guitar tunings (std ebd drd dad opd opg ope drc), or std for the others; a4
-# is 415 to 446 Hz; dur is 0.3 to 6 seconds.
+# is 415 to 446 Hz; dur is 0.3 to 6 seconds, how long a reference tone stays
+# audible (2 for one note, 1.2 for a round of strings, 1.5 for a chord).
 #
 # One writer at a time owns the state: the verb that runs, or the round it
 # left behind. A verb takes it back by ending the round behind $WORK/tuner.pid
@@ -261,7 +262,6 @@ do_tone() {
     all=$(jfield '$.all')
     notes=$(jfield '$.notes')
     dur=$(jfield '$.dur')
-    synth="vol=0.8 timbre=pluck r=$RATE a4="
     play="-q -D default -f S16_LE -r $RATE -c 1 -t raw"
     tone_note=""
     if [ -n "$all" ]; then
@@ -272,7 +272,6 @@ do_tone() {
         check_mode
         [ -z "$note" ] && [ -z "$notes" ] || die bad_all
         default_dur=1.2
-        ring=0.5
         steps=""
         for m in $strings; do
             steps="$steps midi=$m"
@@ -288,7 +287,6 @@ do_tone() {
             *) die bad_note ;;
         esac
         default_dur=2
-        ring=1
         note_midi "$note"
         steps="midi=$midi"
         tone_note=",\"note\":\"$note\""
@@ -308,8 +306,7 @@ do_tone() {
             count=$((count + 1))
         done
         [ "$count" -ge 2 ] && [ "$count" -le 6 ] || die bad_notes
-        default_dur=1.2
-        ring=1
+        default_dur=1.5
         steps="notes=$notes"
         answer="\"tone\":\"chord\",\"notes\":$count"
     else
@@ -318,8 +315,13 @@ do_tone() {
     [ -n "$dur" ] || dur=$default_dur
     hundredths "$dur"
     [ "$hundredths" -ge 30 ] && [ "$hundredths" -le 600 ] || die bad_dur
-    synth="$synth$a4 dur=$dur ring=$ring"
     answer="$answer,\"dur\":$dur"
+    # A plucked string, as pentools 0.2 makes it, rings for 3.5 s to -60 dB and
+    # `ring=` scales that. A note audible for dur seconds is one that reaches
+    # -40 dB then: a ring of 1.5 times dur. The note itself sounds until it has
+    # rung out, whatever dur= says, which only pads the stream.
+    ring=$(( hundredths * 3 / 7 ))
+    synth="vol=0.8 timbre=guitar r=$RATE a4=$a4 dur=0.3 ring=$((ring / 100)).$(printf '%02d' $((ring % 100)))"
     stop_round
     [ "$ran" = 1 ] && sleep 0.3
     rm -f "$STATE"
