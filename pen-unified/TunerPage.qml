@@ -741,10 +741,12 @@ Item {
             }
         }
 
+        // The word in the middle stands upright while the ring has stopped.
         Text {
             anchors.centerIn: parent
             width: 60
             height: 16
+            rotation: -page.ringAngle
             text: page.ringLocked ? "准了" : ""
             font.pixelSize: 12
             font.bold: true
