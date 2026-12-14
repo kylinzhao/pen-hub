@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="170" viewBox="0 0 320 170">
+<!-- V2 城堡夜景, the home screen's static art. From docs/design/launcher/magic/v2-home.html
+     with its nine labels and its status strip taken out: both are live QML on top of this.
+     The moon moved from x=225 to x=201 so the status strip has clear sky.
+     Hit boxes: the gate 130x82 at 0,0; two tower windows 95x82 at 130,0 and 225,0;
+     six wall windows 130x44 or 95x44 in the rows at y=82 and y=126. -->
+<defs>
+ <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#060921"/><stop offset=".5" stop-color="#121a48"/><stop offset="1" stop-color="#2a3568"/></linearGradient>
+ <linearGradient id="keep" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#303868"/><stop offset="1" stop-color="#1a1f40"/></linearGradient>
+ <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#242b56"/><stop offset="1" stop-color="#131733"/></linearGradient>
+ <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7d2"/><stop offset=".45" stop-color="#ffcb4f"/><stop offset="1" stop-color="#ff8f1a"/></linearGradient>
+ <linearGradient id="door" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe6"/><stop offset=".5" stop-color="#ffd35e"/><stop offset="1" stop-color="#f5891b"/></linearGradient>
+ <radialGradient id="moonhalo"><stop offset="0" stop-color="#fff3c4" stop-opacity=".5"/><stop offset="1" stop-color="#fff3c4" stop-opacity="0"/></radialGradient>
+ <filter id="blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.2"/></filter>
+ <filter id="blurL" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="1.2"/></filter>
+ <mask id="moonmask" maskUnits="userSpaceOnUse" x="193" y="-8" width="24" height="30"><rect x="193" y="-8" width="24" height="30" fill="#fff"/><circle cx="205.6" cy="4.2" r="5.4" fill="#000"/></mask>
+ <g id="winS">
+  <path d="M-15 8a15 15 0 0 1 30 0v11h-30z" fill="#ffb347" opacity=".5" filter="url(#blur)"/>
+  <path d="M-11 6a11 11 0 0 1 22 0v10h-22z" fill="#474f86"/>
+  <path d="M-9 6a9 9 0 0 1 18 0v8h-18z" fill="url(#glass)"/>
+  <path d="M0 -3v17M-9 3h18" stroke="#8a4410" stroke-width="1.1"/>
+ </g>
+ <g id="winT">
+  <path d="M-19 15a19 19 0 0 1 38 0v27h-38z" fill="#ffb347" opacity=".55" filter="url(#blur)"/>
+  <path d="M-15 15a15 15 0 0 1 30 0v25h-30z" fill="#474f86"/>
+  <path d="M-13 15a13 13 0 0 1 26 0v23h-26z" fill="url(#glass)"/>
+  <path d="M0 2v36M-13 13h26M-13 27h26" stroke="#8a4410" stroke-width="1.3"/>
+ </g>
+</defs>
+
+<!-- night sky -->
+<rect width="320" height="170" fill="url(#sky)"/>
+<g fill="#fff8e2">
+ <circle cx="8" cy="2" r=".7"/><circle cx="22" cy="3.8" r=".7"/><circle cx="39" cy="1.6" r=".9"/><circle cx="55" cy="3.4" r=".5"/><circle cx="70" cy="1.4" r=".6"/><circle cx="88" cy="3" r="1"/><circle cx="104" cy="1.6" r=".6"/><circle cx="121" cy="3.6" r=".8"/>
+ <circle cx="134" cy="2.2" r=".8"/><circle cx="146" cy="8.6" r=".6"/><circle cx="158" cy="1.4" r=".7"/><circle cx="193" cy="1.6" r=".6"/><circle cx="216" cy="4.4" r=".5"/><circle cx="134" cy="10.2" r=".5"/>
+</g>
+<g fill="#fff8e2" opacity=".9"><path d="M185 5l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z"/><path d="M13 6.5l.6 1.6 1.6 .6 -1.6 .6 -.6 1.6 -.6 -1.6 -1.6 -.6 1.6 -.6z"/></g>
+<circle cx="202" cy="6.5" r="13" fill="url(#moonhalo)"/>
+<circle cx="201" cy="6.5" r="6.2" fill="#fff5cf" mask="url(#moonmask)"/>
+
+<!-- lower wall -->
+<rect y="82" width="320" height="88" fill="url(#wall)"/>
+<path d="M0 85H320M0 85V98M26 85V98M52 85V98M78 85V98M104 85V98M130 85V98M156 85V98M182 85V98M208 85V98M234 85V98M260 85V98M286 85V98M312 85V98M0 98H320M13 98V111M39 98V111M65 98V111M91 98V111M117 98V111M143 98V111M169 98V111M195 98V111M221 98V111M247 98V111M273 98V111M299 98V111M0 111H320M0 111V124M26 111V124M52 111V124M78 111V124M104 111V124M130 111V124M156 111V124M182 111V124M208 111V124M234 111V124M260 111V124M286 111V124M312 111V124M0 124H320M13 124V137M39 124V137M65 124V137M91 124V137M117 124V137M143 124V137M169 124V137M195 124V137M221 124V137M247 124V137M273 124V137M299 124V137M0 137H320M0 137V150M26 137V150M52 137V150M78 137V150M104 137V150M130 137V150M156 137V150M182 137V150M208 137V150M234 137V150M260 137V150M286 137V150M312 137V150M0 150H320M13 150V163M39 150V163M65 150V163M91 150V163M117 150V163M143 150V163M169 150V163M195 150V163M221 150V163M247 150V163M273 150V163M299 150V163M0 163H320" fill="none" stroke="#9aa3d8" stroke-opacity=".14" stroke-width=".8"/>
+<rect y="82" width="320" height="3" fill="#3d457c"/>
+<rect y="167" width="320" height="3" fill="#0a0d22"/>
+
+<!-- towers: hit boxes 95x82 each -->
+<rect x="134" y="18" width="83" height="64" fill="url(#keep)"/><rect x="233" y="18" width="83" height="64" fill="url(#keep)"/>
+<g fill="#2c3366"><rect x="134" y="13" width="11" height="5"/><rect x="152" y="13" width="11" height="5"/><rect x="170" y="13" width="11" height="5"/><rect x="188" y="13" width="11" height="5"/><rect x="206" y="13" width="11" height="5"/><rect x="233" y="13" width="11" height="5"/><rect x="247" y="13" width="11" height="5"/><rect x="265" y="13" width="11" height="5"/><rect x="283" y="13" width="11" height="5"/><rect x="301" y="13" width="11" height="5"/></g>
+<rect x="217" y="46" width="16" height="36" fill="#20264e"/><rect x="217" y="42" width="16" height="4" fill="#2c3366"/>
+<g transform="translate(218,25)"><path d="M2 5L3.6 .8 6.4 3.6zM7.6 3.6L10.4 .8 12 5z" fill="#efe6d0"/><path d="M7 3.2c3.6 0 5.8 2.6 5.8 6.2 0 4.6 -2.6 7.6 -5.8 7.6 -3.2 0 -5.8 -3 -5.8 -7.6 0 -3.6 2.2 -6.2 5.8 -6.2z" fill="#efe6d0"/><path d="M3.4 10.4c.4 2.6 1.6 4.4 3.2 5.2M10.6 10.4c-.4 2.6 -1.6 4.4 -3.2 5.2" fill="none" stroke="#1a1f42" stroke-width=".9" opacity=".55"/><circle cx="4.8" cy="8.2" r="1.9" fill="#1a1f42"/><circle cx="9.2" cy="8.2" r="1.9" fill="#1a1f42"/><circle cx="5.3" cy="7.7" r=".6" fill="#fff"/><circle cx="9.7" cy="7.7" r=".6" fill="#fff"/><path d="M7 9.4l1 1.7 -1 1.3 -1 -1.3z" fill="#e0a63a"/></g>
+<path d="M134 18H217M134 18V31M160 18V31M186 18V31M212 18V31M134 31H217M147 31V44M173 31V44M199 31V44M134 44H217M134 44V57M160 44V57M186 44V57M212 44V57M134 57H217M147 57V70M173 57V70M199 57V70M134 70H217M134 70V82M160 70V82M186 70V82M212 70V82M233 18H316M233 18V31M259 18V31M285 18V31M311 18V31M233 31H316M246 31V44M272 31V44M298 31V44M233 44H316M233 44V57M259 44V57M285 44V57M311 44V57M233 57H316M246 57V70M272 57V70M298 57V70M233 70H316M233 70V82M259 70V82M285 70V82M311 70V82" fill="none" stroke="#9aa3d8" stroke-opacity=".14" stroke-width=".8"/>
+<rect x="134" y="18" width="2" height="64" fill="#6a74b4" opacity=".5"/><rect x="233" y="18" width="2" height="64" fill="#6a74b4" opacity=".5"/>
+
+<!-- gatehouse, the hero: hit box 130x82 at 0,0 -->
+<rect x="4" y="10" width="122" height="72" fill="url(#keep)"/>
+<g fill="#2c3366"><rect x="4" y="5" width="9" height="5"/><rect x="20" y="5" width="9" height="5"/><rect x="36" y="5" width="9" height="5"/><rect x="52" y="5" width="9" height="5"/><rect x="68" y="5" width="9" height="5"/><rect x="84" y="5" width="9" height="5"/><rect x="100" y="5" width="9" height="5"/><rect x="116" y="5" width="9" height="5"/></g>
+<path d="M4 10H126M4 10V23M30 10V23M56 10V23M82 10V23M108 10V23M4 23H126M17 23V36M43 23V36M69 23V36M95 23V36M121 23V36M4 36H126M4 36V49M30 36V49M56 36V49M82 36V49M108 36V49M4 49H126M17 49V62M43 49V62M69 49V62M95 49V62M121 49V62M4 62H126M4 62V75M30 62V75M56 62V75M82 62V75M108 62V75M4 75H126M17 75V82M43 75V82M69 75V82M95 75V82M121 75V82" fill="none" stroke="#9aa3d8" stroke-opacity=".14" stroke-width=".8"/>
+<rect x="4" y="10" width="2.2" height="72" fill="#6a74b4" opacity=".55"/>
+<g>
+ <rect x="10" y="20" width="7" height="9" rx="1.5" fill="#ffd35e" filter="url(#blurL)" opacity=".9"/><rect x="11" y="21" width="5" height="7" rx="1" fill="#fff4c8"/><rect x="10.5" y="19" width="6" height="1.4" fill="#1a1f42"/><rect x="10.5" y="28.6" width="6" height="1.4" fill="#1a1f42"/>
+ <rect x="113" y="20" width="7" height="9" rx="1.5" fill="#ffd35e" filter="url(#blurL)" opacity=".9"/><rect x="114" y="21" width="5" height="7" rx="1" fill="#fff4c8"/><rect x="113.5" y="19" width="6" height="1.4" fill="#1a1f42"/><rect x="113.5" y="28.6" width="6" height="1.4" fill="#1a1f42"/>
+</g>
+<path d="M37 82V62a28 28 0 0 1 56 0v20z" fill="#ffb347" opacity=".55" filter="url(#blur)"/>
+<path d="M37 82V62a28 28 0 0 1 56 0v20z" fill="url(#door)" stroke="#4d558f" stroke-width="3.2"/>
+<path d="M41 82V62a24 24 0 0 1 48 0v20" fill="none" stroke="#d9771a" stroke-opacity=".55" stroke-width="1.2"/>
+<path d="M46 71.5c4.6 -3.6 10.2 -4 14 -1.5v10.6c-3.8 -2.5 -9.4 -2.1 -14 1.5z" fill="#fffbe6" stroke="#6b3306" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M84 71.5c-4.6 -3.6 -10.2 -4 -14 -1.5v10.6c3.8 -2.5 9.4 -2.1 14 1.5z" fill="#fffbe6" stroke="#6b3306" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M49 73.4c2.6 -1.3 5.6 -1.5 7.8 -.5M49 76.2c2.6 -1.3 5.6 -1.5 7.8 -.5M81 73.4c-2.6 -1.3 -5.6 -1.5 -7.8 -.5M81 76.2c-2.6 -1.3 -5.6 -1.5 -7.8 -.5" fill="none" stroke="#d0902e" stroke-width=".9" stroke-linecap="round"/>
+<rect x="35" y="80.4" width="60" height="1.8" rx=".6" fill="#8a93c8" opacity=".6"/>
+
+<!-- windows: the live labels sit under each one -->
+<use href="#winT" x="177.5" y="23"/><use href="#winT" x="272.5" y="23"/>
+<use href="#winS" x="65" y="90"/><use href="#winS" x="177.5" y="90"/><use href="#winS" x="272.5" y="90"/>
+<use href="#winS" x="65" y="134"/><use href="#winS" x="177.5" y="134"/><use href="#winS" x="272.5" y="134"/>
+</svg>
