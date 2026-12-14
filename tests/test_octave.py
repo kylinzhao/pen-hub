@@ -611,6 +611,24 @@ SHOWN = {
         "连对",
         "最佳",
     ],
+    "OctaveSettingsPage.qml": [
+        "设置",
+        "标准音 A4",
+        "音量",
+        "亮度",
+        "闪烁",
+        "减弱",
+        "音名写法",
+        "自动",
+        "乐器",
+        "尤克里里",
+        "惯用手",
+        "左手",
+        "语言",
+        "English",
+        "说明书",
+        "回主页",
+    ],
 }
 
 
@@ -652,6 +670,7 @@ def test_every_octave_page_is_javascript_5_on_the_page_skeleton():
         "OctaveRangePage.qml",
         "OctaveScopePage.qml",
         "OctaveEarPage.qml",
+        "OctaveSettingsPage.qml",
     ],
 )
 def test_the_pages_show_what_the_design_shows(name):
@@ -1128,3 +1147,55 @@ def max_run(answers):
         run = run + 1 if good else 0
         best = max(best, run)
     return best
+
+
+def test_all_twelve_pages_of_the_toolbox_are_built():
+    assert PAGES == [
+        "OctaveBeatPage.qml",
+        "OctaveChordPage.qml",
+        "OctaveDronePage.qml",
+        "OctaveEarPage.qml",
+        "OctaveFretPage.qml",
+        "OctaveHoldPage.qml",
+        "OctaveHome.qml",
+        "OctaveRangePage.qml",
+        "OctaveScalePage.qml",
+        "OctaveScopePage.qml",
+        "OctaveSettingsPage.qml",
+        "OctaveTapPage.qml",
+    ]
+    assert not list(UNIFIED.glob("Octave*.js")), "no page brought a helper of its own"
+
+
+def test_the_settings_page_saves_each_change_and_leaves_volume_and_brightness_to_the_stock_app():
+    page = page_text("OctaveSettingsPage.qml")
+
+    assert "devManager.setVolume(page.volume * 10)" in page
+    assert "devManager.setScrBrightness(page.brightness)" in page
+    assert "configManager.volume" in page and "configManager.brightness" in page
+    assert "Math.max(415, Math.min(446, page.a4 + delta))" in page, "A4 from 415 to 446 Hz"
+    assert "Math.max(0, Math.min(10, page.volume + delta))" in page, "the volume in ten steps"
+    assert "Math.max(1, Math.min(8, page.brightness + delta))" in page, "the brightness in eight"
+    assert "readonly property int ringGap: 1200" in page, (
+        "the reference rings at most once in 1.2 s"
+    )
+    assert (
+        "settings: {a4: page.a4, volume: page.volume, brightness: page.brightness, "
+        "flicker: page.flicker, naming: page.naming, instrument: page.instrument, "
+        "hand: page.hand, lang: page.lang}"
+    ) in page, "the ten rows of 3.12, less the two rows the stock app keeps"
+    assert 'JSON.stringify({events: [[0, 69, 0.6, 0.9]], wave: "sine", a4: page.a4})' in page
+    assert table("OctaveSettingsPage.qml", "meanings") == {
+        "flicker": ["normal", "reduced"],
+        "naming": ["#", "b", "auto"],
+        "instrument": ["guitar", "ukulele"],
+        "hand": ["right", "left"],
+        "lang": ["zh", "en"],
+    }
+    # the sharp and the flat written as the pen's font has them
+    assert '["#", "b", "自动"]' in page and "♯" not in page
+    assert '["正常", "减弱"]' in page and '["吉他", "尤克里里"]' in page
+    assert '["右手", "左手"]' in page and '["中文", "English"]' in page
+    assert "component " not in page, "inline components are Qt 5.15; the pen has Qt 5.9"
+    for name in PAGES:
+        assert "component " not in page_text(name), name
