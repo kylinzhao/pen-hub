@@ -48,6 +48,7 @@ case "$verb" in
         done
         printf '{"ok":true}\n'
         ;;
+    radio-*) exec "$UNIFIED/radio_once.sh" "$verb" ;;
     *)
         printf '{"ok":false,"error":"unknown_verb"}\n'
         ;;
