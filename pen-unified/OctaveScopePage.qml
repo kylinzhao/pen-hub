@@ -46,6 +46,15 @@ Item {
         return b && b.length > i ? b[i] : 0
     }
 
+    // The key the engine hears: its root is a pitch class from C (0) to B (11)
+    function keyName() {
+        var r = page.frame.root
+        if (r === undefined || r === null || r === "")
+            return "--"
+        var name = typeof r === "number" ? ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][r] : r
+        return name + (page.frame.minor === 1 ? " 小调" : " 大调") + (page.frame.conf < 0.6 ? "?" : "")
+    }
+
     // The pitch class a note name stands for (the engine's chroma runs C to B)
     function pitchClass(name) {
         var pc = "CDEFGAB".indexOf(name.charAt(0))
@@ -485,7 +494,7 @@ Item {
             y: page.centreY - 10
             width: 68
             horizontalAlignment: Text.AlignHCenter
-            text: page.frame.root ? page.frame.root + (page.frame.minor === 1 ? " 小调" : " 大调") + (page.frame.conf < 0.6 ? "?" : "") : "--"
+            text: page.keyName()
             font.pixelSize: 12
             font.bold: true
             color: "#ffd35e"

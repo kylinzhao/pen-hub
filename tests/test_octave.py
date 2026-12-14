@@ -118,7 +118,7 @@ elif role == "pentools":
             k += 1
             put(path, {"seq": k, "t": round(t, 2), "on": 1, "note": "A4", "db": -20,
                        "peakdb": -18, "b": [50] * 32, "p": [50] * 32, "w": [0] * 64,
-                       "c": [50] * 12, "root": "C", "minor": 0, "conf": 0.6, "cent": 0.5,
+                       "c": [50] * 12, "root": 9, "minor": 1, "conf": 0.6, "cent": 0.5,
                        "hit": k // 40, "h": [-20] * 80})
     elif cmd[:2] == ["synth", "metro"]:
         bpm = float(arg("bpm", 120))
@@ -1039,6 +1039,8 @@ def test_the_scope_page_holds_the_six_modes_and_reads_the_engine_with_its_gain()
     assert 'JSON.stringify({tool: "scope", gain: page.gain, a4: page.a4})' in page
     assert "Math.max(-6, Math.min(30, page.gain + delta))" in page, "-6 to +30 dB"
     assert 'Kit.readState("octave-scope"' in page and "page.hit >= 0 && !page.calm" in page
+    # The engine names the key by the pitch class of its root (measured on its 0.2)
+    assert '["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][r]' in page
     assert "page.frozen = !page.frozen" in page
     assert "set: {scope_mode: page.mode, scope_gain: page.gain}" in page
 
