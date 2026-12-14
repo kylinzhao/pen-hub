@@ -125,6 +125,34 @@ Item {
         }
     }
 
+    // The way into the recorder. The nine tiles fill the grid, so this small
+    // pill sits in the free strip at the top left and is declared before the
+    // tiles, on top of them.
+    Rectangle {
+        x: 42
+        y: 3
+        width: 34
+        height: 15
+        radius: 7
+        color: recorderArea.pressed ? "#303a72" : "#1a214a"
+        border.color: "#5b659e"
+        border.width: 1
+
+        Text {
+            anchors.centerIn: parent
+            text: "录音"
+            font.pixelSize: 10
+            font.bold: true
+            color: "#ffe9ad"
+        }
+
+        MouseArea {
+            id: recorderArea
+            anchors.fill: parent
+            onClicked: PenSettings.pageStack.push(Qt.resolvedUrl("RecorderPage.qml"))
+        }
+    }
+
     Repeater {
         model: home.tiles
 

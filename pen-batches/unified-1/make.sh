@@ -1,13 +1,15 @@
 #!/bin/bash
-# Fill pen-batches/unified-1/ from pen-unified/ and pen-scripts/dicpen, and
-# write its manifest. Everything pen-unified ships to the pen goes into the
+# Fill pen-batches/unified-1/ from pen-unified/, pen_hub/share and pen-scripts/dicpen,
+# and write its manifest. Everything pen-unified ships to the pen goes into the
 # batch, so a new page, helper or data file is in the next
 # `tools/pen_batch.sh check unified-1` by itself; the manifest is written here
 # and not edited by hand.
 #
-# Shipped: libqthook.so, pentools (built), every *.sh of pen-unified except
-# build.sh and push_cloud_env.sh, every *.qml, *.js, *.json and *.cfg, everything under data/, and
-# the wrapper dicpen to its two places. The batch's own four scripts stay.
+# Shipped: libqthook.so, pentools and sharehttpd (built), every *.sh of
+# pen-unified except the Mac-side build.sh, share_build.sh and push_cloud_env.sh,
+# every *.qml, *.js, *.json and *.cfg, everything under data/, the share page
+# from the package as share-index.html, and the wrapper dicpen to its two
+# places. The batch's own four scripts stay.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -24,8 +26,11 @@ fi
 rm -rf "$HERE/data"
 mkdir -p "$HERE/data"
 
-[ -f "$SRC/libqthook.so" ] || { echo "missing pen-unified/libqthook.so (run pen-unified/build.sh)" >&2; exit 1; }
-[ -f "$SRC/pentools/pentools" ] || { echo "missing pen-unified/pentools/pentools (run pen-unified/pentools/build.sh)" >&2; exit 1; }
+missing() { echo "missing $1 (run $2)" >&2; exit 1; }
+[ -f "$SRC/libqthook.so" ] || missing pen-unified/libqthook.so pen-unified/build.sh
+[ -f "$SRC/pentools/pentools" ] || missing pen-unified/pentools/pentools pen-unified/pentools/build.sh
+[ -f "$SRC/sharehttpd" ] || missing pen-unified/sharehttpd pen-unified/share_build.sh
+[ -f "$ROOT/src/pen_hub/share/index.html" ] || missing src/pen_hub/share/index.html "git checkout of it"
 
 line() { echo "$1 | $2 | $3"; }
 {
@@ -35,10 +40,15 @@ line() { echo "$1 | $2 | $3"; }
   cp "$SRC/libqthook.so" "$HERE/libqthook.so"
   line pentools "$U/pentools" 755
   cp "$SRC/pentools/pentools" "$HERE/pentools"
+  line sharehttpd "$U/sharehttpd" 755
+  cp "$SRC/sharehttpd" "$HERE/sharehttpd"
+  # The page both servers serve: the pen's copy is this batch's share-index.html.
+  line share-index.html "$U/share-index.html" 644
+  cp "$ROOT/src/pen_hub/share/index.html" "$HERE/share-index.html"
   for f in "$SRC"/*.sh; do
     n="$(basename "$f")"
-    # build.sh builds the hook here; push_cloud_env.sh is a Mac-side tool
-    [ "$n" = build.sh ] || [ "$n" = push_cloud_env.sh ] && continue
+    # build.sh and share_build.sh build their binaries here; push_cloud_env.sh is a Mac-side tool
+    case "$n" in build.sh | share_build.sh | push_cloud_env.sh) continue ;; esac
     line "$n" "$U/$n" 755
     cp "$f" "$HERE/$n"
   done
@@ -60,8 +70,7 @@ line() { echo "$1 | $2 | $3"; }
   line dicpen /userdata/vibewand/dicpen 755
   cp "$ROOT/pen-scripts/dicpen" "$HERE/dicpen"
 } >"$HERE/manifest"
-chmod 755 "$HERE"/*.sh "$HERE/libqthook.so" "$HERE/pentools" "$HERE/dicpen"
-chmod 644 "$HERE"/*.qml "$HERE"/*.js 2>/dev/null
-chmod 644 "$HERE"/*.json "$HERE"/*.cfg 2>/dev/null || true
+chmod 755 "$HERE"/*.sh "$HERE/libqthook.so" "$HERE/pentools" "$HERE/sharehttpd" "$HERE/dicpen"
+chmod 644 "$HERE"/*.qml "$HERE"/*.js "$HERE"/*.json "$HERE"/*.cfg "$HERE/share-index.html" 2>/dev/null || true
 find "$HERE/data" -type f -exec chmod 644 {} +
 echo "unified-1 filled: $(grep -cvE '^(#|$)' "$HERE/manifest") manifest lines"

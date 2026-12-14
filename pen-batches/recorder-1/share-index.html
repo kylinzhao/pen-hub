@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>录音笔</title>
+<style>
+:root{--paper:#fcf9f2;--ink:#3c3223;--ink2:#5d4f39;--ink3:#77684e;--line:#e6dcc3;--bar:#ecddb8;--on:#f3e3ba;--btn:#5a4a31;--del:#8c3b2e}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif}
+[hidden]{display:none!important}
+.top{display:flex;align-items:center;padding:8px 12px;background:var(--bar)}
+h1{flex:1;margin:0;font-size:20px;line-height:1.2}
+button{font:inherit;color:var(--btn);background:none;border:0;cursor:pointer}
+#refresh{min-width:64px;min-height:44px;padding:0 12px;border-radius:8px;background:#fff9ea}
+#summary{margin:0;padding:8px 12px 0;color:var(--ink2);font-size:14px;min-height:1.45em}
+#note{margin:0;padding:0 12px;color:var(--ink2);font-size:14px;min-height:1.45em}
+#player{display:block;width:calc(100% - 24px);margin:4px 12px 0}
+#list{margin:0;padding:8px 0 16px;list-style:none}
+.rec{margin:0 12px 8px;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.rec.playing{background:var(--on)}
+.play{display:flex;align-items:center;width:100%;min-height:64px;padding:8px 12px;color:inherit;text-align:left}
+.go{flex:none;width:36px;height:36px;margin-right:10px;border-radius:50%;background:var(--btn);color:#fff;font-size:13px;line-height:36px;text-align:center}
+.time{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+.dur{margin-left:8px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.size{display:block;margin-top:2px;color:var(--ink3);font-size:14px;font-weight:400}
+.acts{display:flex;border-top:1px solid var(--line)}
+.act{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--btn);text-decoration:none;border-left:1px solid var(--line)}
+.act:first-child{border-left:0}
+.del{color:var(--del)}
+.act[disabled]{opacity:.5}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>录音笔</h1>
+  <button type="button" id="refresh">刷新</button>
+</header>
+<p id="summary"></p>
+<p id="note"></p>
+<audio id="player" controls preload="metadata" hidden></audio>
+<ul id="list"></ul>
+<script>
+(function () {
+  "use strict";
+
+  var player = document.getElementById("player");
+  var list = document.getElementById("list");
+  var summary = document.getElementById("summary");
+  var note = document.getElementById("note");
+  var playingId = null;
+  var rowOf = {};
+
+  function two(n) { return (n < 10 ? "0" : "") + n; }
+
+  function clock(t) {
+    var d = new Date(t * 1000);
+    return d.getFullYear() + "/" + two(d.getMonth() + 1) + "/" + two(d.getDate()) +
+      " " + two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds());
+  }
+
+  function length(sec) {
+    return two(Math.floor(sec / 60)) + ":" + two(sec % 60);
+  }
+
+  function size(bytes) {
+    if (bytes < 1048576) { return Math.max(1, Math.round(bytes / 1024)) + " KB"; }
+    return (bytes / 1048576).toFixed(1) + " MB";
+  }
+
+  function say(text) {
+    note.textContent = text;
+  }
+
+  function fileUrl(id) {
+    return "api/file/" + encodeURIComponent(id);
+  }
+
+  function stop() {
+    playingId = null;
+    player.removeAttribute("src");
+    player.load();
+  }
+
+  function listen(rec) {
+    if (playingId === rec.id) {
+      if (player.paused) { player.play(); } else { player.pause(); }
+      return;
+    }
+    if (playingId && rowOf[playingId]) { rowOf[playingId].classList.remove("playing"); }
+    playingId = rec.id;
+    rowOf[rec.id].classList.add("playing");
+    player.hidden = false;
+    player.src = fileUrl(rec.id);
+    player.play();
+  }
+
+  function remove(rec) {
+    if (!window.confirm("删除 " + clock(rec.t) + " 这段录音？删掉以后找不回来。")) { return; }
+    var button = rowOf[rec.id].querySelector(".del");
+    button.disabled = true;
+    say("正在删除…");
+    fetch("api/delete", {
+      method: "POST",
+      cache: "no-store",
+      body: "id=" + encodeURIComponent(rec.id)
+    }).then(function (answer) {
+      return answer.json();
+    }).then(function (answer) {
+      if (answer.ok) {
+        if (playingId === rec.id) { stop(); }
+        return load();
+      }
+      if (answer.error === "recording") {
+        say("这段录音还在录，现在不能删。");
+      } else if (answer.error === "unknown_id") {
+        return load();
+      } else {
+        say("没有删掉。请再试一次。");
+      }
+    }).catch(function () {
+      say("没有删掉。请再试一次。");
+    }).then(function () {
+      if (rowOf[rec.id]) { rowOf[rec.id].querySelector(".del").disabled = false; }
+    });
+  }
+
+  function make(name, className, text) {
+    var el = document.createElement(name);
+    if (className) { el.className = className; }
+    if (text) { el.textContent = text; }
+    return el;
+  }
+
+  function row(rec) {
+    var item = make("li", "rec");
+    var play = make("button", "play");
+    var time = make("span", "time", clock(rec.t));
+    var download = make("a", "act", "下载");
+    var del = make("button", "act del", "删除");
+    var acts = make("div", "acts");
+    play.type = "button";
+    play.setAttribute("aria-label", "播放 " + clock(rec.t) + " 的录音");
+    play.appendChild(make("span", "go", "▶"));
+    time.appendChild(make("span", "size", size(rec.bytes)));
+    play.appendChild(time);
+    play.appendChild(make("span", "dur", length(rec.dur)));
+    play.onclick = function () { listen(rec); };
+    download.href = fileUrl(rec.id) + "?dl=1";
+    download.download = rec.file;
+    del.type = "button";
+    del.onclick = function () { remove(rec); };
+    acts.appendChild(download);
+    acts.appendChild(del);
+    item.appendChild(play);
+    item.appendChild(acts);
+    return item;
+  }
+
+  function show(data) {
+    rowOf = {};
+    list.textContent = "";
+    data.recordings.forEach(function (rec) {
+      rowOf[rec.id] = row(rec);
+      list.appendChild(rowOf[rec.id]);
+    });
+    summary.textContent = data.count + " 段 · " + size(data.total_bytes) +
+      (typeof data.free === "number" ? " · 剩余 " + size(data.free) : "");
+    if (playingId && !rowOf[playingId]) { stop(); }
+    if (playingId) { rowOf[playingId].classList.add("playing"); }
+    player.hidden = !data.recordings.length;
+    say(data.recordings.length ? "" : "笔里还没有录音。");
+  }
+
+  function load() {
+    say("正在读取笔上的录音…");
+    return fetch("api/list", { cache: "no-store" }).then(function (answer) {
+      if (answer.status === 503) {
+        // no_pen: nothing on the cable. no_recorder: a pen without the helper.
+        return answer.json().catch(function () { return {}; }).then(function (why) {
+          throw why.error || "no_pen";
+        });
+      }
+      if (!answer.ok) { throw new Error(answer.status); }
+      return answer.json();
+    }).then(function (data) {
+      show(data);
+    }).catch(function (why) {
+      rowOf = {};
+      list.textContent = "";
+      summary.textContent = "";
+      stop();
+      player.hidden = true;
+      say(why === "no_pen" ? "笔没有连接。接好以后再点“刷新”。"
+        : (why === "no_recorder" ? "这支笔上还没有录音笔功能。把最新的一批文件装到笔上，再点“刷新”。"
+          : "没有读到录音列表。请再点一次“刷新”。"));
+    });
+  }
+
+  document.getElementById("refresh").onclick = load;
+  player.addEventListener("error", function () {
+    say("这一段没有放出来。请再点一次播放。");
+  });
+  load();
+})();
+</script>
+</body>
+</html>

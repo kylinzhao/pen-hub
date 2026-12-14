@@ -100,6 +100,78 @@ hub (SenseVoice) or a GLM key that can hear; a printed line read from tap to
 speech (the hotspot dropped at 17:5x); 识图朗读, 语音速记 and 朗读 against 203,
 which still runs `60906e5796b9` without these routes.
 
+## The recorder (RA1 to RA4, 2026-12-14 21:45 to 2026-12-15 01:05)
+
+The requirements are in `brief.md` section 10, the design and the numbers behind it in
+`docs/research/recorder.md`. Everything here ran on the real pen `47834a6b4c257c36` over its USB
+cable, with the launch session sharing the pen that night: every run waited for the pen to be quiet.
+
+| # | Requirement | State | What holds now / what is still needed by hand |
+| --- | --- | --- | --- |
+| RA1 | Record on the pen | PARTIAL (the helper records from flash through the hook; the page has not been tapped) | From flash, 01:02:46: `rec-start` through `127.0.0.1:18791`, nine seconds later `rec` true with `arecord` and `lame` alive, `rec-stop` answered `dur 9, bytes 33408`, and `index.tsv` holds the line. Still needed: a tap on 录音 on the pen, a recording made by touch, a photograph of the page. |
+| RA2 | Off over the cable | VERIFIED from the real pen (the page in a browser not looked at) | 01:03: `python -m pen_hub.recorder_usb` on the Mac listed the two recordings on the pen, sent both whole with the Mac's sha256 equal to the pen's, answered a Range with 206 and the right hundred bytes, and deleted one on the pen. |
+| RA3 | Off over the phone's Wi-Fi | PARTIAL (the server serves from flash on the pen's own address; no phone has asked yet) | 01:03 to 01:04: `rec-share-on` gave `http://192.168.179.137/305953/`; from the pen itself the list, the file, a range and the page all answered. Still needed: the owner's phone on the address the page shows, and how long one recording takes over the air. |
+| RA4 | Bluetooth weighed | DONE (a conclusion, not a build) | `docs/research/recorder.md` section 6: BR/EDR only on a 1.5 Mbaud UART, no way for an iPhone, an app needed on Android; the hotspot is the road taken. |
+
+**What the pen offered, read before anything was built (21:45 to 22:25 on 2026-12-14).** The USB
+gadget is configfs `rockchip` in configuration `adb_mtp`; `mkdir` of `ecm.usb0`, `ncm.usb0`,
+`rndis.gs0` and `eem.usb0` under its functions failed, so the cable carries adb only. adb in pieces
+works: a 32 KB block cut with `dd` into `/tmp` and `adb pull`ed, one call each, ran at 614 to 632 KB/s
+with 51 ms a block at 1 MB (22:10), 4 MB and 16 MB (26.7 s, 22:15), every sha256 equal to the pen's,
+adbd alive after. `lame 3.100` turned six seconds of the microphone into 24,336 bytes. BusyBox
+1.27.2 has no `httpd`. Port 80 was free. `hci0` is a Broadcom BR/EDR controller on `/dev/ttyS1` at
+1,500,000 baud.
+
+**Two faults that only the pen could show, both caught in RAM before a byte reached flash.**
+00:17: a recording started through `adb shell` from RAM was dead five seconds later. 00:19: of three
+sleepers left behind by one adb call, the plain one was dead when the call ended, the one ignoring
+SIGHUP and the one under `setsid` were alive. Both ends of the pipeline and the room watchdog now
+ignore the hangup (`4ea9045`); 00:22 the same test from RAM held five seconds and stopped with
+`dur 5, bytes 21312`. 00:57: `sharehttpd` started from RAM listened on `127.0.0.1:18799` and never
+accepted; its parent spun in state R. aarch64 has `ppoll` and no `poll`: the timeout is a timespec,
+and the count of milliseconds went where the kernel wanted an address. Fixed in `5ce8cdf`; 00:59
+`tools/pen_batch.sh check recorder-1` passed whole, from RAM:
+
+```
+syntax ok: recorder_once.sh
+ELF ok: sharehttpd (16152 bytes, aarch64)
+records on the pen: 13392 bytes in three seconds
+sharehttpd answers on 127.0.0.1:18799: 200
+sharehttpd serves the recording on http://192.168.179.137/325138/: 200
+```
+
+**On the pen's flash.** Before the write every file of `/userdata/vibewand/unified/` had the sha256 of
+trunk `f99e451`, so nothing of another branch was there to lose. `recorder-1` was applied at 01:01:07
+on 2026-12-15: 19 files verified, the four new ones among them. The stock app was then restarted
+(pid 6166 to 963); its log shows `[pen-hub preload] pen server listening on 127.0.0.1:18791` and
+nothing else new. Rollback, which leaves the recordings alone: `tools/pen_batch.sh rollback
+recorder-1`.
+
+**The cable (01:03).** With the bridge on the Mac at `http://127.0.0.1:8792/`:
+
+```
+api/list               200  {"ok": true, "count": 2, "total_bytes": 50832, "free": 514271232, ...}
+api/file/<id>?dl=1     200  audio/mpeg, Accept-Ranges: bytes,
+                            Content-Disposition: attachment; filename="20261215T010246.mp3", 33408 bytes
+Mac sha256 of both     73a0545dea9cf52d... and 7021c15d9262f29b..., equal to the pen's
+Range: bytes=100-199   206  Content-Range: bytes 100-199/33408, equal to the file's own bytes
+HEAD api/file/<id>     200  Content-Length: 33408
+POST api/delete        {"ok": true}, and the file gone on the pen; a missing id: unknown_id
+```
+
+`afinfo` on the Mac reads the file: one channel, 16000 Hz, 8.35 s.
+
+**The pen's Wi-Fi address (01:03 to 01:04, asked from the pen itself).** `rec-share-on` answered
+`{"ok":true,"share":{"on":true,"url":"http://192.168.179.137/305953/"}}`; `netstat` showed
+`192.168.179.137:80` listening and nothing on any other address. The list, the file (200, 33,408
+bytes, sha256 equal to the pen's), `Range: bytes=10-19` (206) and the page (200,
+`text/html; charset=utf-8`) answered. A wrong token got 404 one second later. `rec-share-off`
+closed the port.
+
+`uv run pytest` on `poteto/recorder`: **752 passed** at 01:11 on 2026-12-15, the 539 of trunk `f99e451`
+and 213 more for the recorder (the helper, the bridge, the pen's server on the Mac build, and the one
+contract against both). `uv run ruff check` and `ruff format --check`: clean.
+
 ## The server (R8, server half + live checks)
 
 All deploys and remote checks ran on 192.168.50.203 through Hermes with `scripts/hermes_run.py`. A run is

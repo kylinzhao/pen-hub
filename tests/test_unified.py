@@ -61,8 +61,7 @@ def read(name: str) -> str:
         "ChatPage.qml",
         "MemoPage.qml",
         "ReadaloudPage.qml",
-        "CastleMusic.qml",
-        "PenKit.js",
+        "RecorderPage.qml",
     ],
 )
 def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
@@ -242,16 +241,45 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
         source = UNIFIED / ("pentools/pentools" if name == "pentools" else name)
         assert source.is_file(), f"{name} is in the batch but not in pen-unified/"
         assert (batch / local).read_bytes() == source.read_bytes(), name
-    # and the other way: nothing shippable is left out
+    # and the other way: nothing shippable is left out (the rules of make.sh)
     for source in UNIFIED.iterdir():
-        if source.suffix in (".qml", ".js", ".json", ".cfg") or source.name in (
+        shippable = source.suffix in (".qml", ".js", ".json", ".cfg") or source.name in (
             "libqthook.so",
-            "pen_cmd.sh",
+            "pentools",
+            "sharehttpd",
+        )
+        if source.suffix == ".sh" and source.name not in (
+            "build.sh",
+            "share_build.sh",
+            "push_cloud_env.sh",
         ):
+            shippable = True
+        if shippable:
             assert f"/userdata/vibewand/unified/{source.name}" in targets, source.name
+            if source.is_file() and source.name != "pentools":
+                assert (batch / source.name).read_bytes() == source.read_bytes(), source.name
+    data = UNIFIED / "data"
+    for source in data.iterdir() if data.is_dir() else []:
+        if source.is_file():
+            assert f"/userdata/vibewand/unified/data/{source.name}" in targets, source.name
+    # The page both servers serve comes from the package.
+    assert (batch / "share-index.html").read_bytes() == (
+        ROOT / "src/pen_hub/share/index.html"
+    ).read_bytes()
+    # and the pre-flight runs the recorder's helper and the share server from RAM too
+    for probe in [
+        'sh "$b/recorder_once.sh"',
+        '"$b/sharehttpd" 127.0.0.1 18799',
+        "rec-share-on",
+    ]:
+        assert probe in check, probe
     assert targets["/userdata/vibewand/unified/libqthook.so"] == "755"
     assert targets["/userdata/vibewand/unified/pentools"] == "755"
     assert targets["/userdata/vibewand/unified/pen_cmd.sh"] == "755"
+    assert targets["/userdata/vibewand/unified/recorder_once.sh"] == "755"
+    assert targets["/userdata/vibewand/unified/sharehttpd"] == "755"
+    assert targets["/userdata/vibewand/unified/RecorderPage.qml"] == "644"
+    assert targets["/userdata/vibewand/unified/share-index.html"] == "644"
     assert targets["/userdata/vibewand/unified/ChatPage.qml"] == "644"
     assert targets["/userdata/vibewand/unified/audio.cfg"] == "644"
     assert targets["/userdata/system/dicpen"] == "755"
@@ -269,6 +297,29 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
         "arecord -q -D default -f S16_LE -r 16000 -c 1 -t raw -d 1",
     ]:
         assert probe in check, probe
+
+
+def test_the_music_room_is_a_batch_of_its_own_with_the_castle_before_it_as_its_backup():
+    """`unified-1` keeps the backups of its first day (2026-12-14, before the
+    recorder): applied again under that name, its rollback could only take the
+    whole castle off the pen. So the music room travels as `music-1`, the same
+    files and the same pre-flight, and `rollback music-1` leaves the rest."""
+    one = ROOT / "pen-batches" / "unified-1"
+    music = ROOT / "pen-batches" / "music-1"
+    assert (music / "manifest").read_bytes() == (one / "manifest").read_bytes()
+    assert (music / "check.sh").read_bytes() == (one / "check.sh").read_bytes()
+    own = {"make.sh", "check.sh", "post.sh", "after-rollback.sh", "manifest"}
+    listed = set()
+    for line in (music / "manifest").read_text().splitlines():
+        if line and not line.startswith("#"):
+            local = line.split("|")[0].strip()
+            listed.add(local)
+            assert (music / local).read_bytes() == (one / local).read_bytes(), local
+    everything = {str(f.relative_to(music)) for f in music.rglob("*") if f.is_file()}
+    assert everything == own | listed, everything ^ (own | listed)
+    assert "rm -rf /userdata/vibewand/unified" not in (music / "after-rollback.sh").read_text()
+    assert "rm -f /userdata/vibewand/unified/*.qmlc" in (music / "post.sh").read_text()
+    assert "rm -rf /userdata/vibewand/unified" in (one / "after-rollback.sh").read_text()
 
 
 def test_the_standalone_brain_asks_the_home_hub_first_and_glm_with_search_after():
@@ -344,7 +395,7 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
 
 
 def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
-    for name in ["ChatPage.qml", "MemoPage.qml", "ReadaloudPage.qml"]:
+    for name in ["ChatPage.qml", "MemoPage.qml", "ReadaloudPage.qml", "RecorderPage.qml"]:
         page = read(name)
         assert "http://127.0.0.1:18791/" in page, name
         assert "ttsManager.play(" not in page, name
