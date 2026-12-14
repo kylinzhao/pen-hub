@@ -580,6 +580,20 @@ SHOWN = {
         "清空重测",
         "7 个半音",
     ],
+    "OctaveScopePage.qml": [
+        "声音可视化",
+        "灵敏度",
+        "绽放",
+        "频谱",
+        "波形",
+        "火花",
+        "音级",
+        "电平",
+        "冻结",
+        "减弱闪烁",
+        "小调",
+        "大调",
+    ],
 }
 
 
@@ -619,6 +633,7 @@ def test_every_octave_page_is_javascript_5_on_the_page_skeleton():
         "OctaveDronePage.qml",
         "OctaveHoldPage.qml",
         "OctaveRangePage.qml",
+        "OctaveScopePage.qml",
     ],
 )
 def test_the_pages_show_what_the_design_shows(name):
@@ -957,3 +972,35 @@ def test_the_hold_and_range_pages_listen_and_keep_what_the_design_says():
     assert "aplay" not in span and "octave-play" not in span, (
         "no playback: the speaker cannot reach below C4"
     )
+
+
+def test_the_scope_page_holds_the_six_modes_and_reads_the_engine_with_its_gain():
+    assert table("OctaveScopePage.qml", "modes") == [
+        "绽放",
+        "频谱",
+        "波形",
+        "火花",
+        "音级",
+        "电平",
+    ]
+    assert table("OctaveScopePage.qml", "fifths") == [
+        "C",
+        "G",
+        "D",
+        "A",
+        "E",
+        "B",
+        "F#",
+        "Db",
+        "Ab",
+        "Eb",
+        "Bb",
+        "F",
+    ]
+    page = page_text("OctaveScopePage.qml")
+
+    assert 'JSON.stringify({tool: "scope", gain: page.gain, a4: page.a4})' in page
+    assert "Math.max(-6, Math.min(30, page.gain + delta))" in page, "-6 to +30 dB"
+    assert 'Kit.readState("octave-scope"' in page and "page.hit >= 0 && !page.calm" in page
+    assert "page.frozen = !page.frozen" in page
+    assert "set: {scope_mode: page.mode, scope_gain: page.gain}" in page
