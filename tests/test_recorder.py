@@ -506,7 +506,11 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
     batches = ROOT / "pen-batches"
     mine, whole = batches / "recorder-1", batches / "unified-1"
 
-    lines = [line.split("|") for line in (mine / "manifest").read_text().splitlines() if line]
+    lines = [
+        line.split("|")
+        for line in (mine / "manifest").read_text().splitlines()
+        if line and not line.startswith("#")
+    ]
     assert (mine / "manifest").read_bytes() == (whole / "manifest").read_bytes()
     assert len(lines) == 19
     for name, *_ in lines:
