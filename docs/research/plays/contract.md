@@ -61,6 +61,10 @@ before a byte reaches flash.
   `tuner-*) exec "$UNIFIED/tuner_once.sh" "$verb" ;;`, and so on for `vfx-`,
   `radio-` and `octave-`. The body is read from `$WORK/<verb>.in`.
 
+A note is `on` only once a whole window carries the sound: the first
+trustworthy frame comes about 100 ms after a note starts, and none is given
+for the last 30 ms of one. A page shows "--" until then.
+
 ## 4. Pages (QML)
 
 - QtQuick 2.9 and JavaScript 5 only: no `let`, `const`, arrow function or
@@ -114,17 +118,19 @@ pentools analyz range  [the same arguments] o=STATE
   being held), "hold" (0..1 how far towards counting it), "voice" ("" until span >= 7).
 pentools scope   r=16000 bands=32 gain=0 a4=440 frame=1 o=STATE [echo=1]   about 25 a second
   {"seq","t","on","note","db","peakdb","b":[32 bands 0..99],"p":[32 falling caps],
-   "w":[64 wave points -127..127],"c":[12 chroma 0..99],"root","minor","conf",
-   "cent" (0..1),"hit" (onsets so far),"h":[80 dB of the last 8 s]}
+   "w":[64 wave points -127..127],"c":[12 chroma 0..99, C first],"root" (0 = C),"minor","conf" (0..1),
+   "cent" (0..1),"hit" (onsets so far),"h":[80 dB of the last 8 s, newest first, -60 = silence]}
 
-pentools synth tone f=440 | note=A4 | midi=69  dur=1.5 timbre=sine vol=0.8 r=16000 a4=440 ring=3.5
-  timbre: sine organ string piano pluck tanpura saw square triangle
+pentools synth tone f=440 | note=A4 | midi=69  dur=1.5 timbre=sine vol=0.8 r=16000 a4=440 ring=1
+  timbre: sine organ string (held), piano pluck guitar tanpura wood (plucked; ring= multiplies the ring,
+  guitar rings 3.5 s to -60 dB, pluck 0.7 s, wood is the metronome's short block)
 pentools synth chord notes=C4,E4,G4 | 60,64,67  style=block|strum|arp step= dur=1.2 timbre= vol= r= a4=
   step: 0.022 between the strings of a strum, 0.32 between the notes of an arpeggio
 pentools synth scale notes=... dur=0.3 gap=0.05 updown=0|1 timbre= vol= r= a4=
 pentools synth seq    JSON on stdin; r=16000 a4=440
   {"rate":16000,"wave":"piano","gain":0.9,"events":[[start_s,midi,dur_s,vel],...]}
-  wave: piano pluck guitar wood sine organ string; at most 512 events, 60 s
+  wave: piano pluck guitar wood sine organ string; at most 512 events, 60 s; a bad key or
+  a number out of range is refused (exit 2, no sound)
 pentools synth metro bpm=120 sig=4/4 sub=1|2|3|4 vol=0.9 r=16000 cfg=CTRL o=STATE pace=0.2 max=0
   CTRL keys, read four times a second: bpm sig sub vol stop=1. SIGTERM, or stop=1,
   fades out in 60 ms and exits 0. STATE at every beat:
