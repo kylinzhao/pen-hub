@@ -30,7 +30,7 @@ Item {
 
     property int lastRing: 0
     property bool ringing: false
-    property int playT0: 0
+    property double playT0: 0
 
     readonly property int ringGap: 1200
 
