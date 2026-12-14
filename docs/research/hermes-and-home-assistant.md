@@ -137,3 +137,21 @@ What this means for the two callers:
 - The key lets its holder run `terminal` and `execute_code` on the server.
 
 Sources: [hermesagent.com API server docs](https://hermesagent.com/docs/user-guide/features/api-server) · [CLI reference](https://hermesagent.com/docs/reference/cli-commands) · [HA plugin](https://hermesagent.com/docs/user-guide/messaging/homeassistant) · [Skills](https://hermesagent.com/docs/developer-guide/creating-skills) · [Memory](https://hermesagent.com/docs/user-guide/features/memory) · [TTS/STT](https://hermesagent.com/docs/user-guide/features/tts) · [HA REST API](https://contributors.home-assistant.io/core/internals/rest-api/) · [HA WebSocket API](https://contributors.home-assistant.io/core/internals/websocket-api/) · [conversation http.py](https://raw.githubusercontent.com/home-assistant/core/dev/homeassistant/components/conversation/http.py) · [assist_pipeline websocket_api.py](https://raw.githubusercontent.com/home-assistant/core/dev/homeassistant/components/assist_pipeline/websocket_api.py) · [intent.py](https://raw.githubusercontent.com/home-assistant/core/dev/homeassistant/helpers/intent.py) · [TTS integration](https://www.home-assistant.io/integrations/tts/) · [Fetching data](https://contributors.home-assistant.io/core/integrations/fetching-data) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · [faster-whisper](https://github.com/SYSTRAN/faster-whisper) · [kokoro](https://github.com/hexgrad/kokoro) · [piper](https://github.com/rhasspy/piper) · [piper1-gpl](https://github.com/OHF-Voice/piper1-gpl) · [edge-tts](https://github.com/rany2/edge-tts)
+
+## Measured: a fixed session header and a carried history (2026-12-13, 23:59 to 00:01)
+
+Twelve real agent runs with the hub's child prompt as the system message, in three modes of three turns each
+(the script labelled a fourth mode "neither" that sent history too, so history-only ran twice). Each mode got a
+fresh session. Turn 1 plants a fact, turn 2 asks for it, turn 3 asks what the first question was. The script is
+`sogou-wand/.audit/probes/session_probe.py`; its output is `session_probe.out` beside it.
+
+| What each request carried | Turn 2 recalled the fact | Turn 3 named the first question | Turn 1 took |
+| --- | --- | --- | --- |
+| `X-Hermes-Session-Id` only | yes | no: it named turn 2 as the first | 22.7 s |
+| `X-Hermes-Session-Id` and the history | yes | yes | 29.8 s |
+| the history only, twice | yes | yes | 13.5 s, 8.9 s |
+
+- Later turns took 4.2 to 9.2 s in every mode. Turn 1 is slow because the request asked Hermes to remember something.
+- A fixed session header and a carried history together work, and answered best. The hub sends both.
+- The home Hermes has a court persona of its own. One of the twelve answers called the child 陛下 and itself 臣,
+  with a prompt that says not to role-play. A prompt reduces that, it does not remove it.
