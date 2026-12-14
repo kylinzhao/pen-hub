@@ -1,0 +1,125 @@
+<!doctype html><meta charset="utf-8"><title>V3 魔药架</title>
+<style>
+html,body{margin:0;width:320px;height:170px;overflow:hidden;background:#1a1220}
+text{font-family:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+svg{display:block}
+</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="170" viewBox="0 0 320 170">
+<defs>
+ <linearGradient id="cellar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a42"/><stop offset=".6" stop-color="#241a2c"/><stop offset="1" stop-color="#150e1a"/></linearGradient>
+ <radialGradient id="lamp" cx=".5" cy=".05" r=".9"><stop offset="0" stop-color="#ffc860" stop-opacity=".28"/><stop offset="1" stop-color="#ffc860" stop-opacity="0"/></radialGradient>
+ <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a06a34"/><stop offset=".35" stop-color="#7a4c20"/><stop offset="1" stop-color="#4e2f11"/></linearGradient>
+ <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf1d6"/><stop offset="1" stop-color="#e6d3a8"/></linearGradient>
+ <linearGradient id="elixir" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8cc0"/><stop offset=".5" stop-color="#f0488f"/><stop offset="1" stop-color="#b8175f"/></linearGradient>
+ <filter id="blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5"/></filter>
+ <filter id="blurS" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="1.6"/></filter>
+ <clipPath id="body"><ellipse cx="62" cy="50" rx="43" ry="31"/></clipPath>
+ <!-- jars, origin at the bottom centre; the liquid takes the colour of the use element -->
+ <g id="jarRound">
+  <ellipse cx="0" cy="-8" rx="13" ry="9" fill="currentColor" fill-opacity=".3" stroke="#fff" stroke-opacity=".62" stroke-width="1.1"/>
+  <path d="M-11.64 -12h23.28a13 9 0 0 1 -23.28 0z" fill="currentColor"/>
+  <ellipse cx="0" cy="-12" rx="11.6" ry="1.3" fill="#fff" opacity=".45"/>
+  <rect x="-4.5" y="-20.5" width="9" height="5" fill="#fff" fill-opacity=".22" stroke="#fff" stroke-opacity=".62" stroke-width="1"/>
+  <rect x="-6" y="-24" width="12" height="4.5" rx="1.4" fill="#b9854c" stroke="#6e4a22" stroke-width=".9"/>
+  <circle cx="-6" cy="-10" r="2" fill="#fff" opacity=".6"/>
+ </g>
+ <g id="jarSquare">
+  <rect x="-12" y="-15" width="24" height="15" rx="2" fill="currentColor" fill-opacity=".3" stroke="#fff" stroke-opacity=".62" stroke-width="1.1"/>
+  <path d="M-12 -13h24v11a2 2 0 0 1 -2 2h-20a2 2 0 0 1 -2 -2z" fill="currentColor"/>
+  <ellipse cx="0" cy="-13" rx="12" ry="1.3" fill="#fff" opacity=".45"/>
+  <rect x="-4.5" y="-20.5" width="9" height="6" fill="#fff" fill-opacity=".22" stroke="#fff" stroke-opacity=".62" stroke-width="1"/>
+  <rect x="-6.5" y="-24" width="13" height="4.5" rx="1.2" fill="#8a6a4a" stroke="#3a2812" stroke-width=".9"/>
+  <rect x="-9.5" y="-9" width="2.2" height="6" rx="1.1" fill="#fff" opacity=".55"/>
+ </g>
+ <g id="jarWide">
+  <ellipse cx="0" cy="-8" rx="15" ry="8.5" fill="currentColor" fill-opacity=".3" stroke="#fff" stroke-opacity=".62" stroke-width="1.1"/>
+  <path d="M-13.24 -12h26.48a15 8.5 0 0 1 -26.48 0z" fill="currentColor"/>
+  <ellipse cx="0" cy="-12" rx="13.2" ry="1.2" fill="#fff" opacity=".45"/>
+  <rect x="-6.5" y="-20.5" width="13" height="5.5" fill="#fff" fill-opacity=".22" stroke="#fff" stroke-opacity=".62" stroke-width="1"/>
+  <rect x="-8" y="-24" width="16" height="4.5" rx="2.2" fill="#b9854c" stroke="#6e4a22" stroke-width=".9"/>
+  <circle cx="-7" cy="-9" r="1.8" fill="#fff" opacity=".6"/>
+ </g>
+ <g id="tag"><rect x="-36" y="-9.5" width="72" height="19" rx="2.5" fill="url(#plate)" stroke="#6e4a22" stroke-width="1"/><rect x="-34.5" y="-8" width="69" height="1" fill="#fff" opacity=".6"/></g>
+</defs>
+
+<!-- cellar wall -->
+<rect width="320" height="170" fill="url(#cellar)"/>
+<path d="M0 3H320M0 3V20M34 3V20M68 3V20M102 3V20M136 3V20M170 3V20M204 3V20M238 3V20M272 3V20M306 3V20M0 20H320M17 20V37M51 20V37M85 20V37M119 20V37M153 20V37M187 20V37M221 20V37M255 20V37M289 20V37M0 37H320M0 37V54M34 37V54M68 37V54M102 37V54M136 37V54M170 37V54M204 37V54M238 37V54M272 37V54M306 37V54M0 54H320M17 54V71M51 54V71M85 54V71M119 54V71M153 54V71M187 54V71M221 54V71M255 54V71M289 54V71M0 71H320M0 71V88M34 71V88M68 71V88M102 71V88M136 71V88M170 71V88M204 71V88M238 71V88M272 71V88M306 71V88M0 88H320M17 88V105M51 88V105M85 88V105M119 88V105M153 88V105M187 88V105M221 88V105M255 88V105M289 88V105M0 105H320M0 105V122M34 105V122M68 105V122M102 105V122M136 105V122M170 105V122M204 105V122M238 105V122M272 105V122M306 105V122M0 122H320M17 122V139M51 122V139M85 122V139M119 122V139M153 122V139M187 122V139M221 122V139M255 122V139M289 122V139M0 139H320M0 139V156M34 139V156M68 139V156M102 139V156M136 139V156M170 139V156M204 139V156M238 139V156M272 139V156M306 139V156M0 156H320M17 156V170M51 156V170M85 156V170M119 156V170M153 156V170M187 156V170M221 156V170M255 156V170M289 156V170" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="1"/>
+<rect width="320" height="170" fill="url(#lamp)"/>
+
+<!-- shelf shadows -->
+<rect y="84" width="320" height="7" fill="#000" opacity=".35" filter="url(#blurS)"/>
+<rect y="127" width="320" height="6" fill="#000" opacity=".35" filter="url(#blurS)"/>
+
+<!-- hero: the big flask, hit box 130x82 at 0,0 -->
+<ellipse cx="62" cy="50" rx="62" ry="44" fill="#f0488f" opacity=".3" filter="url(#blur)"/>
+<g fill="#ffe08a"><path d="M15 33l1.3 3.4 3.4 1.3 -3.4 1.3 -1.3 3.4 -1.3 -3.4 -3.4 -1.3 3.4 -1.3z"/><path d="M109 18l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z"/></g>
+<rect x="55" y="2" width="14" height="8" rx="2" fill="#b9854c" stroke="#6e4a22" stroke-width="1"/>
+<rect x="54" y="9" width="16" height="16" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-opacity=".6" stroke-width="1.1"/>
+<rect x="56" y="15" width="12" height="10" fill="url(#elixir)"/>
+<ellipse cx="62" cy="50" rx="43" ry="31" fill="#fff" fill-opacity=".14" stroke="#fff" stroke-opacity=".62" stroke-width="1.3"/>
+<g clip-path="url(#body)">
+ <rect y="38" width="124" height="44" fill="url(#elixir)"/>
+ <ellipse cx="62" cy="38" rx="40.5" ry="3" fill="#ffc2dd" opacity=".75"/>
+ <circle cx="36" cy="70" r="2.4" fill="#fff" opacity=".55"/><circle cx="86" cy="73" r="1.8" fill="#fff" opacity=".5"/><circle cx="92" cy="34" r="1.4" fill="#fff" opacity=".7"/><circle cx="31" cy="30" r="1.1" fill="#fff" opacity=".7"/>
+</g>
+<ellipse cx="36" cy="38" rx="7" ry="13" transform="rotate(-24 36 38)" fill="#fff" opacity=".26"/>
+<use href="#tag" x="62" y="54"/>
+<text x="62" y="54" text-anchor="middle" dominant-baseline="central" font-size="18" font-weight="700" fill="#3a2614">查词典</text>
+
+<!-- top shelf: two tall bottles, hit boxes 95x82 -->
+<g transform="translate(177.5,59)">
+ <ellipse cx="0" cy="-28" rx="19" ry="22" fill="#22c0ae" opacity=".45" filter="url(#blurS)"/>
+ <rect x="-10" y="-23" width="20" height="23" rx="4.5" fill="#22c0ae" fill-opacity=".3" stroke="#fff" stroke-opacity=".62" stroke-width="1.1"/>
+ <path d="M-10 -15h20v10.5a4.5 4.5 0 0 1 -4.5 4.5h-11a4.5 4.5 0 0 1 -4.5 -4.5z" fill="#22c0ae"/>
+ <ellipse cx="0" cy="-15" rx="10" ry="1.8" fill="#fff" opacity=".45"/>
+ <rect x="-3" y="-34" width="6" height="12" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-opacity=".62" stroke-width="1"/>
+ <rect x="-5.5" y="-39" width="11" height="6" rx="1.5" fill="#b9854c" stroke="#6e4a22" stroke-width=".9"/>
+ <rect x="-7.5" y="-13.5" width="2.6" height="10" rx="1.3" fill="#fff" opacity=".55"/>
+</g>
+<g transform="translate(272.5,59)">
+ <ellipse cx="0" cy="-26" rx="20" ry="22" fill="#ffb627" opacity=".45" filter="url(#blurS)"/>
+ <rect x="-12" y="-27" width="24" height="27" rx="3" fill="#ffb627" fill-opacity=".3" stroke="#fff" stroke-opacity=".62" stroke-width="1.1"/>
+ <path d="M-12 -18h24v15a3 3 0 0 1 -3 3h-18a3 3 0 0 1 -3 -3z" fill="#ffb627"/>
+ <ellipse cx="0" cy="-18" rx="12" ry="1.8" fill="#fff" opacity=".45"/>
+ <rect x="-4.5" y="-34" width="9" height="8" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-opacity=".62" stroke-width="1"/>
+ <rect x="-6" y="-39" width="12" height="6" rx="1.5" fill="#8a6a4a" stroke="#3a2812" stroke-width=".9"/>
+ <rect x="-9.5" y="-16" width="2.6" height="12" rx="1.3" fill="#fff" opacity=".5"/>
+</g>
+<!-- candle -->
+<ellipse cx="123" cy="57" rx="11" ry="13" fill="#ffb347" opacity=".35" filter="url(#blurS)"/>
+<path d="M123 53c3 3.2 2.6 6.4 0 8.2c-2.6 -1.8 -3 -5 0 -8.2z" fill="#ffd35e"/><path d="M123 56.4c1.3 1.5 1.2 3 0 3.9c-1.2 -.9 -1.3 -2.4 0 -3.9z" fill="#fff6d0"/>
+<rect x="119" y="62" width="8" height="18" rx="1.5" fill="#f3e6c8"/><rect x="119" y="62" width="2.4" height="18" fill="#fff" opacity=".55"/>
+<rect x="0" y="80" width="320" height="4" fill="url(#wood)"/><rect x="0" y="80" width="320" height="1" fill="#d49a5c"/>
+<use href="#tag" x="177.5" y="70.5"/><use href="#tag" x="272.5" y="70.5"/>
+
+<!-- second shelf: hit boxes 130x44 and 95x44 -->
+<use href="#jarRound" x="65" y="108" color="#9d6bff"/>
+<use href="#jarSquare" x="177.5" y="108" color="#4da3ff"/>
+<use href="#jarWide" x="272.5" y="108" color="#ff6a3d"/>
+<rect x="0" y="124" width="320" height="3" fill="url(#wood)"/><rect x="0" y="124" width="320" height="1" fill="#d49a5c"/>
+<use href="#tag" x="65" y="113.5"/><use href="#tag" x="177.5" y="113.5"/><use href="#tag" x="272.5" y="113.5"/>
+
+<!-- third shelf: hit boxes 130x44 and 95x44 -->
+<use href="#jarSquare" x="65" y="152" color="#58c864"/>
+<use href="#jarWide" x="177.5" y="152" color="#6f93b8"/>
+<use href="#jarRound" x="272.5" y="152" color="#c6e84a"/>
+<rect x="0" y="167" width="320" height="3" fill="url(#wood)"/><rect x="0" y="167" width="320" height="1" fill="#d49a5c"/>
+<use href="#tag" x="65" y="157.5"/><use href="#tag" x="177.5" y="157.5"/><use href="#tag" x="272.5" y="157.5"/>
+
+<g font-size="16" font-weight="700" fill="#3a2614" text-anchor="middle" dominant-baseline="central">
+ <text x="177.5" y="70.5">对话翻译</text><text x="272.5" y="70.5">识图朗读</text>
+ <text x="65" y="113.5">AI 聊天</text><text x="177.5" y="113.5">语音速记</text><text x="272.5" y="113.5">朗读</text>
+ <text x="65" y="157.5">生词本</text><text x="177.5" y="157.5">历史记录</text><text x="272.5" y="157.5">设置</text>
+</g>
+
+<!-- status -->
+<g transform="translate(249,3)" fill="none" stroke="#f3e6c8" stroke-width="1.3" stroke-linecap="round">
+ <text x="0" y="6.5" font-size="11" font-weight="700" fill="#f3e6c8" stroke="none" dominant-baseline="central">21:08</text>
+ <path d="M30 5.5a9.2 9.2 0 0 1 13 0M32.5 8a5.6 5.6 0 0 1 8 0"/>
+ <circle cx="36.5" cy="11.6" r="1.3" fill="#f3e6c8" stroke="none"/>
+ <rect x="47" y="2.6" width="16" height="8.6" rx="2"/>
+ <rect x="49" y="4.6" width="9" height="4.6" rx=".8" fill="#f3e6c8" stroke="none"/>
+ <rect x="63.8" y="5.2" width="1.6" height="3.4" rx=".6" fill="#f3e6c8" stroke="none"/>
+</g>
+</svg>

@@ -58,4 +58,6 @@ printf '%s\n' "$out" | grep -vx "PEN-RENDER-DONE"
 printf '%s\n' "$out" | grep -qx "PEN-RENDER-DONE" || { echo "the pen did not finish the render" >&2; exit 4; }
 [ -s "$PULL_DIR/render.png" ] || { echo "no picture arrived" >&2; exit 5; }
 cp "$PULL_DIR/render.png" "$OUT" && rm -f "$PULL_DIR/render.png"
+# Qt 5.9's software scenegraph writes grabToImage PNGs upside down (Y-flipped).
+sips -f vertical "$OUT" >/dev/null 2>&1 || true
 echo "saved $OUT ($(wc -c <"$OUT" | tr -d ' ') bytes)"
