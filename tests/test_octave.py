@@ -594,6 +594,23 @@ SHOWN = {
         "小调",
         "大调",
     ],
+    "OctaveEarPage.qml": [
+        "练耳",
+        "音程",
+        "和弦",
+        "音级",
+        "纯八度",
+        "小三度",
+        "减五度",
+        "大三",
+        "半减七",
+        "定调",
+        "重放",
+        "下一题",
+        "答对了",
+        "连对",
+        "最佳",
+    ],
 }
 
 
@@ -634,6 +651,7 @@ def test_every_octave_page_is_javascript_5_on_the_page_skeleton():
         "OctaveHoldPage.qml",
         "OctaveRangePage.qml",
         "OctaveScopePage.qml",
+        "OctaveEarPage.qml",
     ],
 )
 def test_the_pages_show_what_the_design_shows(name):
@@ -1004,3 +1022,109 @@ def test_the_scope_page_holds_the_six_modes_and_reads_the_engine_with_its_gain()
     assert 'Kit.readState("octave-scope"' in page and "page.hit >= 0 && !page.calm" in page
     assert "page.frozen = !page.frozen" in page
     assert "set: {scope_mode: page.mode, scope_gain: page.gain}" in page
+
+
+def test_the_ear_page_holds_the_cards_and_the_opening_order_of_the_design():
+    assert table("OctaveEarPage.qml", "chords") == table("OctaveChordPage.qml", "chords")
+    levels = {level["id"]: level for level in table("OctaveEarPage.qml", "levels")}
+
+    assert [c[0] for c in levels["interval"]["cards"]] == [
+        "P8",
+        "P5",
+        "M3",
+        "m3",
+        "P4",
+        "M2",
+        "m7",
+        "M6",
+        "d5",
+        "M7",
+        "m2",
+        "m6",
+    ]
+    assert [c[2] for c in levels["interval"]["cards"]] == [12, 7, 4, 3, 5, 2, 10, 9, 6, 11, 1, 8]
+    assert levels["interval"]["start"] == 4
+    assert [c[0] for c in levels["chord"]["cards"]] == [
+        "maj",
+        "m",
+        "dim",
+        "aug",
+        "dom7",
+        "maj7",
+        "m7",
+        "m7b5",
+        "dim7",
+    ]
+    assert levels["chord"]["start"] == 4
+    # A chord card names its chord by where it stands in the table of 4.2
+    chords = table("OctaveEarPage.qml", "chords")
+    assert [chords[c[2]][0] for c in levels["chord"]["cards"]] == [
+        c[0] for c in levels["chord"]["cards"]
+    ]
+    assert [c[0] for c in levels["degree"]["cards"]] == [
+        "1",
+        "3",
+        "5",
+        "2",
+        "6",
+        "4",
+        "7",
+        "b7",
+        "b3",
+        "b6",
+        "#4",
+        "b2",
+    ]
+    assert [c[2] for c in levels["degree"]["cards"]] == [0, 4, 7, 2, 9, 5, 11, 10, 3, 8, 6, 1]
+    assert levels["degree"]["start"] == 3
+    page = page_text("OctaveEarPage.qml")
+    assert "events[i][1] + 12" in page, "a question sounds an octave above its keyboard"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node to run the page's JavaScript")
+@pytest.mark.parametrize(
+    "answers,unlocked,hist,streak",
+    [
+        ([1] * 8, 5, [], 8),  # eight right: a card opens and the count starts again
+        ([0] + [1] * 7, 5, [], 7),  # seven of eight is enough
+        ([0, 0] + [1] * 6, 4, [0, 0, 1, 1, 1, 1, 1, 1], 6),  # six is not
+        ([1] * 8 + [1, 1, 1, 1, 1, 1, 1, 0], 6, [], 0),  # and again after the first
+    ],
+)
+def test_a_new_ear_card_opens_at_seven_of_the_last_eight(answers, unlocked, hist, streak):
+    script = "\n".join(
+        [
+            "var page = {level: 0, unlockedNow: false, levels: [{cards: new Array(12)}],",
+            "  progress: [{unlocked: 4, hist: [], streak: 0, best: 0, right: 0, total: 0,",
+            "   attempts: 0}]};",
+            "function save() {}",
+            page_functions("OctaveEarPage.qml", ("keep",)),
+            *(f"keep({good:d});" for good in answers),
+            "var p = page.progress[0];",
+            "console.log(JSON.stringify([p.unlocked, p.hist, p.streak, p.best, "
+            "p.right, p.total]));",
+            "console.log(p.attempts);",
+        ]
+    )
+    done = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, timeout=30, check=True
+    )
+
+    *got, attempts = done.stdout.split()
+    assert json.loads(got[0]) == [
+        unlocked,
+        hist,
+        streak,
+        max_run(answers),
+        sum(answers),
+        len(answers),
+    ]
+    assert int(attempts) == (0 if unlocked > 4 else len(answers))
+
+
+def max_run(answers):
+    best = run = 0
+    for good in answers:
+        run = run + 1 if good else 0
+        best = max(best, run)
+    return best
