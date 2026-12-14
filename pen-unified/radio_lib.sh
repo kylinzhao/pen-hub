@@ -277,6 +277,20 @@ r_running() { # <pid>: running, and not a zombie waiting to be reaped
     [ ! -d /proc ] || [ -s "/proc/$1/cmdline" ]
 }
 
+r_cmdline() { # <pid>: r_out is the command line of that process, one line; empty when there is none
+    if [ -r "/proc/$1/cmdline" ]; then
+        r_out=$(tr '\0' ' ' <"/proc/$1/cmdline")
+    else
+        r_out=$(ps -o command= -p "$1" 2>/dev/null)
+    fi
+}
+
+r_pid_is() { # <pid> <pattern on the command line>: that pid is still the program it was
+    r_cmdline "$1"
+    [ -n "$r_out" ] || return 1
+    printf '%s\n' "$r_out" | awk -v re="$2" '$0 ~ re { ok = 1 } END { exit ok ? 0 : 1 }'
+}
+
 r_role_pid() { # <watch|feeder|curl|gst|scope>: r_out is that pid, empty when its file is gone, the process ended or the pid is somebody else's now
     case "$1" in
         watch) r_f=radio-watch.pid; r_re='radio_watch[.]sh' ;;
@@ -291,7 +305,8 @@ r_role_pid() { # <watch|feeder|curl|gst|scope>: r_out is that pid, empty when it
     read -r r_out <"$W/$r_f" || r_out=""
     case "$r_out" in ''|*[!0-9]*) r_out="" ;; esac
     [ -n "$r_out" ] || return 0
-    ps -ef 2>/dev/null | awk -v p="$r_out" -v re="$r_re" '$2 == p && $0 ~ re { ok = 1 } END { exit ok ? 0 : 1 }' || r_out=""
+    r_pid="$r_out"
+    r_pid_is "$r_pid" "$r_re" && r_out="$r_pid" || r_out=""
 }
 
 # What the player is asked for, after its program: the stream on stdin, two

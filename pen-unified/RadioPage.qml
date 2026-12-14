@@ -92,9 +92,10 @@ Item {
         page.stationName = s.name
         page.tag = s.tag
         page.dial = s.dial
-        page.fm = s.fm
-        page.idx = s.idx
-        page.total = s.total
+        // a number the file does not have is 0, never undefined
+        page.fm = s.fm > 0 ? s.fm : 0
+        page.idx = s.idx > 0 ? s.idx : 0
+        page.total = s.total > 0 ? s.total : 0
         if (page.city !== "" && page.city !== page.listedCity)
             page.listCity(page.city)
     }
@@ -215,12 +216,18 @@ Item {
         Kit.post("radio-roam", "" + next, function() {})
     }
 
+    // The pen's volume keys work on their own; these pills are for the finger.
+    // The stock setting is 0 to 10 and setVolume takes ten times that (what
+    // docs/research/plays/octave.md read in the carved QML of the stock
+    // settings page). A build that keeps the setting 0 to 100 is stepped ten
+    // at a time, so neither ends up at the wrong loudness.
     function stepVolume(step) {
         var v = configManager.volume
         if (typeof v !== "number" || isNaN(v))
             return
-        v = Math.max(0, Math.min(10, v + step))
-        devManager.setVolume(v * 10)
+        var wide = v > 10
+        v = Math.max(0, Math.min(wide ? 100 : 10, v + step * (wide ? 10 : 1)))
+        devManager.setVolume(wide ? v : v * 10)
         configManager.volume = v
     }
 
