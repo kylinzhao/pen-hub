@@ -187,12 +187,14 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     for name in [
         "libqthook.so",
         "capture_once.sh",
+        "ask_once.sh",
         "CastleRoot.qml",
         "CastleHome.qml",
         "CapturePage.qml",
     ]:
         assert (batch / name).read_bytes() == (UNIFIED / name).read_bytes(), name
     assert (batch / "dicpen").read_bytes() == (ROOT / "pen-scripts" / "dicpen").read_bytes()
+    subprocess.run(["sh", "-n", str(UNIFIED / "ask_once.sh")], check=True)
 
     manifest = [
         line.split("|")
@@ -202,8 +204,49 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     targets = {path.strip(): mode.strip() for _, path, mode in manifest}
     assert targets["/userdata/vibewand/unified/libqthook.so"] == "755"
     assert targets["/userdata/vibewand/unified/capture_once.sh"] == "755"
+    assert targets["/userdata/vibewand/unified/ask_once.sh"] == "755"
     assert targets["/userdata/system/dicpen"] == "755"
     assert targets["/userdata/vibewand/dicpen"] == "755"
     for path in targets:
         assert path.startswith("/userdata/vibewand/unified/") or path.endswith("/dicpen"), path
     assert "rm -rf /userdata/vibewand/unified" in (batch / "after-rollback.sh").read_text()
+
+
+def test_the_standalone_brain_asks_the_home_hub_first_and_glm_with_search_after():
+    script = UNIFIED / "ask_once.sh"
+
+    subprocess.run(["sh", "-n", str(script)], check=True)
+    text = script.read_text(encoding="utf-8")
+    for kept in [
+        "/api/little/timo/qa",
+        "${GLM_BASE_URL%/}/v1/messages",
+        "x-api-key: $GLM_API_KEY",
+        "anthropic-version: 2023-06-01",
+        "https://api.wsa.cloud.tencent.com/SearchPro",
+        '"web_search"',
+        "'tool_result'",
+        "glm-4.5-air",
+    ]:
+        assert kept in text, kept
+    # It is plain POSIX for the pen's busybox sh, and every tool it calls is on the pen.
+    for tool in ["curl -4", "sqlite3 :memory:", "json_each", "readfile(", "vibewandd --tts-test"]:
+        assert tool in text, tool
+
+
+def test_the_capture_helper_reads_through_the_home_hub_and_alone_through_glm_vision():
+    script = UNIFIED / "capture_once.sh"
+
+    subprocess.run(["sh", "-n", str(script)], check=True)
+    text = script.read_text(encoding="utf-8")
+    for kept in [
+        "/api/pen/read-photo",
+        "/healthz",
+        "v4l2src device=",
+        "jpegenc",
+        "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+        "glm-4.6v",
+        "data:$mime;base64,",
+        '"camera_failed"',
+        '"offline"',
+    ]:
+        assert kept in text, kept

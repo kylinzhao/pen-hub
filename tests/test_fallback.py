@@ -279,6 +279,101 @@ async def test_fallback_agent_propagates_secondary_exception_when_both_fail():
         await collect(agent, [], "你好")
 
 
+async def test_anthropic_agent_runs_wsa_search_on_tool_use_and_skips_it_when_disabled():
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    llm_calls: list[dict] = []
+    wsa_calls: list[tuple[str, dict]] = []
+
+    class FakeWsa(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            wsa_calls.append((self.headers.get("Authorization", ""), body))
+            page = json.dumps(
+                {"date": "2026-12-14", "title": "北京天气", "passage": "晴，最高-1度"},
+                ensure_ascii=False,
+            )
+            reply = json.dumps({"Response": {"Pages": [page]}}, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(reply)))
+            self.end_headers()
+            self.wfile.write(reply)
+
+        def log_message(self, *args):
+            pass
+
+    class FakeToolLlm(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            llm_calls.append(body)
+            if len(llm_calls) == 1:
+                payload = {
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "call_wsa_1",
+                            "name": "web_search",
+                            "input": {"query": "北京今天天气", "realtime": True},
+                        }
+                    ]
+                }
+            else:
+                payload = {"content": [{"type": "text", "text": "北京今天晴，最高零下1度。"}]}
+            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *args):
+            pass
+
+    wsa_srv = HTTPServer(("127.0.0.1", 0), FakeWsa)
+    llm_srv = HTTPServer(("127.0.0.1", 0), FakeToolLlm)
+    threading.Thread(target=wsa_srv.serve_forever, daemon=True).start()
+    threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+    try:
+        agent = AnthropicAgent(
+            base_url=f"http://127.0.0.1:{llm_srv.server_port}",
+            api_key="k-glm",
+            model="glm-4.5-air",
+            system_prompt="儿童提示",
+            timeout_s=5.0,
+            wsa_api_key="k-wsa",
+            wsa_base_url=f"http://127.0.0.1:{wsa_srv.server_port}/SearchPro",
+        )
+        answer = await collect(agent, [], "今天北京天气怎么样？")
+
+        assert answer == "北京今天晴，最高零下1度。"
+        assert len(llm_calls) == 2
+        assert llm_calls[0]["tools"][0]["name"] == "web_search"
+        assert wsa_calls == [("Bearer k-wsa", {"Query": "北京今天天气", "Cnt": 10, "Mode": 1})]
+        tool_result = llm_calls[1]["messages"][-1]["content"][0]
+        assert tool_result["type"] == "tool_result"
+        assert tool_result["tool_use_id"] == "call_wsa_1"
+        assert "最高-1度" in tool_result["content"]
+
+        # When allow_search=False (translation path), build_agent passes no WSA key.
+        no_search = build_agent(
+            Settings(
+                fallback_base_url=f"http://127.0.0.1:{llm_srv.server_port}",
+                fallback_api_key="k-glm",
+                wsa_api_key="k-wsa",
+            ),
+            allow_search=False,
+        )
+        assert isinstance(no_search, FallbackAgent)
+        assert isinstance(no_search._secondary, AnthropicAgent)
+        assert no_search._secondary._wsa_api_key == ""
+    finally:
+        wsa_srv.shutdown()
+        llm_srv.shutdown()
+
+
 async def test_fallback_agent_healthy_checks_primary_first_then_secondary():
     up_primary = StubAgent(is_healthy=True)
     down_secondary = StubAgent(is_healthy=False)
