@@ -151,6 +151,28 @@ VERIFIED in 252.4 s (`docs/evidence/2026-12-14T0826-203-restart-live.txt`):
 - `kickstart -k` (08:34:36): hub pid 49743, gateway pid 49753, all six TCP ports + UDP 8767, `/healthz` `{"hermes": "ok"}`, gateway probe HTTP 204.
 - Auto-reconnect verified 5 s later from LAN: `GET http://192.168.50.203:8790/api/status` -> `{"pen_connected": true, "battery": 100}`.
 
+## The music plays (2026-12-15, 00:10 to 01:10): nothing on the pen yet
+
+The pen was not on adb the whole time. Everything below was measured on the
+development Mac with the engine built for the Mac from the pen's sources
+(`tests/conftest.py`, fixture `pentools_host`); none of it is evidence that
+anything holds on the pen.
+
+| What | State | What holds now / what the pen still has to show |
+| --- | --- | --- |
+| The engine starts on the pen | NOT VERIFIED | `pentools` is a static aarch64 Linux executable of 43,504 bytes (`file`: `ELF 64-bit LSB executable, ARM aarch64, statically linked, stripped`), four load segments, no interpreter, no dynamic section, one entry point. It has never been executed. `pen_batch.sh check unified-1` runs it from RAM first: `health`, a tone, hearing its own A2, `fx`, `info`, the metronome through `scope` |
+| Pitch | MEASURED ON THE MAC | Nine tones from E2 to E6, three with the first harmonic weaker than the second, all named right within three cents; detuned tones read to within two cents of −45, −20, +20 and +49; silence, white noise and a tone at −48 dBFS stay off; a melody of three notes is followed |
+| Sound | MEASURED ON THE MAC | Every timbre plays its note within six cents (twelve for string and tanpura, which are a few voices a few cents apart by design); a plucked guitar rings 3.5 s; a chord is as loud as one note; a strum staggers its strings; a scale goes up and back down to the tonic; `seq` plays four events of JSON |
+| The metronome | MEASURED ON THE MAC | At 20, 60, 100, 120, 208 and 300 to the minute, in 2/4, 3/4, 4/4, 6/8 and 7/8, every tick lands within one sample of its place; a tempo or bar in the control file starts at the next beat; `stop=1` fades out in 60 ms; paced, 1.2 s of sound takes at least 0.7 s of wall time |
+| The voices | MEASURED ON THE MAC | Thirteen voices, each at RMS 3000 of 32767 with a peak under 0.9; the squeaky one is 1.45 times shorter and its formant 1.45 times higher, the deep one 0.62; the duck flutters at 24 Hz; the handset band ends by 3.3 kHz; a header whose sizes lie (a recorder that was stopped) is read to the end of the file |
+| The long tone and the range | MEASURED ON THE MAC | A steady tone scores 100 from two seconds on; a vibrato of 5, 6.5 or 7 Hz is reported to a quarter of a Hz and leaves 99; a slide of 30 cents over four seconds reads 450 cents a minute and scores 49; a wander at 1 Hz is 26 cents of wobble and 62; under two seconds is not judged; breath is not a note. A chromatic climb from A2 registers each semitone held 0.45 s, none held 0.12 s, and names 男高音 |
+| The scope | MEASURED ON THE MAC | 25 frames a second; a sine of 0.5 reads −9.4 dBFS; onsets are counted at the start and after a pause and not inside a steady tone; ten major and minor triads are named right; the bands fall away in 180 ms |
+
+`uv run pytest` on this branch at the last commit before the plays were merged:
+97 passed for `tests/test_pentools.py` and `tests/test_unified.py`. The pages,
+helpers and tests of the four plays are built in their own worktrees and are
+recorded here once they are merged and run on the pen.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x

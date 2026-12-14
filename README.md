@@ -310,6 +310,42 @@ WAV, heard then answered) and `POST /api/pen/voice-memo` (a WAV, filed).
 
 Measured on the real pen on 2026-12-14, from RAM and then from flash: `docs/verification.md`.
 
+## The music plays: the engine and the music room
+
+Four plays of the FoloToy “AI Passport” community, re-implemented for the pen
+with original names and art: a tuner, a city radio, a voice changer and the
+OCTAVE music toolbox. `docs/research/plays/` holds a design for each, the
+station directory, and `contract.md`, which fixes what they share. The castle
+home has a small 音乐 pill into `CastleMusic.qml`, the music room, which opens
+the four as pages on the same stack.
+
+`pen-unified/pentools/` is their engine: one program, built for the pen like
+the hook is (Apple clang with no target headers, rust-lld, `-Oz`, stripped, 43.5
+KB) and carrying its own arithmetic, system calls and entry point, so it needs
+nothing that is on the pen only by chance. It is a set of Unix filters that the
+shell helpers wire into pipelines:
+
+| Command | What it does |
+| --- | --- |
+| `pitch` | The pitch of the microphone (YIN, refined by the phase the first harmonic advances: within three cents from E2 to E6), 50 frames a second, into a state file the page polls |
+| `analyz hold` | A held note: how far from its note, how much it wobbles, how far it drifts, its vibrato, a score out of 100 once it has lasted two seconds |
+| `analyz range` | The lowest and highest note sung, with the voice type |
+| `scope` | Level in dB, 32 bands, chroma and the key it suggests, the centroid, onsets, eight seconds of history: what the scope page draws |
+| `synth tone`, `chord`, `scale`, `seq` | Sound: every timbre a table of harmonics (sine, organ, string, piano, pluck, guitar, tanpura, wood), in tune and as loud as each other; `seq` takes its events as JSON |
+| `synth metro`, `synth drone` | The metronome with the seven time signatures, and a drone; both follow a control file, are paced to the speaker and fade out on stop or SIGTERM |
+| `fx`, `level`, `info` | The voice changer's thirteen voices, and two readings of a recording while it is being made |
+
+On this Mac nothing of the engine runs for the pen's processor, so
+`tests/test_pentools.py` builds the same sources as a program of the Mac and
+feeds it tones, a voice, silence and noise (73 checks). The batch's pre-flight
+(`tools/pen_batch.sh check unified-1`) runs the engine on the pen from its RAM
+before a byte reaches flash.
+
+Measured on the Mac, 2026-12-15: a steady tone scores 100, a tone with a 5, 6.5
+or 7 Hz vibrato 99 with the vibrato reported and not counted, a slide of 30
+cents over four seconds 49. The pen itself has not run it yet: the first
+session with the pen on the cable runs `contract.md` §7.
+
 ## The pen's function list
 
 The home screen is a QML file on the pen (`docs/research/wand-protocol.md`,
