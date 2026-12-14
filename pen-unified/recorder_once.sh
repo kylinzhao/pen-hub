@@ -169,9 +169,12 @@ case "$kind" in
         printf '%s' "$2" >"$STARTFILE"
         printf '%s' "$1" >"$IDFILE"
         : >"$PIDFILE"
-        sh -c 'echo $$ >"$1"; shift; exec "$@"' sh "$PIDFILE" "$ARECORD" \
+        # Both ends of the pipeline ignore the hangup: under adb the shell that
+        # started them is hung up when its call ends, and took the recording with it.
+        sh -c 'trap "" HUP; echo $$ >"$1"; shift; exec "$@"' sh "$PIDFILE" "$ARECORD" \
             -q -D default -f S16_LE -r 16000 -c 1 -t raw </dev/null 2>/dev/null \
-          | "$LAME" -r -s 16 -m m -b 32 -S -t - "$REC_DIR/$1.mp3" >/dev/null 2>&1 &
+          | sh -c 'trap "" HUP; exec "$@"' sh "$LAME" \
+              -r -s 16 -m m -b 32 -S -t - "$REC_DIR/$1.mp3" >/dev/null 2>&1 &
         lame_pid=$!
         i=0
         while [ "$i" -lt 50 ] && ! read -r arecord_pid <"$PIDFILE"; do
@@ -181,7 +184,8 @@ case "$kind" in
         printf '%s\n%s\n' "${arecord_pid:-}" "$lame_pid" >"$PIDFILE"
         # The room left is watched while it records. Under FREE_MIN the recording
         # ends the way a stop ends it, and the next call files it.
-        ( while alive "${arecord_pid:-}"; do
+        ( trap '' HUP
+          while alive "${arecord_pid:-}"; do
               [ "$(free_kb)" -ge "$FREE_MIN" ] || { kill "${arecord_pid:-}" 2>/dev/null; break; }
               sleep "$SPACE_WATCH"
           done ) >/dev/null 2>&1 </dev/null &

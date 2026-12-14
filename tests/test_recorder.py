@@ -290,6 +290,23 @@ def test_a_recording_that_died_by_itself_is_filed_and_forgotten(pen):
     assert pen.start()["ok"] is True, "the pen records again"
 
 
+def test_the_recording_survives_the_hangup_of_the_shell_that_started_it(pen):
+    # Under adb the shell that ran rec-start is hung up when its call ends. On the
+    # real pen that killed a plain background pipeline five seconds in (2026-12-15).
+    pen.start()
+    pen.wait_for_sound()
+    arecord, lame = (int(pid) for pid in (pen.work / "rec.pid").read_text().split())
+
+    for pid in (arecord, lame):
+        os.kill(pid, signal.SIGHUP)
+
+    assert pen.wait_until(lambda: not pen.alive(arecord) or not pen.alive(lame), 0.5) is False
+    assert pen.state()["rec"] is True
+    stopped = pen.stop()
+    assert (stopped["ok"], stopped["bytes"]) == (True, len(SOUND))
+    assert (pen.rec / f"{stopped['id']}.mp3").read_bytes() == SOUND
+
+
 def test_no_recording_starts_under_20_mb_left(pen):
     pen.set_room(20479)
 
