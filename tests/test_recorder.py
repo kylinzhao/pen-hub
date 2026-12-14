@@ -636,3 +636,32 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
     after = (mine / "after-rollback.sh").read_text()
     assert "recordings" not in after
     assert "rm -rf" not in after
+
+
+def test_recorder_2_holds_the_recorders_own_files_and_never_another_pages():
+    # For a pen that carries another session's unified-1: a whole unified-1 from
+    # this branch would put that session's speech files back to trunk's.
+    batches = ROOT / "pen-batches"
+    mine, whole = batches / "recorder-2", batches / "recorder-1"
+
+    lines = [
+        line.split("|")
+        for line in (mine / "manifest").read_text().splitlines()
+        if line and not line.startswith("#")
+    ]
+    assert [name.strip() for name, *_ in lines] == [
+        "recorder_once.sh",
+        "sharehttpd",
+        "RecorderPage.qml",
+        "CastleHome.qml",
+        "voice_once.sh",
+    ]
+    assert all(
+        "| /userdata/vibewand/unified/" in line
+        for line in (mine / "manifest").read_text().splitlines()
+        if line and not line.startswith("#")
+    )
+    for name, *_ in lines:
+        assert (mine / name.strip()).read_bytes() == (whole / name.strip()).read_bytes(), name
+    assert not (mine / "pen_cmd.sh").exists()
+    assert "recordings" not in (mine / "after-rollback.sh").read_text()
