@@ -28,7 +28,7 @@ case "$verb" in
         ;;
     ask)
         if [ -s "$WORK/ask.in" ]; then
-            exec "$UNIFIED/ask_once.sh" "$(cat "$WORK/ask.in")"
+            ASK_SPEAK=1 exec "$UNIFIED/ask_once.sh" "$(cat "$WORK/ask.in")"
         fi
         printf '{"ok":false,"text":"","searched":false,"error":"empty_question"}\n'
         ;;
