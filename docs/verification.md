@@ -151,16 +151,28 @@ VERIFIED in 252.4 s (`docs/evidence/2026-12-14T0826-203-restart-live.txt`):
 - `kickstart -k` (08:34:36): hub pid 49743, gateway pid 49753, all six TCP ports + UDP 8767, `/healthz` `{"hermes": "ok"}`, gateway probe HTTP 204.
 - Auto-reconnect verified 5 s later from LAN: `GET http://192.168.50.203:8790/api/status` -> `{"pen_connected": true, "battery": 100}`.
 
-## The music plays (2026-12-15, 00:10 to 01:10): nothing on the pen yet
+## The music plays (2026-12-15): the engine proven on the pen's RAM, the plays not yet on the pen
 
-The pen was not on adb the whole time. Everything below was measured on the
-development Mac with the engine built for the Mac from the pen's sources
-(`tests/conftest.py`, fixture `pentools_host`); none of it is evidence that
-anything holds on the pen.
+**On the real pen, 00:26 to 00:36, over the USB cable, nothing written to flash.** The pen had been up
+13.5 h with `dicpen` at pid 6166 and the old `unified-1` files on flash, and was on Wi-Fi
+(`wlan0` 192.168.179.137; `ping ngcdn001.cnr.cn` answered). `tools/pen_batch.sh check unified-1` pushed all
+21 files of the batch to `/tmp/pen-batch/unified-1/` and ran the engine there:
 
-| What | State | What holds now / what the pen still has to show |
+| What | State | Evidence |
 | --- | --- | --- |
-| The engine starts on the pen | NOT VERIFIED | `pentools` is a static aarch64 Linux executable of 43,504 bytes (`file`: `ELF 64-bit LSB executable, ARM aarch64, statically linked, stripped`), four load segments, no interpreter, no dynamic section, one entry point. It has never been executed. `pen_batch.sh check unified-1` runs it from RAM first: `health`, a tone, hearing its own A2, `fx`, `info`, the metronome through `scope` |
+| The engine starts on the pen | VERIFIED IN RAM | `pentools` (43,656 B, static aarch64, stripped, no interpreter) answers `{"ok":true,"pentools":"0.2"}` and `selftest` finds its math right. The pre-flight printed, in order: makes a tone (25,600 bytes); hears its own A2 `{"seq":20,"t":0.40,"on":1,"f":110.00,"fraw":110.00,"midi":45.00,"n":45,"note":"A2","cents":0,"clar":1.00,"rms":0.1334,"pk":0.343}`; reads a recording `{"ok":true,"dur":0.70,"rate":16000}`; hears its own metronome through `scope`; changes a voice (15,448 bytes: the 0.7 s tone squeezed and 1.45 times shorter); draws a scope; `arecord -t raw` feeds it (50 frames in 1.00 s); `aplay -t raw` plays a short tone; `PEN-BATCH-DONE`. On its own it read A4 at 440.00 Hz, 0 cents, and `level` read 0.000 on a silent tail. Two earlier runs stopped on the pre-flight's own mistakes, not the engine's: it looked at the last frame of a ring-out (silent, as it should be) and expected the wrong byte count for the squeaky voice; both fixed in 18d8690 |
+| Rates above 16 kHz | ACCEPTED BY THE PEN, NOT HEARD | 00:36: `aplay -t raw` plays a 0.3 s tone at 22050, 44100 and 48000 Hz, exit 0, about 870 ms each; `arecord -t raw -d 1` returns 88,200, 44,100 and 96,000 bytes at those rates. The byte count shows that the driver accepts the rate, not that the codec samples at it, and nobody has heard whether the tone is clean. `audio.cfg` stays at 16000 until the owner listens |
+| Capture and playback at once | NOT VERIFIED | Record 3 s while a 2 s tone plays; a captured level above −50 dBFS means they overlap. At 00:40 another session (`sess_3d18e119`, `saytest.sh`) was using the pen's microphone, so the probe waited |
+| The radio pipeline | NOT VERIFIED | Feeder, `fdsrc`, `decodebin`, raw 16 kHz into `alsasink` for 30 s. The network is there (`ngcdn001.cnr.cn` answers a ping); the rest waits for the pen |
+| `GET /state` and the stock app under a 12 Hz poll | NOT VERIFIED | Needs the new hook (`/state/<name>`) on flash |
+| The pages on the pen | NOT VERIFIED | The four plays are built in their own worktrees; nothing of them is on this branch or the pen yet |
+
+The rows below were measured on the development Mac with the engine built for the Mac from the pen's
+sources (`tests/conftest.py`, fixture `pentools_host`). The engine is the same code; they are not
+evidence about the pen's microphone, speaker or clock.
+
+| What | State | What holds now |
+| --- | --- | --- |
 | Pitch | MEASURED ON THE MAC | Nine tones from E2 to E6, three with the first harmonic weaker than the second, all named right within three cents; detuned tones read to within two cents of −45, −20, +20 and +49; silence, white noise and a tone at −48 dBFS stay off; a melody of three notes is followed |
 | Sound | MEASURED ON THE MAC | Every timbre plays its note within six cents (twelve for string and tanpura, which are a few voices a few cents apart by design); a plucked guitar rings 3.5 s; a chord is as loud as one note; a strum staggers its strings; a scale goes up and back down to the tonic; `seq` plays four events of JSON |
 | The metronome | MEASURED ON THE MAC | At 20, 60, 100, 120, 208 and 300 to the minute, in 2/4, 3/4, 4/4, 6/8 and 7/8, every tick lands within one sample of its place; a tempo or bar in the control file starts at the next beat; `stop=1` fades out in 60 ms; paced, 1.2 s of sound takes at least 0.7 s of wall time |
@@ -168,10 +180,9 @@ anything holds on the pen.
 | The long tone and the range | MEASURED ON THE MAC | A steady tone scores 100 from two seconds on; a vibrato of 5, 6.5 or 7 Hz is reported to a quarter of a Hz and leaves 99; a slide of 30 cents over four seconds reads 450 cents a minute and scores 49; a wander at 1 Hz is 26 cents of wobble and 62; under two seconds is not judged; breath is not a note. A chromatic climb from A2 registers each semitone held 0.45 s, none held 0.12 s, and names 男高音 |
 | The scope | MEASURED ON THE MAC | 25 frames a second; a sine of 0.5 reads −9.4 dBFS; onsets are counted at the start and after a pause and not inside a steady tone; ten major and minor triads are named right; the bands fall away in 180 ms |
 
-`uv run pytest` on this branch at the last commit before the plays were merged:
-97 passed for `tests/test_pentools.py` and `tests/test_unified.py`. The pages,
-helpers and tests of the four plays are built in their own worktrees and are
-recorded here once they are merged and run on the pen.
+`uv run pytest` on this branch at 18d8690: 82 passed in `tests/test_pentools.py` and 24 in
+`tests/test_unified.py`; ruff and its formatter clean. The pages, helpers and tests of the four
+plays are recorded here once they are merged and run on the pen.
 
 ## What is on the pen now (2026-12-14 08:15)
 
