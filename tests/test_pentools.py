@@ -428,53 +428,93 @@ def voices(host):
     return {name: run(host, "fx", name, data=data)[1] for name in json.loads(raw)["effects"]}
 
 
-def test_the_twelve_voices_are_listed(voices):
-    assert list(voices) == [
+def test_the_thirteen_voices_are_listed_in_the_order_of_the_page(host):
+    rc, raw = run(host, "fx-list")
+    listed = json.loads(raw)
+    assert rc == 0 and listed["ids"] == list(range(1, 14))
+    assert listed["effects"] == [
         "original",
-        "squirrel",
-        "beast",
-        "robot",
-        "phone",
-        "alien",
-        "drunk",
-        "choir",
-        "underwater",
-        "valley",
-        "ghost",
-        "reverse",
+        "squeak",
         "duck",
+        "alien",
+        "robot",
+        "choir",
+        "echo",
+        "ghost",
+        "water",
+        "drunk",
+        "phone",
+        "reverse",
+        "deep",
     ]
 
 
-@pytest.mark.parametrize(
-    "name,length,ratio",
-    [
-        ("original", 1.0, 1.0),
-        ("squirrel", 1 / 1.62, 1.62),  # high and quick
-        ("beast", 1 / 0.58, 0.58),  # low and long
-        ("robot", 1.0, None),  # ring modulation: the pitch is gone on purpose
-        ("phone", 1.0, 1.0),
-        ("alien", 1 / 1.22, None),  # sliding
-        ("drunk", 1.0, None),  # sliding and tripping
-        ("choir", 1.0, 1.0),
-        ("underwater", 1 / 0.86, 0.86),
-        ("valley", 1 / 1.28, 1.28),
-        ("ghost", 1 / 0.78, 0.78),
-        ("reverse", 1.0, 1.0),
-        ("duck", 1 / 1.42, None),  # squeezed through a beak
-    ],
-)
-def test_every_voice_is_as_loud_as_the_next_and_never_clips(voices, name, length, ratio):
+# (name, length as a share of the take, where the voice's strongest line went, in ratios)
+VOICES = [
+    ("original", 1.0, 1.0),
+    ("squeak", 1 / 1.45, 1.45),  # fast, tiny, squeaky
+    ("duck", 1 / 1.3, None),  # squeezed through a beak
+    ("alien", 1 / 1.12, None),  # ring modulation and sliding
+    ("robot", 1.0, None),  # ring modulation: the pitch is gone on purpose
+    ("choir", 1.0, 1.0),
+    ("echo", 1 / 1.15, 1.15),
+    ("ghost", 1 / 0.85, 0.85),  # a vibrato of 3% around it
+    ("water", 1 / 0.75, 0.75),
+    ("drunk", 1.0, None),  # swaying
+    ("phone", 1 / 1.02, 1.02),
+    ("reverse", 1.0, 1.0),
+    ("deep", 1 / 0.62, 0.62),
+]
+
+
+@pytest.mark.parametrize("name,length,ratio", VOICES)
+def test_every_voice_is_as_loud_as_the_next_and_never_clips(host, voices, name, length, ratio):
     y, rate = wav_pcm(voices[name])
     assert rate == FS
     assert abs(len(y) / (2 * FS) - length) < 0.03, len(y) / FS
-    assert 0.085 < np.sqrt((y**2).mean()) < 0.115 and np.abs(y).max() < 0.95
+    rms = np.sqrt((y**2).mean())
+    assert 0.085 < rms < 0.105 and np.abs(y).max() <= 0.9, (rms, np.abs(y).max())
     if ratio:
         # the voice's strongest line, the 700 Hz formant of "la", has moved by the ratio
         source, _ = wav_pcm(voices["original"])
         line = freq_of(source[FS // 2 : FS // 2 + FS], 600, 800)
-        got = freq_of(y[len(y) // 4 : len(y) // 4 + FS], line * ratio * 0.9, line * ratio * 1.1)
-        assert abs(1200 * math.log2(got / (line * ratio))) <= 90, (got, line * ratio)
+        got = freq_of(y[len(y) // 4 : len(y) // 4 + FS], line * ratio * 0.93, line * ratio * 1.07)
+        assert abs(1200 * math.log2(got / (line * ratio))) <= 70, (name, got, line * ratio)
+
+
+def test_a_voice_answers_to_its_number_and_to_its_name(host, voices):
+    for number, name in [(1, "original"), (2, "squeak"), (10, "drunk"), (13, "deep")]:
+        take = wav(wav_pcm(voices["original"])[0])
+        by_number, _ = wav_pcm(run(host, "fx", str(number), data=take)[1])
+        by_name, _ = wav_pcm(voices[name])
+        assert len(by_number) == len(by_name), (number, name)
+    assert run(host, "fx", "14", data=take)[0] == 2
+    assert run(host, "fx", "nosuchvoice", data=take)[0] == 2
+
+
+def center_hz(y):
+    spec = np.abs(np.fft.rfft(y)) ** 2
+    hz = np.fft.rfftfreq(len(y), 1 / FS)
+    return float((spec * hz).sum() / spec.sum())
+
+
+def test_the_voices_sound_like_what_they_are(voices):
+    """A few of the numbers of the design's section 7 that a signal can show."""
+    duck, _ = wav_pcm(voices["duck"])
+    middle = duck[len(duck) // 3 : len(duck) // 3 + FS]
+    loud = np.convolve(np.abs(middle), np.ones(16) / 16, mode="same")  # a 1 ms envelope
+    swings = (loud.max() - loud.min()) / (loud.max() + loud.min())
+    assert swings > 0.3, f"the duck flutters: {swings:.2f}"
+    phone, _ = wav_pcm(voices["phone"])
+    power = np.abs(np.fft.rfft(phone)) ** 2
+    hz = np.fft.rfftfreq(len(phone), 1 / FS)
+    assert power[hz > 4500].sum() < power.sum() * 10 ** (-2.8), "the handset band ends by 3.3 kHz"
+    water, _ = wav_pcm(voices["water"])
+    assert center_hz(water) <= 700, "muffled"
+    squeak, _ = wav_pcm(voices["squeak"])
+    assert center_hz(squeak) > center_hz(wav_pcm(voices["original"])[0]), (
+        "the squeak is the brighter one"
+    )
 
 
 def test_reverse_says_it_backwards(voices):
@@ -486,6 +526,22 @@ def test_reverse_says_it_backwards(voices):
     y_head = np.sqrt((y[: FS // 3] ** 2).mean())
     y_tail = np.sqrt((y[-FS // 3 :] ** 2).mean())
     assert (head > tail) == (y_head < y_tail)
+
+
+def test_level_and_info_read_a_recording_being_made(host):
+    x = np.sin(2 * np.pi * 220 * np.arange(FS) / FS) * 0.5
+    rc, raw = run(host, "info", data=wav(x))
+    assert json.loads(raw) == {"ok": True, "dur": 1.0, "rate": FS}
+    quiet_then_loud = np.r_[np.zeros(FS), x]
+    rc, raw = run(host, "level", "tail_ms=200", data=wav(quiet_then_loud))
+    assert json.loads(raw) == {"ok": True, "level": 0.5, "dur": 2.0}, raw
+    rc, raw = run(host, "level", data=b"")
+    assert rc == 3 and json.loads(raw) == {"ok": False}
+    # A recorder that was stopped leaves sizes that lie: the data runs to the end.
+    whole = wav(quiet_then_loud)
+    stale = whole[:4] + struct.pack("<I", 100) + whole[8:40] + struct.pack("<I", 100) + whole[44:]
+    assert json.loads(run(host, "info", data=stale)[1])["dur"] == 2.0
+    assert len(wav_pcm(run(host, "fx", "original", data=stale)[1])[0]) == 2 * FS
 
 
 def test_fx_reads_the_wavs_the_pen_writes(host):

@@ -153,6 +153,8 @@ double arg_atof(const char *s);
 /* pt_fx.c: the voice changer. */
 int fx_list(void);
 int fx_run(const char *name);
+int fx_level(void);
+int fx_info(void);
 
 int an_pitch(void);
 int an_scope(void);

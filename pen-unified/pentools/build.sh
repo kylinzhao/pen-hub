@@ -17,7 +17,8 @@ FLAGS=(--target=aarch64-linux-gnu -nostdinc -DPT_PEN -ffreestanding -fno-builtin
 for src in "$HERE"/pt_*.c; do
   clang "${FLAGS[@]}" -c "$src" -o "$tmp/$(basename "${src%.c}").o"
 done
-"$LLD" -flavor gnu -static -e _start -o "$tmp/pentools" "$tmp"/pt_*.o
+# Stripped: the file must stay under the 49 KB that USB carries at once.
+"$LLD" -flavor gnu -static --strip-all -e _start -o "$tmp/pentools" "$tmp"/pt_*.o
 mv -f "$tmp/pentools" "$HERE/pentools"
 chmod 755 "$HERE/pentools"
 file "$HERE/pentools"

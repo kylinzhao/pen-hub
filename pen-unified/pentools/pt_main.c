@@ -233,6 +233,10 @@ int main(int argc, char **argv)
         rc = argc >= 3 ? fx_run(argv[2]) : 2;
     else if (arg_streq(cmd, "fx-list"))
         rc = fx_list();
+    else if (arg_streq(cmd, "level"))
+        rc = fx_level();
+    else if (arg_streq(cmd, "info"))
+        rc = fx_info();
     else if (arg_streq(cmd, "selftest"))
         rc = selftest();
     else {
