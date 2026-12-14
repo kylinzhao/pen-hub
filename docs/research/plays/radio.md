@@ -155,7 +155,7 @@ Progressive (mp3/aac, none in v1 but kept for the hub-refreshable directory):
 ```sh
 curl -4 -sS -L --speed-limit 2000 --speed-time 10 "$URL" \
 | gst-launch-1.0 -q fdsrc ! decodebin ! audioconvert ! audioresample \
-  ! audio/x-raw,format=S16_LE,rate=16000,channels=1 ! tee name=t \
+  ! audio/x-raw,format=S16LE,rate=16000,channels=1 ! tee name=t \
   t. ! queue ! alsasink \
   t. ! queue ! fdsink fd=1 \
 | pentools scope -r 16000 -o /tmp/vibewand-pen-cmd/radio-vis.json
@@ -331,7 +331,7 @@ respected: radio-start returns immediately.
 
 | # | Risk | Probe (on the pen) | Go / no-go |
 | --- | --- | --- | --- |
-| R1 | Streaming playback through gst-launch never ran on the pen | `curl -4 -sS https://ngcdn001.cnr.cn/live/zgzs/index.m3u8` then `sh radio_hls.sh <url> \| gst-launch-1.0 -q fdsrc ! decodebin ! audioconvert ! audioresample ! audio/x-raw,format=S16_LE,rate=16000,channels=1 ! alsasink` for 30 s | Sound within 10 s; no gst error spam; still audible at t=30 s |
+| R1 | Streaming playback through gst-launch never ran on the pen | `curl -4 -sS https://ngcdn001.cnr.cn/live/zgzs/index.m3u8` then `sh radio_hls.sh <url> \| gst-launch-1.0 -q fdsrc ! decodebin ! audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=16000,channels=1 ! alsasink` for 30 s | Sound within 10 s; no gst error spam; still audible at t=30 s |
 | R2 | `decodebin` may not typefind a TS/ADTS pipe; elements may be missing | `gst-inspect-1.0 decodebin tsdemux aacparse faad mpegtsdemux queue2` | All found; if `aacparse` missing, feed `faad ! audioconvert` directly |
 | R3 | CPU headroom on 4×A35 while the stock app runs | same pipeline + `top -b -n 1` twice | gst+feeder+pentools < 60 % total, pen responsive |
 | R4 | `alsasink` through plug→softvol→dmix with the stock app already playing | stock app idle, run R1; then trigger a stock sound | Radio audible; no device-busy error (aplay already proven to share) |
