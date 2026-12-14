@@ -1,8 +1,10 @@
 # pen-hub
 
-A small service for a home server that gives a Sogou TR205 pen three things
+A small service for a home server that gives a Sogou TR205 pen four things
 over the house Wi-Fi: a voice assistant backed by [Hermes](https://hermesagent.com/docs/user-guide/features/api-server),
-a voice memo button, and read-aloud of any text.
+a voice memo button, read-aloud of any text, and the word book and the
+history of what the child looked up. On the server it also serves the
+owner's backend, five pages behind a passphrase.
 
 The pen needs the [vibe-coding-wand](https://github.com/DocWorkBox/vibe-coding-wand)
 dual-boot firmware and must be in its wand (HUD) mode. pen-hub speaks the
@@ -11,9 +13,11 @@ over TCP, and sends each push-to-talk as one WAV.
 
 **Status: running software.** The hub listens on the pen's ports, hears real
 speech with SenseVoiceSmall int8 on its own CPU, talks to a Hermes API
-server, files memos, and reads text aloud on the pen. Not yet: the measured
-conversation with the real Hermes and the real pen (`docs/brief.md`
-section 10, units U6 and U7).
+server, files memos, and reads text aloud on the pen. The revival gateway
+answers the stock app's dead Sogou cloud on a Mac, with 问百科 and 对话翻译
+through the same Hermes. Not yet: the measured conversation with the real
+Hermes and the real pen (`docs/brief.md` section 10, units U6 and U7), and
+the pen pointed at the gateway.
 
 ## Run the checks
 
@@ -26,7 +30,11 @@ uv run ruff check . && uv run ruff format --check .
 `tests/e2e/` holds one test per requirement and passes against the real hub.
 One test loads the real speech model and transcribes the fixtures in
 `tests/fixtures/asr/`; it skips with a clear reason when `models/sensevoice/`
-has not been fetched.
+has not been fetched. Every test runs from a directory of its own, so a test
+that builds a hub never writes into this checkout's `data/`. The gateway's
+checks, `tests/e2e/test_revival_*.py`, start it on ephemeral ports with the fake
+Hermes and with edge-tts and faster-whisper swapped for `sim/fake_speech.py`.
+Some of them start the real `python -m pen_hub.revival` on free ports.
 
 ## Get the model
 
@@ -36,6 +44,8 @@ The speech recogniser needs two files, about 240 MB together, in
 ```sh
 uv run python scripts/fetch_sensevoice.py models/sensevoice
 ```
+
+The hub and the revival gateway both load them.
 
 If the direct route is slow, send it through a proxy:
 
@@ -74,11 +84,131 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `GET /api/status` | Whether a pen is connected, and its battery |
 | `GET /api/memos` | The recent voice memos, newest first |
 | `POST /api/memos` | File a memo, body `{"text": "..."}`, honours `Idempotency-Key` |
-| `POST /api/speak` | Read `{"text": "..."}` aloud on the connected pen |
+| `POST /api/speak` | Read `{"text": "..."}` aloud on the connected pen, and keep it for the pen's 朗读 page |
+| `GET /api/readaloud` | Every text pushed through `POST /api/speak`, newest first |
+| `POST /api/lookups` | Add lookups to the log, in a batch. Answers `{"added": n, "known": m}` |
+| `POST /api/pen/lookups` | Add the lookups the pen's own sync posts, in a batch. Answers `{"added": n, "known": m, "skipped": k}` |
+| `GET /api/pen/capture/wait` | The pen's helper asking for a photo to take. Held open for up to `capture_wait_s`, then `{"id": "..."}` when a capture is waiting, or 204 when none is |
+| `POST /api/pen/capture/<id>` | One NV12 frame of 640 by 480 for that capture, 460,800 bytes. Answers `{"ok": true, "chars": n}` with the characters read in it, or 410 once the capture is over |
+| `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
+| `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
+| `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` and `/api/memos/` |
 
 When `PEN_HUB_API_TOKEN` is set, every `/api/*` request needs
 `Authorization: Bearer <token>`. The pen's own ports cannot carry a token;
-that is the wire protocol's shape, not this hub's choice.
+that is the wire protocol's shape, not this hub's choice. `/api/*` takes a
+second credential too, the session cookie of a browser that has given the
+passphrase. That is how a page of the owner's backend links to an export.
+When a passphrase is set and no token is, `/api/*` needs the cookie.
+
+A lookup record is what `POST /api/lookups` takes inside `{"lookups": [...]}`:
+
+| Field | What it is |
+| --- | --- |
+| `id` | The sender's own stable id. A record whose id is already in the log is not written again. |
+| `kind` | `word` or `sentence` |
+| `text` | What the pen scanned |
+| `detail` | The definition or the translation. It can be empty or absent. |
+| `looked_up_at` | ISO 8601. A time without an offset is read as the hub's local time. |
+| `source` | What carried the lookup off the pen, such as `stock-app` |
+
+The word book lists every scanned word once, newest first. A scanned
+sentence is in the history only. `q` searches the text and the detail
+without regard to case. `limit` defaults to 50 and `offset` to 0, and the
+answer carries `total`. An export is the whole search, not one page of it.
+
+One record that is not a lookup refuses the whole batch with 422, and
+nothing is written. The error names the record, as `lookups[3] needs a
+non-empty text string`.
+
+The pen has its own door, because it moves its sync cursor only on a 200.
+`pen-scripts/sync_lookups.sh` runs on the pen once a minute. It reads the
+stock app's history table and posts the new rows:
+
+```json
+{"lookups": [{"pen_id": 1, "at": "2026-12-13 22:17:11", "display": "糖猫词典笔", "result": null}]}
+```
+
+`result` is the stock app's whole lookup result as one object, or `null`
+when the app stored none.
+`POST /api/pen/lookups` never refuses a batch. A row that cannot become a
+record is counted in `skipped` and named in the hub's log, and the other rows
+go in. Only a body that is not JSON, or has no `lookups` array, is answered
+422. Each row becomes one record:
+
+| Field of the record | What it is |
+| --- | --- |
+| `id` | `history:<pen_id>:<at>` |
+| `kind` | `sentence` when `result.type` is `sentence`. Else `word`, also when `result` is `null` |
+| `text` | `display` |
+| `detail` | `result.translation` when it is present and differs from `display`. Else each `<pos> <value>` of the dictionary's `usual[]`, joined by `；`. Else empty |
+| `looked_up_at` | `at`, read as the hub's local time |
+| `source` | `stock-app` |
+
+The detail has no phonetics. The pen's font lacks those glyphs, and the pen
+reads a word's detail aloud.
+
+## The owner's backend
+
+The backend is five pages on the hub's HTTP port. A parent opens them in a
+browser at home to see the child's word book, history and voice memos, to
+make the pen read, and to see whether the pen and Hermes are working. The
+pages ask for a passphrase, because they show the child's records and can
+make the pen speak (`docs/brief.md` section 8).
+
+### Set the passphrase
+
+The hub never holds the passphrase. It holds a hash of it, in
+`PEN_HUB_OWNER_PASSWORD_HASH`. The hash has the form
+`scrypt$N$r$p$<hex salt>$<hex hash>`, so it names its own cost, and a hash
+made on one machine verifies on another.
+
+1. Run `uv run python -m pen_hub.owner_hash` in a Terminal where nobody else
+   can see the screen. It asks for the passphrase twice and does not echo
+   what you type. It takes no argument, so the passphrase stays out of a
+   shell history and of a process list.
+2. Put the line it printed into the hub's environment, in single quotes:
+
+   ```sh
+   PEN_HUB_OWNER_PASSWORD_HASH='scrypt$65536$8$1$<hex salt>$<hex hash>'
+   ```
+
+   `deploy/203/run-service.sh` reads the environment file with `sh`. Without
+   the single quotes, `sh` expands each `$`, and the hub never sees the hash.
+
+Do not type the passphrase into the Hermes chat. The chat is a record of
+what it was given. Run the command in a Terminal on the home server, or on
+any Mac that has this checkout.
+
+While `PEN_HUB_OWNER_PASSWORD_HASH` is empty, the backend stays shut. Every
+page, and every `/api/` request from a browser, answers with one line that
+says no passphrase is configured.
+
+### Use the pages
+
+Open `http://<the hub>:<http_port>/` and type the passphrase.
+
+| Page | What it shows | What you can do there |
+| --- | --- | --- |
+| 生词本, `/words` | Every scanned word once, newest first, with its meaning, when it was last looked up and how many times | Search the word and the meaning. Download the word book as CSV or Excel |
+| 历史记录, `/history` | Every lookup, newest first, with its time, what was scanned and what it means | Search. Download the history as CSV or Excel |
+| 速记, `/memos` | Every voice memo, newest first, with its time | Download the memos as CSV or Excel |
+| 推送朗读, `/readaloud` | Whether the pen is connected, and every text pushed to it | Paste a text for the pen to read. Paste a link, read its text in a preview, cut or correct it, then confirm. Read a pushed text again |
+| 状态, `/status` | Whether the pen is connected and its battery, whether Hermes answers, and whether the revival gateway answers on this machine | Check again |
+
+A page shows 50 rows, and the link under the table leads to the next 50. An
+export holds the whole list, or the whole search.
+
+A login sets the cookie `pen_hub_owner`. It carries 32 random bytes, and it
+is `HttpOnly` and `SameSite=Strict`. The hub keeps sessions in memory, so a
+session ends when the hub stops, after twelve hours without a request, or at
+**退出**. A wrong passphrase runs the same scrypt as a right one and gets the
+login page again. Ten wrong passphrases within a minute from one address
+shut that address out for a minute.
+
+The text of a link keeps what the page shows, in its order. The menus around
+an article come with the article, so cut them in the preview before you
+confirm. A preview holds the first 2000 characters of a page.
 
 ## Settings
 
@@ -93,13 +223,97 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `hermes_base_url` | `http://127.0.0.1:8642/v1` | Hermes' OpenAI-format API |
 | `hermes_api_key` | (empty) | Hermes' bearer token |
 | `hermes_model` | (empty) | The model name Hermes is asked for |
-| `hermes_timeout_s` | `60.0` | One Hermes request is a full agent run, so this is long |
+| `hermes_session_id` | `pen-hub:main` | Sent as `X-Hermes-Session-Id` on every chat request, so that Hermes holds one conversation for the hub. Empty sends no header |
+| `turn_budget_s` | `28.0` | The one number that bounds a turn, from the question reaching the hub to the answer or the failure sentence leaving it. 28 keeps a turn under the 30 seconds a child waits (brief R3). The revival gateway's 问百科 waits the same number for Hermes |
+| `answer_prompt` | (the text in `config.py`) | The first message of every Hermes request: who is holding the pen, how short to answer (`{max_chars}` is replaced with `answer_max_chars`), and that the model never controls a device in the home |
+| `answer_max_chars` | `200` | The most an answer may run to, after Markdown and emoji are removed. A longer answer is cut after a sentence ender, and the same number fills `{max_chars}` in `answer_prompt` |
 | `code_input_route` | `memo` | What a VOL+ push-to-talk does: `memo` or `agent` |
 | `memos_path` | `data/memos.jsonl` | Where memos are appended |
+| `lookups_path` | `data/lookups.jsonl` | Where lookups are appended |
+| `readaloud_path` | `data/readaloud.jsonl` | Where pushed read-alouds are appended |
 | `api_token` | (empty) | When set, `/api/*` requires it |
-| `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory |
+| `revival_http_port` | `80` | The port the stock app's `tr.teemo.cn` and `test01.iot.sogou.com` come to, once `/etc/hosts` on the pen points them at this machine |
+| `revival_https_port` | `443` | The same for `api.zhiyin.sogou.com` |
+| `revival_companion_http_port` | `8780` | The gateway's second HTTP port. `/health` answers there too |
+| `revival_companion_https_port` | `8783` | The gateway's second HTTPS port |
+| `translate_timeout_s` | `15.0` | How long 对话翻译 waits for Hermes. Hermes needed 4.1 s for one translation |
+| `whisper_model` | `base` | The faster-whisper model for the stock app's languages outside SenseVoice. A name is downloaded once from Hugging Face. A directory is read as it is |
+| `ffmpeg_path` | `ffmpeg` | The program that turns what `say` read into MP3. A name is looked up on PATH |
+| `revival_certs_dir` | `data/revival-certs` | The gateway's certificate set. A relative path resolves against the working directory |
+| `revival_fail_texts` | four sentences | What the pen says when Hermes fails, by language code. 问百科 reads `zh`. 对话翻译 reads the target language, and `en` when it has no entry. Give it as JSON |
+| `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory. The revival gateway hears zh, en, ja, ko and yue with it too |
+| `owner_password_hash` | (empty) | The hash of the owner's passphrase, as `python -m pen_hub.owner_hash` prints it. While it is empty, the owner's backend stays shut |
+| `gateway_test_url` | `http://127.0.0.1/tr/wifi/test.do` | The revival gateway's test address. The 状态 page reads 运行中 when it answers 204, and 未运行 when nothing answers |
 | `asr_num_threads` | `2` | ONNX threads per decode; a hub decodes one clip at a time |
 | `asr_language` | `auto` | SenseVoice language hint; `zh` forces Chinese |
+| `capture_wait_s` | `30` | How long the helper's request for a photo to take is held open before it is answered that none is wanted |
+| `capture_timeout_s` | `12` | How long the hub waits for the photo once the screen asked, before the pen says 没有拍清楚，请再拍一次 |
+| `capture_max_chars` | `140` | The most of what the camera read that the pen says aloud. 140 is where the pen cuts speech by itself |
+
+## The pen's function list
+
+The home screen is a QML file on the pen (`docs/research/wand-protocol.md`,
+section 11). It reaches the hub through one action, `switch_conversation
+{id, title}`, which the pen daemon forwards verbatim. The hub answers with
+the `state` that puts a page on the screen, or with the speech that reads
+one entry.
+
+| Id the pen sends | What the hub does |
+| --- | --- |
+| `launcher:read`, `launcher:words:<page>`, `launcher:history:<page>` | Sends one `state`. `conversation_title` is 朗读, 生词本 or 历史记录. `focus` is one line of guidance. `conversations` holds the page's four rows. `last_text` reads `第 a/b 页`, or `还没有记录` when the list is empty. |
+| `read:<id>`, `word:<id>`, `history:<id>` | Reads that entry on the pen, after a `state` that says 正在朗读. A word is read for its meaning, or as the word when it has none. While a push-to-talk turn is in flight, the pen gets the busy sentence instead. |
+| `launcher:capture` | 识图朗读. Sends a `state` that says 正在看，请拿稳 and queues a photo for the pen's helper. When the photo comes and has a line in it, the pen reads the line and a `state` shows it under 我读到的是. Otherwise the pen says 没有拍清楚，请再拍一次 and the `state` says 没有看清，再拍一次. Asked for while a turn is in flight, the pen gets the busy sentence instead. |
+
+A list named without a page is its first page. A page past the last one
+shows the last one. Any other id is ignored. A row of `conversations` is
+`{"id", "title", "sub"}`. `title` is at most 16 characters and `sub` at most
+28, because the screen is 320×170. Send the row's `id` back to have it read.
+
+## Start the revival gateway
+
+The gateway answers the cloud that Sogou switched off, so the stock app's
+问百科 and 对话翻译 work again. It is upstream's `sogou_revival_server.py`
+(vendor/sogou-revival, never edited) with our changes bound in at import by
+`src/pen_hub/revival.py`. Each rebinding there names the upstream function and
+the lines it replaces.
+
+```sh
+uv run python -m pen_hub.revival
+```
+
+It listens on 80, 443, 8780 and 8783 and prints one line:
+
+```
+[SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)
+```
+
+`curl http://127.0.0.1:8780/health` shows the recogniser it loaded and the
+ports it bound. Ctrl-C or SIGTERM stops it with exit 0.
+
+- **问百科** goes to Hermes with `answer_prompt`, and the reply is cut to
+  `answer_max_chars`. When Hermes fails or takes longer than `turn_budget_s`,
+  the pen gets one sentence from `revival_fail_texts` and reads it.
+- **对话翻译** goes to Hermes with an interpreter prompt for the two languages
+  the pen sent. When Hermes fails, the pen hears the failure sentence in the
+  target language.
+- **Speech** comes from edge-tts in a woman's voice. When that is unreachable,
+  macOS `say` reads it in Tingting, Samantha, Kyoko or Amélie, if the Mac has
+  the voice. The last resort is a tone.
+- **Speech recognition** uses SenseVoice for zh, en, ja, ko and yue. The stock
+  app's other languages go to faster-whisper. The first of them downloads the
+  model from Hugging Face. From this network that took 346 s for the 75 MB
+  `tiny` model.
+
+Hermes is found through the same three settings as the hub: `hermes_base_url`,
+`hermes_api_key` and `hermes_model`.
+
+### Make the certificate set
+
+```sh
+uv run python -m pen_hub.revival --make-certs   # once, into data/revival-certs
+```
+
+Copy that directory to the server before its first start. Later the pen takes `revival_root_ca.pem` and the two `<hash>.0` files from it, because it must trust the one root CA that signed the server's certificate.
 
 ## Drive a hub the way the pen does
 
@@ -120,10 +334,24 @@ hub sent that falls outside the contract.
 | `src/pen_hub/wav.py` | The WAV gate: the chunk table the pen's writer pads, and the shape the pen records |
 | `src/pen_hub/sensevoice.py` | The speech-to-text port on SenseVoiceSmall int8 |
 | `src/pen_hub/config.py` | Settings, overridable with `PEN_HUB_<FIELD>` |
+| `src/pen_hub/records.py` | The lookup log on one JSONL file, and the word book and the history read from it |
+| `src/pen_hub/exports.py` | The word book, the history and the memos as CSV and as Excel |
+| `src/pen_hub/owner.py` | The owner's lock, which is the hash of the passphrase, the sessions a login opens, and the bound on guessing |
+| `src/pen_hub/owner_hash.py` | `python -m pen_hub.owner_hash`, which prints the hash of a passphrase you type |
+| `src/pen_hub/pages.py` | The owner's backend as HTML pages, drawn with the standard library only |
+| `src/pen_hub/webtext.py` | A web page as the text a person reads, for the link an owner pushes |
+| `src/pen_hub/readaloud.py` | The pushed read-alouds on one JSONL file |
+| `src/pen_hub/launcher.py` | What the hub answers when the function list asks for a page, or for one entry to be read |
+| `src/pen_hub/camera.py` | The frame the pen's camera takes, NV12 640 by 480, and how to get its pixels |
+| `src/pen_hub/vision.py` | The photo-to-text port on macOS Vision |
+| `src/pen_hub/capture.py` | The photo the screen asked for: waited for, brought in through the door, and read out |
 | `src/pen_hub/__main__.py` | `python -m pen_hub` |
+| `src/pen_hub/revival.py` | `python -m pen_hub.revival`. Imports the vendored gateway and rebinds in it what must change |
+| `vendor/sogou-revival/` | Upstream's gateway, byte for byte. `UPSTREAM.md` holds the hashes. Never edited |
 | `scripts/fetch_sensevoice.py` | Downloads the model, verifying size and sha256 |
-| `sim/` | A simulated pen, a fake Hermes, a fake speech-to-text. Never imported by the hub |
+| `sim/` | A simulated pen, a fake Hermes, a fake speech-to-text, a fake edge-tts and faster-whisper. Never imported by the hub |
 | `tests/fixtures/asr/` | Three WAVs written by the pen's writer tooling, junk chunks included |
+| `tests/fixtures/camera/` | One frame of the pen's camera with a line of Chinese and English in it, zlib-compressed |
 | `tests/contracts/` | The contract against cited upstream lines |
 | `tests/sim/` | The rig proving it can pass a good host and fail a bad one |
 | `tests/e2e/` | The requirements, each as a test that can pass or fail |
@@ -134,7 +362,8 @@ hub sent that falls outside the contract.
 
 - **Python 3.11.** The upstream firmware tools, Hermes, and the speech and
   text-to-speech libraries the hub will use are Python. A unit that needs a
-  library adds it; so far that is sherpa-onnx and numpy for the recogniser.
+  library adds it; so far that is sherpa-onnx and numpy for the recogniser,
+  and openpyxl for the Excel export.
 - **Speech recognition runs on the hub's CPU, in a worker thread.** SenseVoice
   decodes a whole clip in one shot; the decode goes off the event loop the way
   the Hermes HTTP calls do, and one adapter decodes one clip at a time.
@@ -142,11 +371,28 @@ hub sent that falls outside the contract.
   exactly (ITN on appends sentence punctuation), and the language hint is
   `auto`, so a stray English word still comes through. A 1.6 s clip decodes
   in about 35 ms, so the brain, not the recogniser, owns turn latency.
+- **The revival gateway is vendored and never edited.** A reviewer can
+  diff `vendor/sogou-revival/` against upstream, and `tests/test_vendor.py`
+  fails when a byte moves. Our changes are bindings made at import by
+  `src/pen_hub/revival.py`.
 - **The pen is the oracle.** Contract shapes were transcribed from
   vibe-coding-wand at commit `f41acac` with a line citation, so a change
   upstream can be traced to the line that moved.
 - **Speech is synthesized on the pen.** The hub sends text with `tts_speak`
-  and the pen's own offline voice reads it. The pen truncates at 140
-  characters, so the hub splits on sentence ends.
+  and the pen's own offline voice reads it. An answer is cleaned and cut to
+  `answer_max_chars` first. The pen truncates at 140 characters, so the hub
+  splits on sentence ends.
+- **The text in a photo is read on the hub, by macOS Vision.** Hermes reads
+  no images, and the home server is a Mac, so the hub uses the system's own
+  recogniser in Chinese and English: offline, and about a quarter of a second
+  for one frame. The pen's link carries recordings but no picture, so
+  `pen-scripts/capture_helper.sh` takes the photo on the pen and posts it to
+  the HTTP door: it asks for work in a long poll, lights the lamp, takes four
+  frames from the camera's second output and posts the last. How the camera
+  sits against the paper is not known, so a frame is read as it came and
+  turned by 90, 180 and 270 degrees, and the turn with the most confident
+  characters is kept. The level is accurate, because the fast one does not
+  read Chinese.
 - **The hub carries the conversation.** Hermes' `/v1/chat/completions` is
-  stateless, so the hub sends the earlier turns with each question.
+  stateless, so the hub opens each request with `answer_prompt` and sends
+  the earlier turns with each question.

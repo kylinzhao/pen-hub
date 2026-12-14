@@ -1,0 +1,7 @@
+# file in this directory | path on the pen | mode
+dicpen | /userdata/system/dicpen | 755
+dicpen | /userdata/vibewand/dicpen | 755
+housekeeping.sh | /userdata/vibewand/housekeeping.sh | 755
+sync_lookups.sh | /userdata/vibewand/sync_lookups.sh | 755
+capture_helper.sh | /userdata/vibewand/capture_helper.sh | 755
+config.json | /userdata/vibewand/config.json | 644

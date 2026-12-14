@@ -1,26 +1,40 @@
-"""The hub's HTTP door: one route table, JSON in and out, one request per connection.
+"""The hub's HTTP door: one route table, one request per connection.
 
-It runs on the same event loop as the pen transport, so a handler can touch
-hub state without locks and await the hub's async ports directly. Clients
-that call from other threads (the tests use `asyncio.to_thread`) are answered
-concurrently by the loop. New routes are added in one place: `Router.add`.
+JSON in and out, except for the file downloads under /api/ and the owner's
+pages. It runs on the same event loop as the pen transport, so a handler can
+touch hub state without locks and await the hub's async ports directly.
+Clients that call from other threads (the tests use `asyncio.to_thread`) are
+answered concurrently by the loop. New routes are added in one place:
+`Router.add`.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import logging
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field, replace
 from http import HTTPStatus
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 log = logging.getLogger(__name__)
 
 REQUEST_READ_TIMEOUT_S = 10.0
 MAX_BODY_BYTES = 8 * 1024 * 1024
+
+
+def bearer_matches(headers: Mapping[str, str], token: str) -> bool:
+    """Whether the headers carry `token` as a bearer token. With no token configured
+    it is False for everyone, so a door that has no token is shut, not open."""
+    scheme, _, presented = headers.get("authorization", "").partition(" ")
+    return (
+        bool(token)
+        and scheme.casefold() == "bearer"
+        and hmac.compare_digest(presented.encode("utf-8"), token.encode("utf-8"))
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +43,12 @@ class Request:
     path: str
     headers: dict[str, str]
     body: bytes
+    # Each query parameter's first value, already unescaped.
+    query: dict[str, str] = field(default_factory=dict)
+    # What follows the path of a route that ends in `/*`.
+    rest: str = ""
+    # The address the request came from, or "" when the socket named none.
+    peer: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,10 +56,18 @@ class Response:
     status: int
     body: bytes = b""
     content_type: str = "application/json"
+    # Headers beyond Content-Type, Content-Length and Connection, such as a
+    # download's Content-Disposition.
+    headers: tuple[tuple[str, str], ...] = ()
 
     @classmethod
     def json(cls, status: int, payload: object) -> Response:
         return cls(status=status, body=json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+
+    @classmethod
+    def redirect(cls, location: str) -> Response:
+        """A 303, so that a browser follows it with a GET even after it posted a form."""
+        return cls(303, headers=(("Location", location),))
 
 
 Handler = Callable[[Request], Awaitable[Response]]
@@ -48,6 +76,9 @@ Gate = Callable[[Request], Response | None]
 
 class Router:
     """Maps (method, path) to an async handler; anything unmatched is a 404.
+
+    A path ending in `/*` takes everything under it, and the handler finds what
+    follows that path in `Request.rest`.
 
     The gate, when given, answers before the route table: a Response from it is
     sent as-is and None lets the request through.
@@ -68,12 +99,27 @@ class Router:
                     return refusal
             handler = self._routes.get((request.method, request.path))
             if handler is None:
+                request, handler = self._under(request)
+            if handler is None:
                 miss = f"no route for {request.method} {request.path}"
                 return Response.json(404, {"error": miss})
             return await handler(request)
         except Exception:
             log.exception("%s %s failed", request.method, request.path)
             return Response.json(500, {"error": "the hub mishandled this request"})
+
+    def _under(self, request: Request) -> tuple[Request, Handler | None]:
+        """The route whose `/*` path the request falls under, with the rest of its path attached."""
+        for (method, path), handler in self._routes.items():
+            under = path.removesuffix("*")
+            if (
+                path != under
+                and method == request.method
+                and request.path.startswith(under)
+                and request.path != under
+            ):
+                return replace(request, rest=request.path[len(under) :]), handler
+        return request, None
 
 
 class HttpServer:
@@ -106,7 +152,7 @@ class HttpServer:
         response: Response | None = None
         try:
             try:
-                response = await self._one_request(reader)
+                response = await self._one_request(reader, writer)
             except (
                 ConnectionError,
                 asyncio.IncompleteReadError,
@@ -123,31 +169,43 @@ class HttpServer:
             with contextlib.suppress(Exception):
                 await writer.wait_closed()
 
-    async def _one_request(self, reader: asyncio.StreamReader) -> Response | None:
+    async def _one_request(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> Response | None:
         async with asyncio.timeout(REQUEST_READ_TIMEOUT_S):
             head = await reader.readuntil(b"\r\n\r\n")
-            method, path, headers = _parse_head(head)
+            method, path, query, headers = _parse_head(head)
             length = int(headers.get("content-length") or 0)
             if length > MAX_BODY_BYTES:
                 raise ValueError("body too large")
             body = await reader.readexactly(length) if length else b""
-        request = Request(method=method, path=path, headers=headers, body=body)
+        peer = writer.get_extra_info("peername")
+        request = Request(
+            method=method,
+            path=path,
+            headers=headers,
+            body=body,
+            query=query,
+            peer=peer[0] if isinstance(peer, tuple) else "",
+        )
         return await self._router.dispatch(request)
 
 
-def _parse_head(head: bytes) -> tuple[str, str, dict[str, str]]:
+def _parse_head(head: bytes) -> tuple[str, str, dict[str, str], dict[str, str]]:
     lines = head.decode("latin-1").split("\r\n")
     parts = lines[0].split()
     if len(parts) != 3:
         raise ValueError("bad request line")
-    method, target, _version = parts
+    method, request_target, _version = parts
+    url = urlsplit(request_target)
     headers: dict[str, str] = {}
     for line in lines[1:]:
         if not line or ":" not in line:
             continue
         key, value = line.split(":", 1)
         headers[key.strip().lower()] = value.strip()
-    return method.upper(), urlsplit(target).path, headers
+    query = {name: values[0] for name, values in parse_qs(url.query).items()}
+    return method.upper(), url.path, query, headers
 
 
 def _phrase(status: int) -> str:
@@ -162,6 +220,7 @@ async def _write(writer: asyncio.StreamWriter, response: Response) -> None:
         [
             f"HTTP/1.1 {response.status} {_phrase(response.status)}",
             f"Content-Type: {response.content_type}",
+            *(f"{name}: {value}" for name, value in response.headers),
             f"Content-Length: {len(response.body)}",
             "Connection: close",
             "",

@@ -1,0 +1,3546 @@
+{
+ "lookups": [
+  {
+   "pen_id": 1,
+   "at": "2026-12-13 22:17:11",
+   "display": "糖猫词典笔",
+   "result": {
+    "data": [
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 16,
+        "bishun": "㇔㇒㇐㇑㇒㇔㇔㇐㇒𠃍㇐㇐㇑㇑𠃍㇐",
+        "bishun_gif": "http://img03.sogoucdn.com/app/a/201033/a0b763d871b97fea2cdb115bfe9f5f01.gif",
+        "bushou": "米",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "táng",
+          "shengdiao": "tang2",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "有机化合物的一类，可分为单糖、双糖和多糖，是人体内产生热能的主要物质，如葡萄糖、蔗糖、乳糖、淀粉等。也叫碳水化合物"
+           },
+           {
+            "example": [],
+            "mean": "食糖的通称"
+           },
+           {
+            "example": [],
+            "mean": "糖果：奶～。水果～"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "糖瓜；糖醇；糖风；糖饴；糖缠；糖房；糖弹；糖蟹；糖果；糖原",
+         "middle": "制糖厂；饴糖丸；蜡糖人；吹糖人；微糖女；条糖儿；香糖丸；拿糖作醋；冰糖葫芦；核糖核酸；冰糖壶卢；响糖狮子；焦糖拿铁；欢喜糖儿；如糖似蜜；蔗糖聚酯；低血糖症；砂糖鱼儿；止咳糖浆",
+         "tail": "饴糖；拿糖；拖糖；饧糖；洋糖；透糖；飨糖；兽糖；茧糖；黑糖"
+        },
+        "single_zh_char": "糖",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "sweets",
+            "phonetic_text_uk": "swi:ts",
+            "phonetic_text_usa": "swits"
+           },
+           {
+            "mean": "candy",
+            "phonetic_text_uk": "ˈkandi",
+            "phonetic_text_usa": "ˈkændi"
+           },
+           {
+            "mean": "sugar",
+            "phonetic_text_uk": "ˈʃʊɡə",
+            "phonetic_text_usa": "ˈʃᴜgər"
+           }
+          ]
+         },
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "in syrup"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "糖"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 11,
+        "bishun": "㇒㇁㇒㇐㇑㇑㇑𠃍㇐㇑㇐",
+        "bishun_gif": "http://img04.sogoucdn.com/app/a/201033/b655de688e0a05b8f364a89b4ab0bddc.gif",
+        "bushou": "犭",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "māo",
+          "shengdiao": "mao1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "哺乳动物，面部略圆，躯干长，耳壳短小，眼大，瞳孔随光线强弱而缩小放大，四肢较短，掌部有肉质的垫，行动敏捷，善跳跃，能捕鼠，毛柔软，有黑、白、黄、灰褐等色。种类很多"
+           },
+           {
+            "example": [],
+            "mean": "躲藏"
+           }
+          ]
+         },
+         {
+          "pinyin": "máo",
+          "shengdiao": "mao2",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "猫腰同“毛腰”"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "猫冬；猫奴；猫猴；猫精；猫着；猫狸；猫熊；猫蹲；猫睛；猫匿",
+         "middle": "夜猫子；扯猫尾；跳猫子；避猫鼠；醉猫儿；大猫态；小猫熊；山猫儿；逗猫铃；熊猫控；熊猫雪；照猫画虎；阿猫阿狗；招猫逗狗；老猫烧须；争猫丢牛；虎踪猫迹；偷猫盗狗；熊猫驿站；薮猫行动",
+         "tail": "狮猫；死猫；绿猫；铁猫；木猫；李猫；郎猫；骟猫；虥猫；称猫"
+        },
+        "single_zh_char": "猫",
+        "usual": [
+         {
+          "pos": "mix.",
+          "values": [
+           {
+            "mean": "cat",
+            "phonetic_text_uk": "kat",
+            "phonetic_text_usa": "kæt"
+           },
+           {
+            "mean": "pussy",
+            "phonetic_text_uk": "ˈpʊsi",
+            "phonetic_text_usa": "ˈpᴜsi"
+           }
+          ]
+         },
+         {
+          "pos": "v.",
+          "values": [
+           {
+            "mean": "go into hide"
+           }
+          ]
+         },
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "cat",
+            "phonetic_text_uk": "kat",
+            "phonetic_text_usa": "kæt"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "猫"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 7,
+        "bishun": "㇔㇊㇆㇐㇑𠃍㇐",
+        "bishun_gif": "http://img04.sogoucdn.com/app/a/201033/c809738f22126c3678a0fbeffaf08027.gif",
+        "bushou": "讠",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "cí",
+          "shengdiao": "ci2",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "说话或诗歌、文章、戏剧中的语句：戏～。义正～严。～不达意。他问得我没～儿回答"
+           },
+           {
+            "example": [],
+            "mean": "一种韵文形式，由五言诗、七言诗和民间歌谣发展而成，起于唐代，盛于宋代。原是配乐歌唱的一种诗体，句的长短随着歌调而改变，因此又叫做长短句。有小令和慢词两种，一般分上下两阕"
+           },
+           {
+            "example": [],
+            "mean": "语言里最小的、可以自由运用的单位"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "词语；词藻；词库；词缀；词林；词类；词穷；词义；词谱；词馆",
+         "middle": "强词夺理；陈词滥调；诗词歌赋；理屈词穷；遣词造句；义正词严；淫词艳曲；基本词汇；淫词秽语；清词丽句；单词重音；以词害意；冗词赘句；严词拒绝；豆蔻词工；属词比事；严词厉色；命词遣意；华丽词藻；出词吐气",
+         "tail": "名词；实词；助词；遁词；兼词；谦词；微词；字词；谀词；春词"
+        },
+        "single_zh_char": "词",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "ci",
+            "phonetic_text_uk": ",si'aɪ",
+            "phonetic_text_usa": ",si'aɪ"
+           },
+           {
+            "mean": "word",
+            "phonetic_text_uk": "wəːd",
+            "phonetic_text_usa": "wɜrd"
+           },
+           {
+            "mean": "speech",
+            "phonetic_text_uk": "spiːtʃ",
+            "phonetic_text_usa": "spiʧ"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "词"
+     },
+     {
+      "content": {
+       "word": {
+        "phonetic": [
+         {
+          "pinyin": "cí diǎn",
+          "shengdiao": "ci2 dian3",
+          "zh_mean_info_list": [
+           {
+            "mean": "收集词语加以解释，供人查阅参考的工具书。根据所收词语范围、性质等的不同，可分为综合词典、专业词典、对译词典、成语词典等不同的种类"
+           }
+          ]
+         }
+        ],
+        "synonym": [
+         "辞书"
+        ],
+        "usual": [
+         {
+          "pos": "",
+          "values": [
+           {
+            "mean": "dictionary",
+            "phonetic_text_uk": "ˈdɪkʃ(ə)n(ə)ri",
+            "phonetic_text_usa": "ˈdɪkʃəˌnɛri"
+           },
+           {
+            "mean": "lexicon",
+            "phonetic_text_uk": "ˈlɛksɪk(ə)n",
+            "phonetic_text_usa": "ˈlɛksɪˌkɑn"
+           }
+          ]
+         }
+        ],
+        "word": "词典"
+       }
+      },
+      "value": "词典"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 8,
+        "bishun": "㇑𠃍㇐㇑㇑㇐㇒㇔",
+        "bishun_gif": "http://img01.sogoucdn.com/app/a/201033/dfa20026562eee1396e89edaad992f87.gif",
+        "bushou": "八",
+        "jiegou": "上下结构",
+        "phonetic": [
+         {
+          "pinyin": "diǎn",
+          "shengdiao": "dian3",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "标准；法则：～范。～章"
+           },
+           {
+            "example": [],
+            "mean": "典范性书籍：词～。引经据～"
+           },
+           {
+            "example": [],
+            "mean": "典故：用～。出～"
+           },
+           {
+            "example": [],
+            "mean": "典礼：盛～。大～"
+           },
+           {
+            "example": [],
+            "mean": "主持；主管：～试。～狱"
+           },
+           {
+            "example": [],
+            "mean": "姓"
+           },
+           {
+            "example": [],
+            "mean": "一方把土地、房屋等押给另一方使用，换取一笔钱，不付利息，议定年限，到期还款，收回原物"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "典故；典籍；典雅；典妻；典礼；典质；典权；典范；典试；典坟",
+         "middle": "字典纸；辞典学；雅典娜；解典铺；解典库；数典忘祖；高文典册；明正典刑；雍容典雅；变卖典质；高贵典雅；古朴典雅；枕典席文；出何典记；重典治乱；词华典赡；五典三坟；老成典型；词华典瞻；焚典坑儒",
+         "tail": "特典；盛典；通典；辞典；法典；坟典；佛典；祭典；重典；出典"
+        },
+        "single_zh_char": "典",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "dictionary",
+            "phonetic_text_uk": "ˈdɪkʃ(ə)n(ə)ri",
+            "phonetic_text_usa": "ˈdɪkʃəˌnɛri"
+           },
+           {
+            "mean": "canon",
+            "phonetic_text_uk": "ˈkanən",
+            "phonetic_text_usa": "ˈkænən"
+           },
+           {
+            "mean": "law",
+            "phonetic_text_uk": "lɔː",
+            "phonetic_text_usa": "lɔ"
+           },
+           {
+            "mean": "standard",
+            "phonetic_text_uk": "ˈstandəd",
+            "phonetic_text_usa": "ˈstændərd"
+           }
+          ]
+         },
+         {
+          "pos": "v.",
+          "values": [
+           {
+            "mean": "mortgage",
+            "phonetic_text_uk": "ˈmɔːɡɪdʒ",
+            "phonetic_text_usa": "ˈmɔrgəʤ"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "典"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 10,
+        "bishun": "㇒㇐㇔㇒㇐㇔㇒㇐㇐㇟",
+        "bishun_gif": "http://img02.sogoucdn.com/app/a/201033/9fb4dafdc6c806217d4f1fd64bc0196b.gif",
+        "bushou": "竹",
+        "jiegou": "上下结构",
+        "phonetic": [
+         {
+          "pinyin": "bǐ",
+          "shengdiao": "bi3",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "写字画图的用具：毛～。铅～。钢～。粉～。一支～。一管～"
+           },
+           {
+            "example": [],
+            "mean": "笔法：伏～。工～。败～。曲～"
+           },
+           {
+            "example": [],
+            "mean": "用笔写出：代～。直～。亲～"
+           },
+           {
+            "example": [],
+            "mean": "手迹：遗～。绝～"
+           },
+           {
+            "example": [],
+            "mean": "笔画：～顺。～形"
+           },
+           {
+            "example": [],
+            "mean": "a）用于款项或跟款项有关的：一～钱。三～账。五～生意。b）用于字的笔画：“大”字有三～。c）用于书画艺术：写一～好字。他能画几～山水画"
+           },
+           {
+            "example": [],
+            "mean": "姓"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "笔砚；笔直；笔锋；笔友；笔杆；笔心；笔者；笔触；笔陡；笔耕",
+         "middle": "火笔画；刀笔吏；削笔刀；退笔冢；简笔字；一笔勾；正笔字；耍笔杆；妙笔生花；春秋笔法；投笔从戎；口诛笔伐；信笔涂鸦；奋笔疾书；梦笔生花；大笔如椽；一笔勾销；弃笔从戎；秉笔直书；涉笔成趣",
+         "tail": "败笔；煞笔；润笔；执笔；提笔；顿笔；绝笔；椽笔；拙笔；落笔"
+        },
+        "single_zh_char": "笔",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "pen",
+            "phonetic_text_uk": "pɛn",
+            "phonetic_text_usa": "pɛn"
+           },
+           {
+            "mean": "writing brush",
+            "phonetic_text_uk": "ˈrʌɪtɪŋ brʌʃ",
+            "phonetic_text_usa": "ˈraɪdɪŋ brəʃ"
+           },
+           {
+            "mean": "pencil",
+            "phonetic_text_uk": "ˈpɛns(ə)l",
+            "phonetic_text_usa": "ˈpɛnsəl"
+           }
+          ]
+         },
+         {
+          "pos": "v.",
+          "values": [
+           {
+            "mean": "write",
+            "phonetic_text_uk": "rʌɪt",
+            "phonetic_text_usa": "raɪt"
+           }
+          ]
+         },
+         {
+          "pos": "mix.",
+          "values": [
+           {
+            "mean": "the strokes of Chinese characters"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "笔"
+     }
+    ],
+    "display": [
+     {
+      "type": "singleWord",
+      "value": "糖"
+     },
+     {
+      "type": "singleWord",
+      "value": "猫"
+     },
+     {
+      "type": "normalWord",
+      "value": "词典"
+     },
+     {
+      "type": "singleWord",
+      "value": "笔"
+     }
+    ],
+    "language": "zh",
+    "origin": "糖猫词典笔",
+    "translation": "Sugar cat dictionary pen",
+    "type": "sentence"
+   }
+  },
+  {
+   "pen_id": 2,
+   "at": "2026-12-13 22:18:17",
+   "display": "雄伟的故宫》",
+   "result": {
+    "data": [
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "雌"
+        ],
+        "bihua": 12,
+        "bishun": "㇐㇒㇜㇔㇒㇑㇔㇐㇐㇐㇑㇐",
+        "bishun_gif": "http://img04.sogoucdn.com/app/a/201033/9940003d2724e4226a6ecfde997842b0.gif",
+        "bushou": "隹",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "xióng",
+          "shengdiao": "xiong2",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "也指植物中不结子的。与“雌”相对：～鸡。～蕊。"
+            ],
+            "mean": "生物中能产生精细胞的"
+           },
+           {
+            "example": [],
+            "mean": "强有力的：～师。～辩"
+           },
+           {
+            "example": [],
+            "mean": "强有力的人物或国家：称～。战国七～"
+           },
+           {
+            "example": [],
+            "mean": "宏伟的；充足的；有气魄的：～图。～厚。～心壮志"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "雄关；雄伟；雄跨；雄浑；雄辩；雄踞；雄雌；雄壮；雄子；雄厚",
+         "middle": "大雄佛；英雄本色；群雄逐鹿；英雄主义；英雄气短；英雄辈出；英雄迟暮；英雄豪杰；英雄气概；重振雄风；百万雄师；雌雄两态；峰峦雄伟；威武雄壮；知雄守雌；群雄割据；气势雄伟；百万雄兵；实力雄厚；群雄纷争",
+         "tail": "奸雄；雌雄；鬼雄；争雄；骁雄；文雄；诗雄；世雄；沈雄；称雄"
+        },
+        "single_zh_char": "雄",
+        "synonym": [
+         "公"
+        ],
+        "usual": [
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "male",
+            "phonetic_text_uk": "meɪl",
+            "phonetic_text_usa": "mel"
+           },
+           {
+            "mean": "powerful",
+            "phonetic_text_uk": "ˈpaʊəfʊl",
+            "phonetic_text_usa": "ˈpaᴜərfəl"
+           },
+           {
+            "mean": "grand",
+            "phonetic_text_uk": "ɡrand",
+            "phonetic_text_usa": "grænd"
+           },
+           {
+            "mean": "mighty",
+            "phonetic_text_uk": "ˈmʌɪti",
+            "phonetic_text_usa": "ˈmaɪti"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "雄"
+     },
+     {
+      "content": {
+       "word": {
+        "antonym": [
+         "渺小",
+         "瘦小"
+        ],
+        "phonetic": [
+         {
+          "pinyin": "xióng wěi",
+          "shengdiao": "xiong2 wei3",
+          "zh_mean_info_list": [
+           {
+            "mean": "雄壮而伟大：气魄～。～的天安门"
+           },
+           {
+            "mean": "魁梧；魁伟：身材～"
+           }
+          ]
+         }
+        ],
+        "synonym": [
+         "伟大",
+         "伟岸",
+         "壮伟",
+         "宏伟",
+         "宏壮",
+         "宏大",
+         "嵬峨",
+         "嵬巍",
+         "巍峨",
+         "巨大",
+         "恢弘",
+         "雄壮",
+         "高大",
+         "魁伟",
+         "魁岸",
+         "魁梧",
+         "庞大",
+         "广阔",
+         "盛大",
+         "华丽",
+         "广博",
+         "壮观",
+         "高峻",
+         "辽阔",
+         "无边",
+         "远大"
+        ],
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "majesty",
+            "phonetic_text_uk": "ˈmadʒɪsti",
+            "phonetic_text_usa": "ˈmæʤəsti"
+           }
+          ]
+         },
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "grand",
+            "phonetic_text_uk": "ɡrand",
+            "phonetic_text_usa": "grænd"
+           },
+           {
+            "mean": "majestic",
+            "phonetic_text_uk": "məˈdʒɛstɪk",
+            "phonetic_text_usa": "məˈʤɛstɪk"
+           },
+           {
+            "mean": "imposing",
+            "phonetic_text_uk": "ɪmˈpəʊzɪŋ",
+            "phonetic_text_usa": "ɪmˈpoᴜzɪŋ"
+           }
+          ]
+         },
+         {
+          "pos": "mix.",
+          "values": [
+           {
+            "mean": "magnificent",
+            "phonetic_text_uk": "maɡˈnɪfɪs(ə)nt",
+            "phonetic_text_usa": "mægˈnɪfəsənt"
+           }
+          ]
+         }
+        ],
+        "word": "雄伟"
+       }
+      },
+      "value": "雄伟"
+     },
+     {
+      "content": {
+       "word": {
+        "usual": [
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "grand",
+            "phonetic_text_uk": "ɡrand",
+            "phonetic_text_usa": "grænd"
+           },
+           {
+            "mean": "manful",
+            "phonetic_text_uk": "ˈmanfʊl",
+            "phonetic_text_usa": "ˈmænfəl"
+           },
+           {
+            "mean": "magnificent",
+            "phonetic_text_uk": "maɡˈnɪfɪs(ə)nt",
+            "phonetic_text_usa": "mægˈnɪfəsənt"
+           },
+           {
+            "mean": "imposing",
+            "phonetic_text_uk": "ɪmˈpəʊzɪŋ",
+            "phonetic_text_usa": "ɪmˈpoᴜzɪŋ"
+           }
+          ]
+         }
+        ],
+        "word": "雄伟的"
+       }
+      },
+      "value": "雄伟的"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 6,
+        "bishun": "㇒㇑㇐㇐㇆㇑",
+        "bishun_gif": "http://img02.sogoucdn.com/app/a/201033/0ff6c5b04f9f81dc1bf4aaa6709294ae.gif",
+        "bushou": "亻",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "wěi",
+          "shengdiao": "wei3",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "高大：魁～"
+           },
+           {
+            "example": [],
+            "mean": "卓越；伟大：～人。丰功～绩"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "伟岸；伟士；伟绩；伟丽；伟然；伟懋；伟仕；伟观；伟迹；伟如",
+         "middle": "钱伟长；丰功伟绩；雄伟壮观；雄韬伟略；宏伟蓝图；奇伟磅礴；丰功伟业；雄才伟略；雄伟壮丽；宏图伟业；宏伟壮观；宏伟瑰丽；卓伟之才；高风伟节；丰功伟烈；雄材伟略；丰烈伟绩；庙堂伟器；雄伟轮廓",
+         "tail": "雄伟；宏伟；俊伟；修伟；魁伟；颀伟；瑰伟；峻伟；雅伟；弘伟"
+        },
+        "single_zh_char": "伟",
+        "usual": [
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "great",
+            "phonetic_text_uk": "ɡreɪt",
+            "phonetic_text_usa": "gret"
+           },
+           {
+            "mean": "big",
+            "phonetic_text_uk": "bɪɡ",
+            "phonetic_text_usa": "bɪg"
+           },
+           {
+            "mean": "mighty",
+            "phonetic_text_uk": "ˈmʌɪti",
+            "phonetic_text_usa": "ˈmaɪti"
+           }
+          ]
+         },
+         {
+          "pos": "mix.",
+          "values": [
+           {
+            "mean": "large",
+            "phonetic_text_uk": "lɑːdʒ",
+            "phonetic_text_usa": "lɑrʤ"
+           }
+          ]
+         },
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "a surname",
+            "phonetic_text_uk": "ə ˈsəːneɪm",
+            "phonetic_text_usa": "eɪ ˈsərˌneɪm"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "伟"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 8,
+        "bishun": "㇒㇑𠃍㇐㇐㇒㇆㇔",
+        "bishun_gif": "http://img03.sogoucdn.com/app/a/201033/01d7aa494b0727f8db77be1d3685de9e.gif",
+        "bushou": "白",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "de",
+          "shengdiao": "de5",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "a）定语和中心词之间是一般的修饰关系。b）定语和中心词之间是领属关系。c）定语是人名或人称代词，中心词是表示职务或身份的名词，意思是这个人担任这个职务或取得这个身份。谁～介绍人？d）定语是指人的名词或人称代词，中心词和前边的动词合起来表示一种动作，意思是这个人是所说的动作的受事。"
+            ],
+            "mean": "用在定语的后面"
+           },
+           {
+            "example": [
+             "a）代替上文所说的人或物。菊花开了，有红～，有黄～。b）指某一种人或物。c）表示某种情况、原因。无缘无故～，你着什么急？d）用跟主语相同的人称代词加“的”字做宾语，表示别的事跟这个人无关或这事儿跟别人无关。e）“的”字前后用相同的动词、形容词等，连用这样的结构，表示有这样的，有那样的。说～说，笑～笑。大～大，小～小。"
+            ],
+            "mean": "用来构成没有中心词的“的”字结构"
+           },
+           {
+            "example": [],
+            "mean": "这个用法限于过去的事情"
+           },
+           {
+            "example": [],
+            "mean": "用在陈述句的末尾，表示肯定的语气"
+           },
+           {
+            "example": [
+             "老乡们沏茶倒水～，待我们很亲热。"
+            ],
+            "mean": "用在两个同类的词或词组之后，表示“等等、之类”的意思"
+           },
+           {
+            "example": [],
+            "mean": "用在两个数量词中间。a）表示相乘。b）表示相加"
+           },
+           {
+            "example": [],
+            "mean": ""
+           }
+          ]
+         },
+         {
+          "pinyin": "dì",
+          "shengdiao": "di4",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "箭靶的中心"
+           }
+          ]
+         },
+         {
+          "pinyin": "dí",
+          "shengdiao": "di2",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "真实；实在"
+           },
+           {
+            "example": [],
+            "mean": "“的”字在口语中一般读阴平"
+           }
+          ]
+         },
+         {
+          "pinyin": "dī",
+          "shengdiao": "di1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "“的士”的省称"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "的话；的是；的意；的笔；的音；的那；的情；的子；的皪；的达",
+         "middle": "有的是；拎的清；司的克；使的慌；蕙的风；蜜的支；下的手；丘的笃；息的脚；这的是；甩的展；夜的光；说的着；目的论；可的松；目的地；目的物；阿的平；多余的人；切近的当",
+         "tail": "似的；有的；小的；兀的；这的；恁的；破的；蓦的；表的；紫的"
+        },
+        "single_zh_char": "的"
+       }
+      },
+      "value": "的"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "新"
+        ],
+        "bihua": 9,
+        "bishun": "㇐㇑㇑𠃍㇐㇒㇐㇒㇏",
+        "bishun_gif": "http://img03.sogoucdn.com/app/a/201033/e2aa22a0db782b55a2225f26f2fed763.gif",
+        "bushou": "攵",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "gù",
+          "shengdiao": "gu4",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "事情；事故：细～。变～"
+           },
+           {
+            "example": [],
+            "mean": "缘故；原因：无～缺勤。不知何～"
+           },
+           {
+            "example": [],
+            "mean": "故意；有意：～作镇静。明知～犯"
+           },
+           {
+            "example": [],
+            "mean": "所以；因此：因大雨，～未如期起程"
+           },
+           {
+            "example": [],
+            "mean": "姓"
+           },
+           {
+            "example": [],
+            "mean": "原来的；从前的；旧的：～址。～乡。依然～我"
+           },
+           {
+            "example": [],
+            "mean": "朋友；友情：亲～。沾亲带～"
+           },
+           {
+            "example": [],
+            "mean": "死亡：病～。染病身～。父母早～"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "故居；故土；故友；故知；故垒；故老；故地；故作；故交；故旧",
+         "middle": "讲故事；欲擒故纵；革故鼎新；温故知新；荣归故里；吐故纳新；明知故犯；明知故问；魂归故里；依然故我；虚应故事；世故圆滑；鼎故革新；门生故吏；微时故剑；回归故里；俭故能广；慈故能勇；送故迎新；羌无故实",
+         "tail": "世故；典故；掌故；缘故；如故；亲故；变故；是故；何故；已故"
+        },
+        "single_zh_char": "故",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "cause",
+            "phonetic_text_uk": "kɔːz",
+            "phonetic_text_usa": "kɑz"
+           },
+           {
+            "mean": "happening",
+            "phonetic_text_uk": "ˈhap(ə)nɪŋ",
+            "phonetic_text_usa": "ˈhæpənɪŋ"
+           },
+           {
+            "mean": "reason",
+            "phonetic_text_uk": "ˈriːz(ə)n",
+            "phonetic_text_usa": "ˈrizən"
+           },
+           {
+            "mean": "accident",
+            "phonetic_text_uk": "ˈaksɪd(ə)nt",
+            "phonetic_text_usa": "ˈæksədənt"
+           }
+          ]
+         },
+         {
+          "pos": "v.",
+          "values": [
+           {
+            "mean": "die",
+            "phonetic_text_uk": "dʌɪ",
+            "phonetic_text_usa": "daɪ"
+           }
+          ]
+         },
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "old",
+            "phonetic_text_uk": "əʊld",
+            "phonetic_text_usa": "oᴜld"
+           },
+           {
+            "mean": "deceased",
+            "phonetic_text_uk": "dɪˈsiːst",
+            "phonetic_text_usa": "dɪˈsist"
+           },
+           {
+            "mean": "ancient",
+            "phonetic_text_uk": "ˈeɪnʃ(ə)nt",
+            "phonetic_text_usa": "ˈenʧənt"
+           },
+           {
+            "mean": "former",
+            "phonetic_text_uk": "ˈfɔːmə",
+            "phonetic_text_usa": "ˈfɔrmər"
+           }
+          ]
+         },
+         {
+          "pos": "adv.",
+          "values": [
+           {
+            "mean": "intentionally",
+            "phonetic_text_uk": "ɪn'tenʃənəlɪ",
+            "phonetic_text_usa": "ɪnˈtɛnʃənəli"
+           }
+          ]
+         },
+         {
+          "pos": "conj.",
+          "values": [
+           {
+            "mean": "conseqently"
+           },
+           {
+            "mean": "hence",
+            "phonetic_text_uk": "hɛns",
+            "phonetic_text_usa": "hɛns"
+           },
+           {
+            "mean": "therefore",
+            "phonetic_text_uk": "ˈðɛːfɔː",
+            "phonetic_text_usa": "ˈðɛrˌfɔr"
+           }
+          ]
+         },
+         {
+          "pos": "mix.",
+          "values": [
+           {
+            "mean": "instance",
+            "phonetic_text_uk": "ˈɪnst(ə)ns",
+            "phonetic_text_usa": "ˈɪnstəns"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "故"
+     },
+     {
+      "content": {
+       "word": {
+        "phonetic": [
+         {
+          "pinyin": "gù gōng",
+          "shengdiao": "gu4 gong1",
+          "zh_mean_info_list": [
+           {
+            "mean": "泛指过去的皇宫。如北京故宫 、沈阳故宫等。特指北京故宫。北京故宫是中国明清两代皇宫（旧称紫禁城）。始建于明成祖永乐四年（1406）。城内现有殿宇厅堂等建筑九千多间，是现存规模最大、保留最完整的中国古代木构建筑宫殿建 筑群。今为故宫博物院，是全国重点文物保护单位"
+           }
+          ]
+         }
+        ],
+        "usual": [
+         {
+          "pos": "",
+          "values": [
+           {
+            "mean": "the Imperial Palace"
+           },
+           {
+            "mean": "the Palace Museum"
+           }
+          ]
+         }
+        ],
+        "word": "故宫"
+       }
+      },
+      "value": "故宫"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 9,
+        "bishun": "㇔㇔㇖㇑𠃍㇐㇑𠃍㇐",
+        "bishun_gif": "http://img01.sogoucdn.com/app/a/201033/60f80495bc9870a56fc09961751d771d.gif",
+        "bushou": "宀",
+        "jiegou": "上下结构",
+        "phonetic": [
+         {
+          "pinyin": "gōng",
+          "shengdiao": "gong1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "帝后太子等居住的房屋：～殿。行～。故～。东～"
+           },
+           {
+            "example": [],
+            "mean": "神话中神仙居住的房屋：天～。龙～。月～。蟾～"
+           },
+           {
+            "example": [],
+            "mean": "庙宇的名称：碧霞～。雍和～"
+           },
+           {
+            "example": [],
+            "mean": "群众文化活动或娱乐用的房屋的名称：少年～。民族～。劳动人民文化～"
+           },
+           {
+            "example": [],
+            "mean": "指子宫：～颈。刮～。～外孕"
+           },
+           {
+            "example": [],
+            "mean": "姓"
+           },
+           {
+            "example": [],
+            "mean": "古代五音之一，相当于简谱的“1”。见〖五音〗"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "宫阙；宫绦；宫娥；宫合；宫市；宫掖；宫室；宫音；宫禁；宫宇",
+         "middle": "正宫调；披宫锦；楚宫腰；蟾宫客；三宫六院；蟾宫折桂；六宫粉黛；龙宫借宝；蟾宫折挂；以宫笑角；清宫除道；移宫换羽；阿房宫赋；卑宫菲食；杨柳宫眉；珠宫贝阙；故宫禾黍；一片宫商；北宫婴儿；魏宫妆奁",
+         "tail": "自宫；逼宫；行宫；六宫；梵宫；梓宫；正宫；命宫；隋宫；坎宫"
+        },
+        "single_zh_char": "宫",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "palace",
+            "phonetic_text_uk": "ˈpalɪs",
+            "phonetic_text_usa": "ˈpæləs"
+           },
+           {
+            "mean": "paradise",
+            "phonetic_text_uk": "ˈparədʌɪs",
+            "phonetic_text_usa": "ˈpɛrəˌdaɪs"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "宫"
+     },
+     {
+      "content": {},
+      "value": "》"
+     }
+    ],
+    "display": [
+     {
+      "type": "normalWord",
+      "value": "雄伟的"
+     },
+     {
+      "type": "normalWord",
+      "value": "故宫"
+     },
+     {
+      "type": "unknown",
+      "value": "》"
+     }
+    ],
+    "language": "zh",
+    "origin": "雄伟的故宫》",
+    "translation": "The majestic Forbidden City",
+    "type": "sentence"
+   }
+  },
+  {
+   "pen_id": 3,
+   "at": "2026-12-13 22:18:25",
+   "display": "生《我和女娲过一天】",
+   "result": {
+    "data": [
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "死",
+         "亡",
+         "熟",
+         "师",
+         "卒"
+        ],
+        "bihua": 5,
+        "bishun": "㇒㇐㇐㇑㇐",
+        "bishun_gif": "http://img04.sogoucdn.com/app/a/201033/b30c1a985e265121947d997582645441.gif",
+        "bushou": "生",
+        "jiegou": "单一结构",
+        "phonetic": [
+         {
+          "pinyin": "shēng",
+          "shengdiao": "sheng1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "生育；出生：胎～。卵～。～孩子。优～优育。～于北京"
+           },
+           {
+            "example": [],
+            "mean": "生长：～根。～芽"
+           },
+           {
+            "example": [],
+            "mean": "生存；活（跟“死”相对）：舍～忘死。同～共死"
+           },
+           {
+            "example": [],
+            "mean": "生计：谋～。营～"
+           },
+           {
+            "example": [],
+            "mean": "生命：丧～。舍～取义"
+           },
+           {
+            "example": [],
+            "mean": "生平：一～一世。今～今世"
+           },
+           {
+            "example": [],
+            "mean": "具有生命力的；活的：～物。～龙活虎"
+           },
+           {
+            "example": [],
+            "mean": "产生；发生：～病。～效。惹是～非"
+           },
+           {
+            "example": [],
+            "mean": "使柴、煤等燃烧：～火。～炉子"
+           },
+           {
+            "example": [],
+            "mean": "姓"
+           },
+           {
+            "example": [],
+            "mean": "果实没有成熟（跟“熟”相对，下"
+           },
+           {
+            "example": [],
+            "mean": "—"
+           },
+           {
+            "example": [],
+            "mean": "同）：～柿子。这西瓜是～的"
+           },
+           {
+            "example": [],
+            "mean": "没有煮过或煮得不够的：夹～饭。～吃瓜果要洗净"
+           },
+           {
+            "example": [],
+            "mean": "没有进一步加工或炼过的：～石膏。～铁"
+           },
+           {
+            "example": [],
+            "mean": "生疏：～人。～字。认～。刚到这里，工作很～"
+           },
+           {
+            "example": [],
+            "mean": "生硬；勉强：～凑（勉强凑成）。～搬硬套"
+           },
+           {
+            "example": [],
+            "mean": "很（用在少数表示感情、感觉的词的前面）：～怕。～恐。～疼"
+           },
+           {
+            "example": [],
+            "mean": "某些指人的名词后缀：医～"
+           },
+           {
+            "example": [],
+            "mean": "某些副词的后缀，如“好生、怎生”等"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "生字；生疏；生机；生平；生生；生动；生祠；生效；生灵；生津",
+         "middle": "寄生虫；人生观；派生词；众生相；后生仔；私生活；衍生物；夹生饭；私生粉；双生痣；平生欢；再生产；优生学；一生一世；龙生九子；长生不死；无中生有；天生一对；妙笔生花；虎虎生威",
+         "tail": "监生；写生；化生；诞生；安生；孪生；轻生；贡生；廪生；苍生"
+        },
+        "single_zh_char": "生",
+        "usual": [
+         {
+          "pos": "v.",
+          "values": [
+           {
+            "mean": "grow",
+            "phonetic_text_uk": "ɡrəʊ",
+            "phonetic_text_usa": "groᴜ"
+           },
+           {
+            "mean": "living",
+            "phonetic_text_uk": "ˈlɪvɪŋ",
+            "phonetic_text_usa": "ˈlɪvɪŋ"
+           },
+           {
+            "mean": "accrue",
+            "phonetic_text_uk": "əˈkruː",
+            "phonetic_text_usa": "əˈkru"
+           },
+           {
+            "mean": "live",
+            "phonetic_text_uk": "lɪv",
+            "phonetic_text_usa": "lɪv"
+           }
+          ]
+         },
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "crude",
+            "phonetic_text_uk": "kruːd",
+            "phonetic_text_usa": "krud"
+           },
+           {
+            "mean": "raw",
+            "phonetic_text_uk": "rɔː",
+            "phonetic_text_usa": "rɑ"
+           },
+           {
+            "mean": "green",
+            "phonetic_text_uk": "ɡriːn",
+            "phonetic_text_usa": "griːn"
+           }
+          ]
+         },
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "life",
+            "phonetic_text_uk": "lʌɪf",
+            "phonetic_text_usa": "laɪf"
+           },
+           {
+            "mean": "pupil",
+            "phonetic_text_uk": "ˈpjuːpɪl",
+            "phonetic_text_usa": "ˈpjupəl"
+           },
+           {
+            "mean": "livelihood",
+            "phonetic_text_uk": "ˈlʌɪvlɪhʊd",
+            "phonetic_text_usa": "ˈlaɪvliˌhᴜd"
+           }
+          ]
+         },
+         {
+          "pos": "adv.",
+          "values": [
+           {
+            "mean": "very",
+            "phonetic_text_uk": "ˈvɛri",
+            "phonetic_text_usa": "ˈvɛri"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "生"
+     },
+     {
+      "content": {},
+      "value": "《"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "人",
+         "你",
+         "尔",
+         "敌"
+        ],
+        "bihua": 7,
+        "bishun": "㇒㇐㇚㇀㇂㇒㇔",
+        "bishun_gif": "http://img01.sogoucdn.com/app/a/201033/16815254531798dc21ee979d1d9c6675.gif",
+        "bushou": "戈",
+        "jiegou": "单一结构",
+        "phonetic": [
+         {
+          "pinyin": "wǒ",
+          "shengdiao": "wo3",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "自己：自～。忘～精神"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "我擦；我曹；我方；我执；我山；我哋；我辈；我痴；我躬；我们",
+         "middle": "唯我论；法我见；唯我独尊；时不我待；尔虞我诈；舍我其谁；如是我闻；恕我直言；非我莫属；彼竭我盈；时不我与；尽我所能；你追我赶；自我革命；还我河山；物我两忘；自我主义；非我族类；你推我搡；岁不我与",
+         "tail": "忘我；大我；非我；故我；私我；误我；假我；毋我；法我；彼我"
+        },
+        "single_zh_char": "我",
+        "synonym": [
+         "俺",
+         "吾"
+        ],
+        "usual": [
+         {
+          "pos": "pron.",
+          "values": [
+           {
+            "mean": "me",
+            "phonetic_text_uk": "miː",
+            "phonetic_text_usa": "mi"
+           },
+           {
+            "mean": "myself",
+            "phonetic_text_uk": "mʌɪˈsɛlf",
+            "phonetic_text_usa": "ˌmaɪˈsɛlf"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "我"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "唱",
+         "战"
+        ],
+        "bihua": 8,
+        "bishun": "㇒㇐㇑㇒㇔㇑𠃍㇐",
+        "bishun_gif": "http://img01.sogoucdn.com/app/a/201033/ab20cc42f302ed3011ec4e3aa547933e.gif",
+        "bushou": "禾",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "hé",
+          "shengdiao": "he2",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "平和；和缓"
+           },
+           {
+            "example": [],
+            "mean": "和谐；和睦"
+           },
+           {
+            "example": [
+             "军阀之间一会儿打，一会儿～，弄得百姓不得安生。"
+            ],
+            "mean": "结束战争或争执"
+           },
+           {
+            "example": [],
+            "mean": "不分胜负"
+           },
+           {
+            "example": [],
+            "mean": "姓"
+           },
+           {
+            "example": [],
+            "mean": "连带"
+           },
+           {
+            "example": [
+             "柜台正～我一样高。"
+            ],
+            "mean": "引进相关或比较的对象"
+           },
+           {
+            "example": [],
+            "mean": "表示联合；跟；与"
+           },
+           {
+            "example": [],
+            "mean": "加法运算中，一个数加上另一个数所得的数，如6+4=10中，10是和。也叫和数"
+           },
+           {
+            "example": [],
+            "mean": "指日本"
+           }
+          ]
+         },
+         {
+          "pinyin": "hè",
+          "shengdiao": "he4",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "和谐地跟着唱"
+           },
+           {
+            "example": [],
+            "mean": "依照别人诗词的题材和体裁做诗词"
+           }
+          ]
+         },
+         {
+          "pinyin": "hú",
+          "shengdiao": "hu2",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "打麻将或斗纸牌时某一家的牌合乎规定的要求，取得胜利"
+           }
+          ]
+         },
+         {
+          "pinyin": "huò",
+          "shengdiao": "huo4",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "藕粉里～点儿糖。"
+            ],
+            "mean": "粉状或粒状物掺和在一起，或加水搅拌使成较稀的东西"
+           },
+           {
+            "example": [],
+            "mean": "用于洗东西换水的次数或一剂药煎的次数"
+           }
+          ]
+         },
+         {
+          "pinyin": "huó",
+          "shengdiao": "huo2",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "～点儿水泥把窟窿堵上。"
+            ],
+            "mean": "在粉状物中加液体搅拌或揉弄使有黏性"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "和煦；和蔼；和气；和解；和旋；和数；和善；和熙；和畅；和棋",
+         "middle": "违和感；共和制；亲和力；大和尚；女和尚；合和痣；三和土；禅和子；鸣和鸾；泰和汤；大和绘；灵和殿；宣和体；中和乐；元和体；永和初；梅和柳；百和香；相和歌；二和药",
+         "tail": "媾和；饱和；祥和；违和；调和；元和；曦和；谦和；凑和；缓和"
+        },
+        "single_zh_char": "和",
+        "synonym": [
+         "与",
+         "跟"
+        ],
+        "usual": [
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "harmonious",
+            "phonetic_text_uk": "hɑːˈməʊnɪəs",
+            "phonetic_text_usa": "hɑrˈmoᴜniəs"
+           },
+           {
+            "mean": "gentle",
+            "phonetic_text_uk": "ˈdʒɛnt(ə)l",
+            "phonetic_text_usa": "ˈʤɛntəl"
+           },
+           {
+            "mean": "mild",
+            "phonetic_text_uk": "mʌɪld",
+            "phonetic_text_usa": "maɪld"
+           }
+          ]
+         },
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "peace",
+            "phonetic_text_uk": "piːs",
+            "phonetic_text_usa": "pis"
+           },
+           {
+            "mean": "sum",
+            "phonetic_text_uk": "sʌm",
+            "phonetic_text_usa": "sʌm"
+           },
+           {
+            "mean": "a surname",
+            "phonetic_text_uk": "ə ˈsəːneɪm",
+            "phonetic_text_usa": "eɪ ˈsərˌneɪm"
+           },
+           {
+            "mean": "Japan",
+            "phonetic_text_uk": "dʒəˈpan",
+            "phonetic_text_usa": "ʤəˈpæn"
+           }
+          ]
+         },
+         {
+          "pos": "v.",
+          "values": [
+           {
+            "mean": "draw",
+            "phonetic_text_uk": "drɔː",
+            "phonetic_text_usa": "drɔ"
+           },
+           {
+            "mean": "tie",
+            "phonetic_text_uk": "tʌɪ",
+            "phonetic_text_usa": "taɪ"
+           }
+          ]
+         },
+         {
+          "pos": "prep.",
+          "values": [
+           {
+            "mean": "with",
+            "phonetic_text_uk": "wɪð",
+            "phonetic_text_usa": "wɪð"
+           },
+           {
+            "mean": "together with",
+            "phonetic_text_uk": "təˈɡɛðə wɪð",
+            "phonetic_text_usa": "təˈɡɛðər wɪð"
+           },
+           {
+            "mean": "to",
+            "phonetic_text_uk": "tə",
+            "phonetic_text_usa": "tu"
+           }
+          ]
+         },
+         {
+          "pos": "conj.",
+          "values": [
+           {
+            "mean": "and",
+            "phonetic_text_uk": "ənd",
+            "phonetic_text_usa": "ænd"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "和"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "男",
+         "儿",
+         "子",
+         "母",
+         "父"
+        ],
+        "bihua": 3,
+        "bishun": "㇛㇒㇐",
+        "bishun_gif": "http://img02.sogoucdn.com/app/a/201033/87c835a6b1749374a7524a596087b296.gif",
+        "bushou": "女",
+        "jiegou": "单一结构",
+        "phonetic": [
+         {
+          "pinyin": "nǚ",
+          "shengdiao": "nv3",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "女性，女子，女人，妇女"
+           },
+           {
+            "example": [],
+            "mean": "女儿"
+           },
+           {
+            "example": [],
+            "mean": "星宿名，二十八宿之一"
+           }
+          ]
+         },
+         {
+          "pinyin": "rǔ",
+          "shengdiao": "ru3",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "文言代词，你"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "女红；女墙；女闾；女史；女弟；女萝；女眷；女冠；女祸；女乐",
+         "middle": "处女作；官女子；少女感；帝女桑；瓜女子；青女月；侄女儿；帝女雀；善女人；送女客；处女膜；妒女祠；男扮女装；田园女权；娥皇女英；男才女貌；儿女情长；倩女离魂；郎才女貌；天女散花",
+         "tail": "男女；靓女；子女；织女；信女；仕女；雏女；乳女；贫女；幺女"
+        },
+        "single_zh_char": "女",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "woman",
+            "phonetic_text_uk": "ˈwʊmən",
+            "phonetic_text_usa": "ˈwᴜmən"
+           },
+           {
+            "mean": "female",
+            "phonetic_text_uk": "ˈfiːmeɪl",
+            "phonetic_text_usa": "ˈfiˌmel"
+           },
+           {
+            "mean": "daughter",
+            "phonetic_text_uk": "ˈdɔːtə",
+            "phonetic_text_usa": "ˈdɔtər"
+           },
+           {
+            "mean": "girl",
+            "phonetic_text_uk": "ɡəːl",
+            "phonetic_text_usa": "gɜːl"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "女"
+     },
+     {
+      "content": {
+       "word": {
+        "phonetic": [
+         {
+          "pinyin": "nǚ wā",
+          "shengdiao": "nv3 wa1",
+          "zh_mean_info_list": [
+           {
+            "mean": "中国神话人物。传说她是人类的始祖，曾炼五色石补天，折断鳌足支撑天的四极，治理洪水，杀死猛兽，使人民得以安居。是古代神话中征服自然的女神形象。见《太平御览》和《淮南子》。娲"
+           }
+          ]
+         }
+        ],
+        "usual": [
+         {
+          "pos": "",
+          "values": [
+           {
+            "mean": "a goddess in Chinese mythology"
+           }
+          ]
+         }
+        ],
+        "word": "女娲"
+       }
+      },
+      "value": "女娲"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 10,
+        "bishun": "㇛㇒㇐㇑𠃍㇐㇑㇆㇒㇔",
+        "bishun_gif": "http://img04.sogoucdn.com/app/a/201033/5d29bd79514f200e1e07a9e203dd5316.gif",
+        "bushou": "女",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "wā",
+          "shengdiao": "wa1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "女娲，神话中炼石补天的神"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "娲后；娲石；娲皇；娲娥；娲天",
+         "middle": "女娲石；女娲氏；女娲补天",
+         "tail": "灵娲；羲娲；女娲；庖娲；风娲；牺娲"
+        },
+        "single_zh_char": "娲",
+        "usual": [
+         {
+          "pos": "",
+          "values": [
+           {
+            "mean": "sister of Fu2 Xi1"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "娲"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "功"
+        ],
+        "bihua": 6,
+        "bishun": "㇐㇚㇔㇔㇋㇏",
+        "bishun_gif": "http://img01.sogoucdn.com/app/a/201033/a4c566f849a3b1538384912e9bb7ecf9.gif",
+        "bushou": "辶",
+        "jiegou": "左下包围结构",
+        "phonetic": [
+         {
+          "pinyin": "guò",
+          "shengdiao": "guo4",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "日子越来越好～了。"
+            ],
+            "mean": "从一个地点或时间移到另一个地点或时间；经过某个空间或时间"
+           },
+           {
+            "example": [],
+            "mean": "从甲方转移到乙方"
+           },
+           {
+            "example": [],
+            "mean": "使经过"
+           },
+           {
+            "example": [
+             "把昨天的事在脑子里～了一遍。"
+            ],
+            "mean": "用眼看或用脑子回忆"
+           },
+           {
+            "example": [],
+            "mean": "超过"
+           },
+           {
+            "example": [],
+            "mean": "分子结构中有过氧基结构的"
+           },
+           {
+            "example": [],
+            "mean": "探望；拜访"
+           },
+           {
+            "example": [],
+            "mean": "去世"
+           },
+           {
+            "example": [],
+            "mean": "过失"
+           },
+           {
+            "example": [],
+            "mean": "传染"
+           },
+           {
+            "example": [],
+            "mean": "用在动词后，表示经过"
+           },
+           {
+            "example": [
+             "他回～头看了看。"
+            ],
+            "mean": "用在动词后，表示掉转方向"
+           },
+           {
+            "example": [
+             "一匹马比得～两头驴。"
+            ],
+            "mean": "用在动词后，表示超过或胜过"
+           }
+          ]
+         },
+         {
+          "pinyin": "guo",
+          "shengdiao": "",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "杏花和碧桃都已经开～了。"
+            ],
+            "mean": "用在动词后，表示完毕"
+           },
+           {
+            "example": [
+             "我们吃～亏，上～当，有了经验了。"
+            ],
+            "mean": "用在动词后，表示某种行为或变化曾经发生，但并未继续到现在"
+           }
+          ]
+         },
+         {
+          "pinyin": "guō",
+          "shengdiao": "guo1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "姓"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "过桥；过度；过往；过活；过继；过失；过礼；过目；过奖；过时",
+         "middle": "走过场；莫过于；拗过去；双过半；背过气；带过曲；趟过去；蹚过去；罪过事；八仙过海；白驹过隙；矫枉过正；文过饰非；瞒天过海；时过境迁；不过尔尔；闻过则喜；雨过天晴；操之过急；言过其实",
+         "tail": "掠过；略过；渡过；拂过；熬过；改过；诿过；划过；口过；思过"
+        },
+        "single_zh_char": "过",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "a surname",
+            "phonetic_text_uk": "ə ˈsəːneɪm",
+            "phonetic_text_usa": "eɪ ˈsərˌneɪm"
+           },
+           {
+            "mean": "pass",
+            "phonetic_text_uk": "pɑːs",
+            "phonetic_text_usa": "pæs"
+           }
+          ]
+         },
+         {
+          "pos": "v.",
+          "values": [
+           {
+            "mean": "cross",
+            "phonetic_text_uk": "krɒs",
+            "phonetic_text_usa": "krɔs"
+           }
+          ]
+         },
+         {
+          "pos": "adv.",
+          "values": [
+           {
+            "mean": "excessively",
+            "phonetic_text_uk": "ɪk'sesɪvlɪ",
+            "phonetic_text_usa": "ɪkˈsɛsɪvli"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "过"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "百",
+         "万",
+         "三",
+         "十",
+         "千"
+        ],
+        "bihua": 1,
+        "bishun": "㇐",
+        "bishun_gif": "http://img04.sogoucdn.com/app/a/201033/7941da94db2a83c04d0d85ee45ecb1e3.gif",
+        "bushou": "㇐",
+        "jiegou": "单一结构",
+        "phonetic": [
+         {
+          "pinyin": "yī",
+          "shengdiao": "yi1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "最小的正整数。见〖数字〗"
+           },
+           {
+            "example": [],
+            "mean": "表示同一：咱们是～家人。你们～路走。这不是～码事"
+           },
+           {
+            "example": [],
+            "mean": "表示另一：番茄～名西红柿"
+           },
+           {
+            "example": [],
+            "mean": "表示整个；全：～冬。～生。～路平安。～屋子人。～身的汗"
+           },
+           {
+            "example": [],
+            "mean": "表示专一：～心～意"
+           },
+           {
+            "example": [
+             "a）用在重叠的动词（多为单音）中间：歇～歇。笑～笑。让我闻～闻。b）用在动词之后，动量词之前：笑～声。看～眼。让我们商量～下。"
+            ],
+            "mean": "表示动作是一次，或表示动作是短暂的，或表示动作是试试的"
+           },
+           {
+            "example": [],
+            "mean": "用在动词或动量词前面，表示先做某个动作（下文说明动作结果）：～跳跳了过去。～脚把它踢开。他在旁边～站，再也不说什么"
+           },
+           {
+            "example": [],
+            "mean": "与“就”配合，表示两个动作紧接着发生：～请就来。～说就明白了"
+           },
+           {
+            "example": [],
+            "mean": "一旦；一经：～失足成千古恨"
+           },
+           {
+            "example": [],
+            "mean": "“一”字单用或在一词一句末尾念阴平，如“十一、一一得一”，在去声字前念阳平，如“一半、一共”，在阴平、阳平、上声字前念去声，如“一天、一年、一点”。本词典为简便起见，条目中的“一”字，都注阴平"
+           },
+           {
+            "example": [],
+            "mean": "我国民族音乐音阶上的一级，乐谱上用作记音符号，相当于简谱的“”。见〖工尺〗"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "一尘；一旦；一块；一隅；一字；一番；一席；一致；一手；一瞥",
+         "middle": "清一色；同一性；大一统；莫衷一是；天生一对；春宵一刻；沆瀣一气；目空一切；背水一战；惊鸿一瞥；沧海一粟；倾城一笑；孑然一身；南柯一梦；独树一帜；混为一谈；黄粱一梦；济济一堂；不一而足；独一无二",
+         "tail": "专一；天下第一；知行合一；百里挑一；天人合一；满五唯一；九九归一；表里不一；表里如一；始终如一"
+        },
+        "single_zh_char": "一",
+        "usual": [
+         {
+          "pos": "pron.",
+          "values": [
+           {
+            "mean": "one",
+            "phonetic_text_uk": "wʌn",
+            "phonetic_text_usa": "wʌn"
+           }
+          ]
+         },
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "single",
+            "phonetic_text_uk": "ˈsɪŋɡ(ə)l",
+            "phonetic_text_usa": "ˈsɪŋgəl"
+           }
+          ]
+         },
+         {
+          "pos": "adv.",
+          "values": [
+           {
+            "mean": "once",
+            "phonetic_text_uk": "wʌns",
+            "phonetic_text_usa": "wʌns"
+           },
+           {
+            "mean": "as soon as",
+            "phonetic_text_uk": "az suːn az",
+            "phonetic_text_usa": "æz sun æz"
+           }
+          ]
+         },
+         {
+          "pos": "mix.",
+          "values": [
+           {
+            "mean": "an",
+            "phonetic_text_uk": "an",
+            "phonetic_text_usa": "æn"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "一"
+     },
+     {
+      "content": {
+       "word": {
+        "phonetic": [
+         {
+          "pinyin": "yī tiān",
+          "shengdiao": "yi1 tian1",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "一昼夜：～二十四小时。"
+            ],
+            "mean": "数量词"
+           },
+           {
+            "example": [
+             "一个白天：～一夜。"
+            ],
+            "mean": "数量词"
+           },
+           {
+            "mean": "泛指过去某一天：～，他谈起当演员的经过"
+           }
+          ]
+         }
+        ],
+        "synonym": [
+         "镇日",
+         "整天",
+         "成天"
+        ],
+        "usual": [
+         {
+          "pos": "",
+          "values": [
+           {
+            "mean": "one day",
+            "phonetic_text_uk": "wʌn deɪ",
+            "phonetic_text_usa": "wən deɪ"
+           },
+           {
+            "mean": "all day",
+            "phonetic_text_uk": "ɔːl deɪ",
+            "phonetic_text_usa": "ɔl deɪ"
+           }
+          ]
+         }
+        ],
+        "word": "一天"
+       }
+      },
+      "value": "一天"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "地"
+        ],
+        "bihua": 4,
+        "bishun": "㇐㇐㇒㇏",
+        "bishun_gif": "http://img03.sogoucdn.com/app/a/201033/249aba763258bbe488af3e79a381d265.gif",
+        "bushou": "㇐",
+        "jiegou": "上下结构",
+        "phonetic": [
+         {
+          "pinyin": "tiān",
+          "shengdiao": "tian1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "天空：顶～立地。太阳一出满～红"
+           },
+           {
+            "example": [],
+            "mean": "位置在顶部的；凌空架设的：～棚。～窗。～桥"
+           },
+           {
+            "example": [],
+            "mean": "一昼夜二十四小时的时间，有时专指白天：今～。过了冬至，～越来越长了"
+           },
+           {
+            "example": [],
+            "mean": "用于计算天数：每～。第二～。三～三夜。忙了一～，晚上早点儿休息吧"
+           },
+           {
+            "example": [],
+            "mean": "一天里的某一段时间：五更～。～儿还早呢"
+           },
+           {
+            "example": [],
+            "mean": "季节：春～。冷～。三伏～。黄梅～"
+           },
+           {
+            "example": [],
+            "mean": "天气：阴～。～晴。～冷了"
+           },
+           {
+            "example": [],
+            "mean": "天然的；天生的：～性。～资。～足"
+           },
+           {
+            "example": [],
+            "mean": "自然界：～灾。人定胜～"
+           },
+           {
+            "example": [],
+            "mean": "姓"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "天池；天堑；天赋；天阉；天择；天井；天然；天分；天癸；天性",
+         "middle": "擎天柱；破天荒；家天下；开天窗；全天候；平天下；翻天印；独步天下；海阔天空；国色天香；白衣天使；巧夺天工；惊天动地；呼天抢地；大赦天下；暴殄天物；地久天长；悲天悯人；异想天开；偷天换日",
+         "tail": "顺天；当天；胡天；云天；皇天；三九天；艳阳天；离恨天；大罗天；五更天"
+        },
+        "single_zh_char": "天",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "day",
+            "phonetic_text_uk": "deɪ",
+            "phonetic_text_usa": "de"
+           },
+           {
+            "mean": "heaven",
+            "phonetic_text_uk": "ˈhɛv(ə)n",
+            "phonetic_text_usa": "ˈhɛvən"
+           },
+           {
+            "mean": "sky",
+            "phonetic_text_uk": "skʌɪ",
+            "phonetic_text_usa": "skaɪ"
+           }
+          ]
+         },
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "innate",
+            "phonetic_text_uk": "ɪˈneɪt",
+            "phonetic_text_usa": "ɪˈnet"
+           },
+           {
+            "mean": "overhead",
+            "phonetic_text_uk": "əʊvəˈhɛd",
+            "phonetic_text_usa": "ˈoᴜvərˌhɛd"
+           },
+           {
+            "mean": "natural",
+            "phonetic_text_uk": "ˈnatʃ(ə)r(ə)l",
+            "phonetic_text_usa": "ˈnæʧərəl"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "天"
+     },
+     {
+      "content": {},
+      "value": "】"
+     }
+    ],
+    "display": [
+     {
+      "type": "singleWord",
+      "value": "生"
+     },
+     {
+      "type": "unknown",
+      "value": "《"
+     },
+     {
+      "type": "singleWord",
+      "value": "我"
+     },
+     {
+      "type": "singleWord",
+      "value": "和"
+     },
+     {
+      "type": "normalWord",
+      "value": "女娲"
+     },
+     {
+      "type": "singleWord",
+      "value": "过"
+     },
+     {
+      "type": "normalWord",
+      "value": "一天"
+     },
+     {
+      "type": "unknown",
+      "value": "】"
+     }
+    ],
+    "language": "zh",
+    "origin": "生《我和女娲过一天】",
+    "translation": "\"I and Nuwa spend a day with you.\"",
+    "type": "sentence"
+   }
+  },
+  {
+   "pen_id": 4,
+   "at": "2026-12-13 22:18:33",
+   "display": "我和女娲过一天们",
+   "result": {
+    "data": [
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "人",
+         "你",
+         "尔",
+         "敌"
+        ],
+        "bihua": 7,
+        "bishun": "㇒㇐㇚㇀㇂㇒㇔",
+        "bishun_gif": "http://img01.sogoucdn.com/app/a/201033/16815254531798dc21ee979d1d9c6675.gif",
+        "bushou": "戈",
+        "jiegou": "单一结构",
+        "phonetic": [
+         {
+          "pinyin": "wǒ",
+          "shengdiao": "wo3",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "自己：自～。忘～精神"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "我擦；我曹；我方；我执；我山；我哋；我辈；我痴；我躬；我们",
+         "middle": "唯我论；法我见；唯我独尊；时不我待；尔虞我诈；舍我其谁；如是我闻；恕我直言；非我莫属；彼竭我盈；时不我与；尽我所能；你追我赶；自我革命；还我河山；物我两忘；自我主义；非我族类；你推我搡；岁不我与",
+         "tail": "忘我；大我；非我；故我；私我；误我；假我；毋我；法我；彼我"
+        },
+        "single_zh_char": "我",
+        "synonym": [
+         "俺",
+         "吾"
+        ],
+        "usual": [
+         {
+          "pos": "pron.",
+          "values": [
+           {
+            "mean": "me",
+            "phonetic_text_uk": "miː",
+            "phonetic_text_usa": "mi"
+           },
+           {
+            "mean": "myself",
+            "phonetic_text_uk": "mʌɪˈsɛlf",
+            "phonetic_text_usa": "ˌmaɪˈsɛlf"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "我"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "唱",
+         "战"
+        ],
+        "bihua": 8,
+        "bishun": "㇒㇐㇑㇒㇔㇑𠃍㇐",
+        "bishun_gif": "http://img01.sogoucdn.com/app/a/201033/ab20cc42f302ed3011ec4e3aa547933e.gif",
+        "bushou": "禾",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "hé",
+          "shengdiao": "he2",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "平和；和缓"
+           },
+           {
+            "example": [],
+            "mean": "和谐；和睦"
+           },
+           {
+            "example": [
+             "军阀之间一会儿打，一会儿～，弄得百姓不得安生。"
+            ],
+            "mean": "结束战争或争执"
+           },
+           {
+            "example": [],
+            "mean": "不分胜负"
+           },
+           {
+            "example": [],
+            "mean": "姓"
+           },
+           {
+            "example": [],
+            "mean": "连带"
+           },
+           {
+            "example": [
+             "柜台正～我一样高。"
+            ],
+            "mean": "引进相关或比较的对象"
+           },
+           {
+            "example": [],
+            "mean": "表示联合；跟；与"
+           },
+           {
+            "example": [],
+            "mean": "加法运算中，一个数加上另一个数所得的数，如6+4=10中，10是和。也叫和数"
+           },
+           {
+            "example": [],
+            "mean": "指日本"
+           }
+          ]
+         },
+         {
+          "pinyin": "hè",
+          "shengdiao": "he4",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "和谐地跟着唱"
+           },
+           {
+            "example": [],
+            "mean": "依照别人诗词的题材和体裁做诗词"
+           }
+          ]
+         },
+         {
+          "pinyin": "hú",
+          "shengdiao": "hu2",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "打麻将或斗纸牌时某一家的牌合乎规定的要求，取得胜利"
+           }
+          ]
+         },
+         {
+          "pinyin": "huò",
+          "shengdiao": "huo4",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "藕粉里～点儿糖。"
+            ],
+            "mean": "粉状或粒状物掺和在一起，或加水搅拌使成较稀的东西"
+           },
+           {
+            "example": [],
+            "mean": "用于洗东西换水的次数或一剂药煎的次数"
+           }
+          ]
+         },
+         {
+          "pinyin": "huó",
+          "shengdiao": "huo2",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "～点儿水泥把窟窿堵上。"
+            ],
+            "mean": "在粉状物中加液体搅拌或揉弄使有黏性"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "和煦；和蔼；和气；和解；和旋；和数；和善；和熙；和畅；和棋",
+         "middle": "违和感；共和制；亲和力；大和尚；女和尚；合和痣；三和土；禅和子；鸣和鸾；泰和汤；大和绘；灵和殿；宣和体；中和乐；元和体；永和初；梅和柳；百和香；相和歌；二和药",
+         "tail": "媾和；饱和；祥和；违和；调和；元和；曦和；谦和；凑和；缓和"
+        },
+        "single_zh_char": "和",
+        "synonym": [
+         "与",
+         "跟"
+        ],
+        "usual": [
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "harmonious",
+            "phonetic_text_uk": "hɑːˈməʊnɪəs",
+            "phonetic_text_usa": "hɑrˈmoᴜniəs"
+           },
+           {
+            "mean": "gentle",
+            "phonetic_text_uk": "ˈdʒɛnt(ə)l",
+            "phonetic_text_usa": "ˈʤɛntəl"
+           },
+           {
+            "mean": "mild",
+            "phonetic_text_uk": "mʌɪld",
+            "phonetic_text_usa": "maɪld"
+           }
+          ]
+         },
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "peace",
+            "phonetic_text_uk": "piːs",
+            "phonetic_text_usa": "pis"
+           },
+           {
+            "mean": "sum",
+            "phonetic_text_uk": "sʌm",
+            "phonetic_text_usa": "sʌm"
+           },
+           {
+            "mean": "a surname",
+            "phonetic_text_uk": "ə ˈsəːneɪm",
+            "phonetic_text_usa": "eɪ ˈsərˌneɪm"
+           },
+           {
+            "mean": "Japan",
+            "phonetic_text_uk": "dʒəˈpan",
+            "phonetic_text_usa": "ʤəˈpæn"
+           }
+          ]
+         },
+         {
+          "pos": "v.",
+          "values": [
+           {
+            "mean": "draw",
+            "phonetic_text_uk": "drɔː",
+            "phonetic_text_usa": "drɔ"
+           },
+           {
+            "mean": "tie",
+            "phonetic_text_uk": "tʌɪ",
+            "phonetic_text_usa": "taɪ"
+           }
+          ]
+         },
+         {
+          "pos": "prep.",
+          "values": [
+           {
+            "mean": "with",
+            "phonetic_text_uk": "wɪð",
+            "phonetic_text_usa": "wɪð"
+           },
+           {
+            "mean": "together with",
+            "phonetic_text_uk": "təˈɡɛðə wɪð",
+            "phonetic_text_usa": "təˈɡɛðər wɪð"
+           },
+           {
+            "mean": "to",
+            "phonetic_text_uk": "tə",
+            "phonetic_text_usa": "tu"
+           }
+          ]
+         },
+         {
+          "pos": "conj.",
+          "values": [
+           {
+            "mean": "and",
+            "phonetic_text_uk": "ənd",
+            "phonetic_text_usa": "ænd"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "和"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "男",
+         "儿",
+         "子",
+         "母",
+         "父"
+        ],
+        "bihua": 3,
+        "bishun": "㇛㇒㇐",
+        "bishun_gif": "http://img02.sogoucdn.com/app/a/201033/87c835a6b1749374a7524a596087b296.gif",
+        "bushou": "女",
+        "jiegou": "单一结构",
+        "phonetic": [
+         {
+          "pinyin": "nǚ",
+          "shengdiao": "nv3",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "女性，女子，女人，妇女"
+           },
+           {
+            "example": [],
+            "mean": "女儿"
+           },
+           {
+            "example": [],
+            "mean": "星宿名，二十八宿之一"
+           }
+          ]
+         },
+         {
+          "pinyin": "rǔ",
+          "shengdiao": "ru3",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "文言代词，你"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "女红；女墙；女闾；女史；女弟；女萝；女眷；女冠；女祸；女乐",
+         "middle": "处女作；官女子；少女感；帝女桑；瓜女子；青女月；侄女儿；帝女雀；善女人；送女客；处女膜；妒女祠；男扮女装；田园女权；娥皇女英；男才女貌；儿女情长；倩女离魂；郎才女貌；天女散花",
+         "tail": "男女；靓女；子女；织女；信女；仕女；雏女；乳女；贫女；幺女"
+        },
+        "single_zh_char": "女",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "woman",
+            "phonetic_text_uk": "ˈwʊmən",
+            "phonetic_text_usa": "ˈwᴜmən"
+           },
+           {
+            "mean": "female",
+            "phonetic_text_uk": "ˈfiːmeɪl",
+            "phonetic_text_usa": "ˈfiˌmel"
+           },
+           {
+            "mean": "daughter",
+            "phonetic_text_uk": "ˈdɔːtə",
+            "phonetic_text_usa": "ˈdɔtər"
+           },
+           {
+            "mean": "girl",
+            "phonetic_text_uk": "ɡəːl",
+            "phonetic_text_usa": "gɜːl"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "女"
+     },
+     {
+      "content": {
+       "word": {
+        "phonetic": [
+         {
+          "pinyin": "nǚ wā",
+          "shengdiao": "nv3 wa1",
+          "zh_mean_info_list": [
+           {
+            "mean": "中国神话人物。传说她是人类的始祖，曾炼五色石补天，折断鳌足支撑天的四极，治理洪水，杀死猛兽，使人民得以安居。是古代神话中征服自然的女神形象。见《太平御览》和《淮南子》。娲"
+           }
+          ]
+         }
+        ],
+        "usual": [
+         {
+          "pos": "",
+          "values": [
+           {
+            "mean": "a goddess in Chinese mythology"
+           }
+          ]
+         }
+        ],
+        "word": "女娲"
+       }
+      },
+      "value": "女娲"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 10,
+        "bishun": "㇛㇒㇐㇑𠃍㇐㇑㇆㇒㇔",
+        "bishun_gif": "http://img04.sogoucdn.com/app/a/201033/5d29bd79514f200e1e07a9e203dd5316.gif",
+        "bushou": "女",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "wā",
+          "shengdiao": "wa1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "女娲，神话中炼石补天的神"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "娲后；娲石；娲皇；娲娥；娲天",
+         "middle": "女娲石；女娲氏；女娲补天",
+         "tail": "灵娲；羲娲；女娲；庖娲；风娲；牺娲"
+        },
+        "single_zh_char": "娲",
+        "usual": [
+         {
+          "pos": "",
+          "values": [
+           {
+            "mean": "sister of Fu2 Xi1"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "娲"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "功"
+        ],
+        "bihua": 6,
+        "bishun": "㇐㇚㇔㇔㇋㇏",
+        "bishun_gif": "http://img01.sogoucdn.com/app/a/201033/a4c566f849a3b1538384912e9bb7ecf9.gif",
+        "bushou": "辶",
+        "jiegou": "左下包围结构",
+        "phonetic": [
+         {
+          "pinyin": "guò",
+          "shengdiao": "guo4",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "日子越来越好～了。"
+            ],
+            "mean": "从一个地点或时间移到另一个地点或时间；经过某个空间或时间"
+           },
+           {
+            "example": [],
+            "mean": "从甲方转移到乙方"
+           },
+           {
+            "example": [],
+            "mean": "使经过"
+           },
+           {
+            "example": [
+             "把昨天的事在脑子里～了一遍。"
+            ],
+            "mean": "用眼看或用脑子回忆"
+           },
+           {
+            "example": [],
+            "mean": "超过"
+           },
+           {
+            "example": [],
+            "mean": "分子结构中有过氧基结构的"
+           },
+           {
+            "example": [],
+            "mean": "探望；拜访"
+           },
+           {
+            "example": [],
+            "mean": "去世"
+           },
+           {
+            "example": [],
+            "mean": "过失"
+           },
+           {
+            "example": [],
+            "mean": "传染"
+           },
+           {
+            "example": [],
+            "mean": "用在动词后，表示经过"
+           },
+           {
+            "example": [
+             "他回～头看了看。"
+            ],
+            "mean": "用在动词后，表示掉转方向"
+           },
+           {
+            "example": [
+             "一匹马比得～两头驴。"
+            ],
+            "mean": "用在动词后，表示超过或胜过"
+           }
+          ]
+         },
+         {
+          "pinyin": "guo",
+          "shengdiao": "",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "杏花和碧桃都已经开～了。"
+            ],
+            "mean": "用在动词后，表示完毕"
+           },
+           {
+            "example": [
+             "我们吃～亏，上～当，有了经验了。"
+            ],
+            "mean": "用在动词后，表示某种行为或变化曾经发生，但并未继续到现在"
+           }
+          ]
+         },
+         {
+          "pinyin": "guō",
+          "shengdiao": "guo1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "姓"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "过桥；过度；过往；过活；过继；过失；过礼；过目；过奖；过时",
+         "middle": "走过场；莫过于；拗过去；双过半；背过气；带过曲；趟过去；蹚过去；罪过事；八仙过海；白驹过隙；矫枉过正；文过饰非；瞒天过海；时过境迁；不过尔尔；闻过则喜；雨过天晴；操之过急；言过其实",
+         "tail": "掠过；略过；渡过；拂过；熬过；改过；诿过；划过；口过；思过"
+        },
+        "single_zh_char": "过",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "a surname",
+            "phonetic_text_uk": "ə ˈsəːneɪm",
+            "phonetic_text_usa": "eɪ ˈsərˌneɪm"
+           },
+           {
+            "mean": "pass",
+            "phonetic_text_uk": "pɑːs",
+            "phonetic_text_usa": "pæs"
+           }
+          ]
+         },
+         {
+          "pos": "v.",
+          "values": [
+           {
+            "mean": "cross",
+            "phonetic_text_uk": "krɒs",
+            "phonetic_text_usa": "krɔs"
+           }
+          ]
+         },
+         {
+          "pos": "adv.",
+          "values": [
+           {
+            "mean": "excessively",
+            "phonetic_text_uk": "ɪk'sesɪvlɪ",
+            "phonetic_text_usa": "ɪkˈsɛsɪvli"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "过"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "百",
+         "万",
+         "三",
+         "十",
+         "千"
+        ],
+        "bihua": 1,
+        "bishun": "㇐",
+        "bishun_gif": "http://img04.sogoucdn.com/app/a/201033/7941da94db2a83c04d0d85ee45ecb1e3.gif",
+        "bushou": "㇐",
+        "jiegou": "单一结构",
+        "phonetic": [
+         {
+          "pinyin": "yī",
+          "shengdiao": "yi1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "最小的正整数。见〖数字〗"
+           },
+           {
+            "example": [],
+            "mean": "表示同一：咱们是～家人。你们～路走。这不是～码事"
+           },
+           {
+            "example": [],
+            "mean": "表示另一：番茄～名西红柿"
+           },
+           {
+            "example": [],
+            "mean": "表示整个；全：～冬。～生。～路平安。～屋子人。～身的汗"
+           },
+           {
+            "example": [],
+            "mean": "表示专一：～心～意"
+           },
+           {
+            "example": [
+             "a）用在重叠的动词（多为单音）中间：歇～歇。笑～笑。让我闻～闻。b）用在动词之后，动量词之前：笑～声。看～眼。让我们商量～下。"
+            ],
+            "mean": "表示动作是一次，或表示动作是短暂的，或表示动作是试试的"
+           },
+           {
+            "example": [],
+            "mean": "用在动词或动量词前面，表示先做某个动作（下文说明动作结果）：～跳跳了过去。～脚把它踢开。他在旁边～站，再也不说什么"
+           },
+           {
+            "example": [],
+            "mean": "与“就”配合，表示两个动作紧接着发生：～请就来。～说就明白了"
+           },
+           {
+            "example": [],
+            "mean": "一旦；一经：～失足成千古恨"
+           },
+           {
+            "example": [],
+            "mean": "“一”字单用或在一词一句末尾念阴平，如“十一、一一得一”，在去声字前念阳平，如“一半、一共”，在阴平、阳平、上声字前念去声，如“一天、一年、一点”。本词典为简便起见，条目中的“一”字，都注阴平"
+           },
+           {
+            "example": [],
+            "mean": "我国民族音乐音阶上的一级，乐谱上用作记音符号，相当于简谱的“”。见〖工尺〗"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "一尘；一旦；一块；一隅；一字；一番；一席；一致；一手；一瞥",
+         "middle": "清一色；同一性；大一统；莫衷一是；天生一对；春宵一刻；沆瀣一气；目空一切；背水一战；惊鸿一瞥；沧海一粟；倾城一笑；孑然一身；南柯一梦；独树一帜；混为一谈；黄粱一梦；济济一堂；不一而足；独一无二",
+         "tail": "专一；天下第一；知行合一；百里挑一；天人合一；满五唯一；九九归一；表里不一；表里如一；始终如一"
+        },
+        "single_zh_char": "一",
+        "usual": [
+         {
+          "pos": "pron.",
+          "values": [
+           {
+            "mean": "one",
+            "phonetic_text_uk": "wʌn",
+            "phonetic_text_usa": "wʌn"
+           }
+          ]
+         },
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "single",
+            "phonetic_text_uk": "ˈsɪŋɡ(ə)l",
+            "phonetic_text_usa": "ˈsɪŋgəl"
+           }
+          ]
+         },
+         {
+          "pos": "adv.",
+          "values": [
+           {
+            "mean": "once",
+            "phonetic_text_uk": "wʌns",
+            "phonetic_text_usa": "wʌns"
+           },
+           {
+            "mean": "as soon as",
+            "phonetic_text_uk": "az suːn az",
+            "phonetic_text_usa": "æz sun æz"
+           }
+          ]
+         },
+         {
+          "pos": "mix.",
+          "values": [
+           {
+            "mean": "an",
+            "phonetic_text_uk": "an",
+            "phonetic_text_usa": "æn"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "一"
+     },
+     {
+      "content": {
+       "word": {
+        "phonetic": [
+         {
+          "pinyin": "yī tiān",
+          "shengdiao": "yi1 tian1",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "一昼夜：～二十四小时。"
+            ],
+            "mean": "数量词"
+           },
+           {
+            "example": [
+             "一个白天：～一夜。"
+            ],
+            "mean": "数量词"
+           },
+           {
+            "mean": "泛指过去某一天：～，他谈起当演员的经过"
+           }
+          ]
+         }
+        ],
+        "synonym": [
+         "镇日",
+         "整天",
+         "成天"
+        ],
+        "usual": [
+         {
+          "pos": "",
+          "values": [
+           {
+            "mean": "one day",
+            "phonetic_text_uk": "wʌn deɪ",
+            "phonetic_text_usa": "wən deɪ"
+           },
+           {
+            "mean": "all day",
+            "phonetic_text_uk": "ɔːl deɪ",
+            "phonetic_text_usa": "ɔl deɪ"
+           }
+          ]
+         }
+        ],
+        "word": "一天"
+       }
+      },
+      "value": "一天"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "地"
+        ],
+        "bihua": 4,
+        "bishun": "㇐㇐㇒㇏",
+        "bishun_gif": "http://img03.sogoucdn.com/app/a/201033/249aba763258bbe488af3e79a381d265.gif",
+        "bushou": "㇐",
+        "jiegou": "上下结构",
+        "phonetic": [
+         {
+          "pinyin": "tiān",
+          "shengdiao": "tian1",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "天空：顶～立地。太阳一出满～红"
+           },
+           {
+            "example": [],
+            "mean": "位置在顶部的；凌空架设的：～棚。～窗。～桥"
+           },
+           {
+            "example": [],
+            "mean": "一昼夜二十四小时的时间，有时专指白天：今～。过了冬至，～越来越长了"
+           },
+           {
+            "example": [],
+            "mean": "用于计算天数：每～。第二～。三～三夜。忙了一～，晚上早点儿休息吧"
+           },
+           {
+            "example": [],
+            "mean": "一天里的某一段时间：五更～。～儿还早呢"
+           },
+           {
+            "example": [],
+            "mean": "季节：春～。冷～。三伏～。黄梅～"
+           },
+           {
+            "example": [],
+            "mean": "天气：阴～。～晴。～冷了"
+           },
+           {
+            "example": [],
+            "mean": "天然的；天生的：～性。～资。～足"
+           },
+           {
+            "example": [],
+            "mean": "自然界：～灾。人定胜～"
+           },
+           {
+            "example": [],
+            "mean": "姓"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "天池；天堑；天赋；天阉；天择；天井；天然；天分；天癸；天性",
+         "middle": "擎天柱；破天荒；家天下；开天窗；全天候；平天下；翻天印；独步天下；海阔天空；国色天香；白衣天使；巧夺天工；惊天动地；呼天抢地；大赦天下；暴殄天物；地久天长；悲天悯人；异想天开；偷天换日",
+         "tail": "顺天；当天；胡天；云天；皇天；三九天；艳阳天；离恨天；大罗天；五更天"
+        },
+        "single_zh_char": "天",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "day",
+            "phonetic_text_uk": "deɪ",
+            "phonetic_text_usa": "de"
+           },
+           {
+            "mean": "heaven",
+            "phonetic_text_uk": "ˈhɛv(ə)n",
+            "phonetic_text_usa": "ˈhɛvən"
+           },
+           {
+            "mean": "sky",
+            "phonetic_text_uk": "skʌɪ",
+            "phonetic_text_usa": "skaɪ"
+           }
+          ]
+         },
+         {
+          "pos": "adj.",
+          "values": [
+           {
+            "mean": "innate",
+            "phonetic_text_uk": "ɪˈneɪt",
+            "phonetic_text_usa": "ɪˈnet"
+           },
+           {
+            "mean": "overhead",
+            "phonetic_text_uk": "əʊvəˈhɛd",
+            "phonetic_text_usa": "ˈoᴜvərˌhɛd"
+           },
+           {
+            "mean": "natural",
+            "phonetic_text_uk": "ˈnatʃ(ə)r(ə)l",
+            "phonetic_text_usa": "ˈnæʧərəl"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "天"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "bihua": 5,
+        "bishun": "㇒㇑㇔㇑㇆",
+        "bishun_gif": "http://img03.sogoucdn.com/app/a/201033/888632a45d6ca573ce6f80db6f8bbc8c.gif",
+        "bushou": "亻",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "men",
+          "shengdiao": "men2",
+          "zh_mean_info_list": [
+           {
+            "example": [
+             "图们（Túmén），地名，在吉林。\n[ men ]\n名词前有数量词时，后面不加“们”，例如不说“三个孩子～”。"
+            ],
+            "mean": "图们江（Túmén Jiāng），水名，发源于吉林，流入日本海"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "middle": "图们江；娘们儿；他们俩；公们俩；纯爷们儿",
+         "tail": "阿们；姐们；恁们；它们；谁们；吾们；伊们；佢们；渠们；我们"
+        },
+        "single_zh_char": "们"
+       }
+      },
+      "value": "们"
+     }
+    ],
+    "display": [
+     {
+      "type": "singleWord",
+      "value": "我"
+     },
+     {
+      "type": "singleWord",
+      "value": "和"
+     },
+     {
+      "type": "normalWord",
+      "value": "女娲"
+     },
+     {
+      "type": "singleWord",
+      "value": "过"
+     },
+     {
+      "type": "normalWord",
+      "value": "一天"
+     },
+     {
+      "type": "singleWord",
+      "value": "们"
+     }
+    ],
+    "language": "zh",
+    "origin": "我和女娲过一天们",
+    "translation": "Nuwa and I spend the day",
+    "type": "sentence"
+   }
+  },
+  {
+   "pen_id": 5,
+   "at": "2026-12-13 22:18:51",
+   "display": "ove",
+   "result": {
+    "data": [
+     {
+      "content": [],
+      "value": "ove"
+     }
+    ],
+    "display": [
+     {
+      "type": "word",
+      "value": "ove"
+     }
+    ],
+    "language": "en",
+    "origin": "ove",
+    "translation": "ove",
+    "type": "word"
+   }
+  },
+  {
+   "pen_id": 6,
+   "at": "2026-12-13 22:18:55",
+   "display": "ove levce v",
+   "result": {
+    "data": [
+     {
+      "content": [],
+      "value": "ove"
+     },
+     {
+      "content": [],
+      "value": "levce"
+     },
+     {
+      "content": [
+       {
+        "bilingual_example": [],
+        "exchange_info": {},
+        "first_interpretation": "",
+        "keyword_score": 4848,
+        "levelList": [],
+        "phonetic": [
+         {
+          "filename": "",
+          "text": "vi:",
+          "type": "uk"
+         },
+         {
+          "filename": "",
+          "text": "vi",
+          "type": "usa"
+         }
+        ],
+        "usual": [
+         {
+          "pos": "abbr.",
+          "values": [
+           "非常；对抗"
+          ]
+         },
+         {
+          "pos": "n.",
+          "values": [
+           "英语字母表中第二十二个字母(小写)"
+          ]
+         }
+        ],
+        "word": "v"
+       }
+      ],
+      "value": "v"
+     }
+    ],
+    "display": [
+     {
+      "type": "word",
+      "value": "ove"
+     },
+     {
+      "type": "word",
+      "value": "levce"
+     },
+     {
+      "type": "word",
+      "value": "v"
+     }
+    ],
+    "language": "en",
+    "origin": "ove levce v",
+    "translation": "ove levce v",
+    "type": "sentence"
+   }
+  },
+  {
+   "pen_id": 7,
+   "at": "2026-12-13 22:18:58",
+   "display": "ove levce v uttach",
+   "result": {
+    "data": [
+     {
+      "content": [],
+      "value": "ove"
+     },
+     {
+      "content": [],
+      "value": "levce"
+     },
+     {
+      "content": [
+       {
+        "bilingual_example": [],
+        "exchange_info": {},
+        "first_interpretation": "",
+        "keyword_score": 4848,
+        "levelList": [],
+        "phonetic": [
+         {
+          "filename": "",
+          "text": "vi:",
+          "type": "uk"
+         },
+         {
+          "filename": "",
+          "text": "vi",
+          "type": "usa"
+         }
+        ],
+        "usual": [
+         {
+          "pos": "abbr.",
+          "values": [
+           "非常；对抗"
+          ]
+         },
+         {
+          "pos": "n.",
+          "values": [
+           "英语字母表中第二十二个字母(小写)"
+          ]
+         }
+        ],
+        "word": "v"
+       }
+      ],
+      "value": "v"
+     },
+     {
+      "content": [],
+      "value": "uttach"
+     }
+    ],
+    "display": [
+     {
+      "type": "word",
+      "value": "ove"
+     },
+     {
+      "type": "word",
+      "value": "levce"
+     },
+     {
+      "type": "word",
+      "value": "v"
+     },
+     {
+      "type": "word",
+      "value": "uttach"
+     }
+    ],
+    "language": "en",
+    "origin": "ove levce v uttach",
+    "translation": "对北炉",
+    "type": "sentence"
+   }
+  },
+  {
+   "pen_id": 8,
+   "at": "2026-12-13 22:19:04",
+   "display": "ev设",
+   "result": {
+    "data": [
+     {
+      "content": {},
+      "value": "ev"
+     },
+     {
+      "content": {
+       "single_zh_char": {
+        "antonym": [
+         "撤"
+        ],
+        "bihua": 6,
+        "bishun": "㇔㇊㇒㇅㇖㇏",
+        "bishun_gif": "http://img02.sogoucdn.com/app/a/201033/a4e6264f128cbb271441fe997ed929a6.gif",
+        "bushou": "讠",
+        "jiegou": "左右结构",
+        "phonetic": [
+         {
+          "pinyin": "shè",
+          "shengdiao": "she4",
+          "zh_mean_info_list": [
+           {
+            "example": [],
+            "mean": "设立；布置：～防。～宴。总部～在北京"
+           },
+           {
+            "example": [],
+            "mean": "筹划：～计。想方～法"
+           },
+           {
+            "example": [],
+            "mean": "假设：～想。～x=1。～长方形的宽是x米"
+           },
+           {
+            "example": [],
+            "mean": "假如；倘若：～有困难，当助一臂之力"
+           }
+          ]
+         }
+        ],
+        "phrase": {
+         "head": "设喻；设想；设法；设色；设帐；设宴；设防；设若；设譬；设限",
+         "middle": "建设性；软设备；硬设备；建设者；不堪设想；顶层设计；想方设法；绢本设色；储存设备；神道设教；私设公堂；不设城府；鬼设神施；铺谋设计；施谋设计；运筹设策；悬鞀设铎；鬼设神使；建设单位；外部设备",
+         "tail": "人设；课设；陈设；敷设；摆设；虚设；增设；附设；埋设；常设"
+        },
+        "single_zh_char": "设",
+        "usual": [
+         {
+          "pos": "n.",
+          "values": [
+           {
+            "mean": "display",
+            "phonetic_text_uk": "dɪˈspleɪ",
+            "phonetic_text_usa": "dɪˈsple"
+           }
+          ]
+         },
+         {
+          "pos": "v.",
+          "values": [
+           {
+            "mean": "establish",
+            "phonetic_text_uk": "ɪˈstablɪʃ",
+            "phonetic_text_usa": "ɪˈstæblɪʃ"
+           },
+           {
+            "mean": "set up",
+            "phonetic_text_uk": "sɛt ʌp",
+            "phonetic_text_usa": "sɛtʌp"
+           },
+           {
+            "mean": "suppose",
+            "phonetic_text_uk": "səˈpəʊz",
+            "phonetic_text_usa": "səˈpoᴜz"
+           },
+           {
+            "mean": "found",
+            "phonetic_text_uk": "faʊnd",
+            "phonetic_text_usa": "faᴜnd"
+           }
+          ]
+         },
+         {
+          "pos": "conj.",
+          "values": [
+           {
+            "mean": "in case",
+            "phonetic_text_uk": "ɪn keɪs",
+            "phonetic_text_usa": "ɪnkes"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "value": "设"
+     }
+    ],
+    "display": [
+     {
+      "type": "unknown",
+      "value": "ev"
+     },
+     {
+      "type": "singleWord",
+      "value": "设"
+     }
+    ],
+    "language": "zh",
+    "origin": "ev设",
+    "translation": "Ev setting",
+    "type": "sentence"
+   }
+  },
+  {
+   "pen_id": 9,
+   "at": "2026-12-13 22:19:09",
+   "display": "wenocont天",
+   "result": {
+    "data": [
+     {
+      "content": [],
+      "value": "wenocont天"
+     }
+    ],
+    "display": [
+     {
+      "type": "word",
+      "value": "wenocont天"
+     }
+    ],
+    "language": "en",
+    "origin": "wenocont天",
+    "translation": "温科康特 天",
+    "type": "word"
+   }
+  },
+  {
+   "pen_id": 10,
+   "at": "2026-12-13 22:19:13",
+   "display": "J4",
+   "result": {
+    "data": [
+     {
+      "content": [],
+      "value": "J4"
+     }
+    ],
+    "display": [
+     {
+      "type": "word",
+      "value": "J4"
+     }
+    ],
+    "language": "en",
+    "origin": "J4",
+    "translation": "J4",
+    "type": "word"
+   }
+  }
+ ]
+}

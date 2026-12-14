@@ -1,0 +1,23 @@
+Run on 192.168.50.203 through Hermes (scripts/hermes_run.py), answer received 2026-12-14 02:02:13 on the dev Mac.
+Script sha256 (the envelope's own line): a38785b9b77b241660504159dd0d915a7dea0eb43c90f78788b7f9a696010036
+Output, verbatim between the envelope's sentinels:
+
+release afb6c85dc2ac 2026-12-14 02:02:06
+launchd: com.zhaoliang.pen-hub.hub pid=90858 last-exit=0
+launchd: com.zhaoliang.pen-hub.gateway pid=90877 last-exit=0
+tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790 udp: *:8767
+hub /healthz: {"hermes": "ok"}
+hub /api/status: {"pen_connected": true, "battery": 100}
+hub / : HTTP 503
+gateway probe: HTTP 204
+gateway health: {"ok":true,"uptime_sec":112.2,"bound_ports":{"http":[8780,80],"https":[8783,443]},"asr_backend":"sensevoice","llm_configured":true,"edge_tts_voice":"zh-CN-XiaoxiaoNeural","counters":{"portal_204":2,"zhiyin_token":0,"asr_sessions":0,"teemo_q
+--- hub.log
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+--- gateway.log
+[SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)
+[SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)
+[SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)
+[SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)

@@ -1,11 +1,14 @@
 """The Agent port pointed at a Hermes API server (OpenAI chat-completions format).
 
-Every Hermes request is a full agent run, so the port's timeout defaults to
-60 s (settings.hermes_timeout_s). The call is deliberately non-streaming for
-now: one POST, the whole answer as a single piece. Brief section 8 (E1)
-reserves the streaming decision for measured numbers, and the port already
-returns pieces, so a streaming adapter can replace this class without the
-hub core noticing.
+Every Hermes request is a full agent run. A turn is bounded by
+settings.turn_budget_s in run_voice_turn, and this adapter waits at most that
+same number. The call is non-streaming: one POST, the whole answer as a single
+piece, because streaming brought its first words only about 1.5 s earlier
+(docs/research/hermes-and-home-assistant.md). The port returns pieces, so a
+streaming adapter can replace this class without the hub core noticing.
+
+A chat request carries `X-Hermes-Session-Id` when settings.hermes_session_id is
+set. The earlier turns still travel with each question, as before.
 """
 
 from __future__ import annotations
@@ -23,20 +26,34 @@ from pen_hub.ports import ChatTurn
 
 log = logging.getLogger(__name__)
 
-# Belt over the socket timeout: to_thread results are also awaited behind a
-# wait_for, so a pathological server cannot wedge a turn past the deadline.
-TIMEOUT_MARGIN_S = 5.0
 PROBE_TIMEOUT_S = 3.0
+
+
+def system_prompt_for(settings: Settings) -> str:
+    """The system message of every chat request: answer_prompt with the cap's
+    number where it says {max_chars}, so the words and the cut agree."""
+    return settings.answer_prompt.replace("{max_chars}", str(settings.answer_max_chars))
 
 
 class HermesAgent:
     """Blocking HTTP in a worker thread; failures surface as exceptions."""
 
-    def __init__(self, *, base_url: str, api_key: str, model: str, timeout_s: float) -> None:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        model: str,
+        system_prompt: str,
+        timeout_s: float,
+        session_id: str,
+    ) -> None:
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
         self._model = model
+        self._system_prompt = system_prompt
         self._timeout_s = timeout_s
+        self._session_id = session_id
 
     @classmethod
     def from_settings(cls, settings: Settings) -> HermesAgent:
@@ -44,7 +61,9 @@ class HermesAgent:
             base_url=settings.hermes_base_url,
             api_key=settings.hermes_api_key,
             model=settings.hermes_model,
-            timeout_s=settings.hermes_timeout_s,
+            system_prompt=system_prompt_for(settings),
+            timeout_s=settings.turn_budget_s,
+            session_id=settings.hermes_session_id.strip(),
         )
 
     def ask(self, history: Sequence[ChatTurn], question: str) -> AsyncIterator[str]:
@@ -52,7 +71,7 @@ class HermesAgent:
 
     async def healthy(self) -> bool:
         """One GET on /health, bounded: False when Hermes refuses, errs or hangs
-        past the probe bound. Bounded here rather than at settings.hermes_timeout_s
+        past the probe bound. Bounded here rather than at settings.turn_budget_s
         because a hung brain must not hold /healthz for a full agent run."""
         try:
             await asyncio.wait_for(asyncio.to_thread(self._probe), PROBE_TIMEOUT_S)
@@ -69,9 +88,11 @@ class HermesAgent:
         with urllib.request.urlopen(request, timeout=PROBE_TIMEOUT_S) as response:
             response.read()
 
+    # The socket timeout bounds each read. The wait bounds the whole request,
+    # so a server that trickles bytes gives up at the same moment.
     async def _ask(self, history: list[ChatTurn], question: str) -> AsyncIterator[str]:
         answer = await asyncio.wait_for(
-            asyncio.to_thread(self._post, history, question), self._timeout_s + TIMEOUT_MARGIN_S
+            asyncio.to_thread(self._post, history, question), self._timeout_s
         )
         yield answer
 
@@ -80,13 +101,16 @@ class HermesAgent:
             "model": self._model,
             "messages": self._messages(history, question),
         }
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self._api_key}",
+        }
+        if self._session_id:
+            headers["X-Hermes-Session-Id"] = self._session_id
         request = urllib.request.Request(
             f"{self._base_url}/chat/completions",
             data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._api_key}",
-            },
+            headers=headers,
             method="POST",
         )
         with urllib.request.urlopen(request, timeout=self._timeout_s) as response:
@@ -95,7 +119,8 @@ class HermesAgent:
 
     def _messages(self, history: Sequence[ChatTurn], question: str) -> list[dict[str, str]]:
         carried = [{"role": turn.role, "content": turn.content} for turn in history]
-        return carried + [{"role": "user", "content": question}]
+        opening = {"role": "system", "content": self._system_prompt}
+        return [opening, *carried, {"role": "user", "content": question}]
 
 
 def _answer_text(payload: Any) -> str:

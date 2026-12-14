@@ -3,7 +3,8 @@
 Mirrors what hermesagent.com/docs/user-guide/features/api-server documents:
 `POST /v1/chat/completions` with or without `stream`, `GET /v1/models`,
 `GET /health`, and `Authorization: Bearer`. Answers can be delayed, because
-every real Hermes request is a full agent run.
+every real Hermes request is a full agent run. `headers[i]` holds the headers
+of `requests[i]`.
 
 Run alone with: python -m sim.fake_hermes --port 8642 --answer "你好"
 """
@@ -62,6 +63,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(401, {"error": {"message": "invalid api key"}})
             return
         config.requests.append(body)
+        config.headers.append(dict(self.headers.items()))
         if config.mode == "error":
             self._send(500, {"error": {"message": "fake hermes failed on request"}})
             return
@@ -160,6 +162,7 @@ class FakeHermes:
         self.think_s = 0.0
         self.hang_s = 30.0
         self.requests: list[dict[str, Any]] = []
+        self.headers: list[dict[str, str]] = []
         self._server = _Server(("127.0.0.1", 0), self)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 

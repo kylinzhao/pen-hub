@@ -47,6 +47,14 @@ class JsonlMemoStore:
             return []
         return list(reversed(self._memos[-limit:]))
 
+    async def matching(self, q: str = "") -> Sequence[Memo]:
+        """Every memo, newest first, that has `q` in its text."""
+        self._ensure_loaded()
+        needle = q.casefold()
+        return [
+            memo for memo in reversed(self._memos) if not needle or needle in memo.text.casefold()
+        ]
+
     def _ensure_loaded(self) -> None:
         if self._loaded:
             return

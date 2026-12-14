@@ -1,0 +1,7 @@
+# make.sh <hub ipv4> fills this batch from the tree and from the env file
+# before each plan, so none of the generated copies is kept in git.
+config.json
+dicpen
+housekeeping.sh
+sync_lookups.sh
+capture_helper.sh

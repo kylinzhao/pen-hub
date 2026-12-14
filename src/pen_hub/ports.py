@@ -12,6 +12,13 @@ class SpeechToText(Protocol):
     async def transcribe(self, wav: bytes) -> str: ...
 
 
+class PhotoToText(Protocol):
+    """Reads the printed text in one frame of the pen's camera, as it was printed.
+    Empty when there is none to read."""
+
+    async def read(self, frame: bytes) -> str: ...
+
+
 @dataclass(frozen=True, kw_only=True, slots=True)
 class ChatTurn:
     role: str  # "user" or "assistant"

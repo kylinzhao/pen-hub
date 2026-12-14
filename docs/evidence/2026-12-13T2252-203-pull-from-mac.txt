@@ -1,0 +1,5 @@
+Run on 192.168.50.203 through Hermes (scripts/hermes_run.py), answer received 2026-12-13 22:52:52 on the dev Mac.
+Script sha256 (the envelope's own line): ff67c99172c5be3725a1d4cd7f780f706c2c6732b498b1f3999650fe48e61216
+Output, verbatim between the envelope's sentinels:
+
+pulled sha256=5bb632d47e1c098cd7e5d429ecbe282824ecb6dd919f531364f420aab76635c7 bytes=5242880 seconds=3

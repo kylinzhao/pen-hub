@@ -32,7 +32,7 @@ async def test_a_hanging_hermes_is_given_up_on(hub, pen, hermes):
     hermes.hang_s = 30.0
     await pen.say(wav_for("现在几点"), mode="agent_chat")
 
-    spoken = await pen.wait_for(is_spoken, timeout=8.0)  # the rig sets a 3 s timeout
+    spoken = await pen.wait_for(is_spoken, timeout=8.0)  # the rig sets a 3 s turn budget
     assert spoken.text.strip()
 
 
