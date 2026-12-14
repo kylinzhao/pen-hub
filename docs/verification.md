@@ -292,21 +292,59 @@ VERIFIED in 252.4 s (`docs/evidence/2026-12-14T0826-203-restart-live.txt`):
 - `kickstart -k` (08:34:36): hub pid 49743, gateway pid 49753, all six TCP ports + UDP 8767, `/healthz` `{"hermes": "ok"}`, gateway probe HTTP 204.
 - Auto-reconnect verified 5 s later from LAN: `GET http://192.168.50.203:8790/api/status` -> `{"pen_connected": true, "battery": 100}`.
 
-## The music plays (2026-12-15): the engine proven on the pen's RAM, the plays not yet on the pen
+## The music plays (2026-12-15): everything runs on the pen from its RAM; the pages not seen
 
-**On the real pen, 00:26 to 00:36, over the USB cable, nothing written to flash.** The pen had been up
-13.5 h with `dicpen` at pid 6166 and the old `unified-1` files on flash, and was on Wi-Fi
-(`wlan0` 192.168.179.137; `ping ngcdn001.cnr.cn` answered). `tools/pen_batch.sh check unified-1` pushed all
-21 files of the batch to `/tmp/pen-batch/unified-1/` and ran the engine there:
+**On the real pen, over the USB cable, from RAM until the batch is applied.** `tools/pen_batch.sh
+check music-1` stages the 36 files of the batch in `/tmp/pen-batch/music-1/` and runs the engine
+and every play's helper there with the microphone and the speaker. Its last complete run, at
+07:39, ended with `PEN-BATCH-DONE` and `nothing of the plays is left running`. What it showed,
+and what was found on the way:
 
 | What | State | Evidence |
 | --- | --- | --- |
-| The engine starts on the pen | VERIFIED IN RAM | `pentools` (43,656 B, static aarch64, stripped, no interpreter) answers `{"ok":true,"pentools":"0.2"}` and `selftest` finds its math right. The pre-flight printed, in order: makes a tone (25,600 bytes); hears its own A2 `{"seq":20,"t":0.40,"on":1,"f":110.00,"fraw":110.00,"midi":45.00,"n":45,"note":"A2","cents":0,"clar":1.00,"rms":0.1334,"pk":0.343}`; reads a recording `{"ok":true,"dur":0.70,"rate":16000}`; hears its own metronome through `scope`; changes a voice (15,448 bytes: the 0.7 s tone squeezed and 1.45 times shorter); draws a scope; `arecord -t raw` feeds it (50 frames in 1.00 s); `aplay -t raw` plays a short tone; `PEN-BATCH-DONE`. On its own it read A4 at 440.00 Hz, 0 cents, and `level` read 0.000 on a silent tail. Two earlier runs stopped on the pre-flight's own mistakes, not the engine's: it looked at the last frame of a ring-out (silent, as it should be) and expected the wrong byte count for the squeaky voice; both fixed in 18d8690 |
-| Rates above 16 kHz | ACCEPTED BY THE PEN, NOT HEARD | 00:36: `aplay -t raw` plays a 0.3 s tone at 22050, 44100 and 48000 Hz, exit 0, about 870 ms each; `arecord -t raw -d 1` returns 88,200, 44,100 and 96,000 bytes at those rates. The byte count shows that the driver accepts the rate, not that the codec samples at it, and nobody has heard whether the tone is clean. `audio.cfg` stays at 16000 until the owner listens |
-| Capture and playback at once | NOT VERIFIED | Record 3 s while a 2 s tone plays; a captured level above −50 dBFS means they overlap. Twice it waited: at 00:40 and at 06:02 the launch session (`sess_3d18e119`) was using the pen's microphone, and the second time the staged engine was gone from RAM (`arecord` took its 3 s, 96,000 bytes, with no tone to hear) |
-| The radio pipeline | PARTLY MEASURED, NOT HEARD | 06:02: `gst-inspect-1.0` finds `decodebin`, `tsdemux`, `aacparse`, `faad`, `mpegtsdemux`, `queue2`, `alsasink`, `fdsrc`, `fdsink`, `tee`, `audioconvert`, `audioresample`, `typefind` and `multiqueue` on the pen; `aacdec`, `mpg123audiodec`, `flump3dec`, `opusdec` and `vorbisdec` are not there, so AAC over HLS has its decoder in `faad` and an MP3 stream has none. The pen's Wi-Fi fetched the CNR playlist (235 B) in 0.46 s and one segment (252,672 B) at 366 KB/s. One mistake of ours found on the way: a caps filter written `format=S16_LE` is refused (`audioresample0 can't handle caps`); the format is `S16LE`, and `radio.md` says so now. The 30 s of sound into `alsasink` has not run: at 06:02 the launch session was using the pen |
-| `GET /state` and the stock app under a 12 Hz poll | NOT VERIFIED | Needs the new hook (`/state/<name>`) on flash |
-| The pages on the pen | NOT VERIFIED | The four plays are built in their own worktrees; nothing of them is on this branch or the pen yet |
+| The engine starts on the pen | VERIFIED IN RAM | 00:30 and again 07:39: `pentools` (44,368 B with `ts`, static aarch64, no interpreter) answers `{"ok":true,"pentools":"0.2"}`; makes a tone (25,600 B); hears its own A2 `{"seq":20,"t":0.40,"on":1,"f":110.00,"midi":45.00,"note":"A2","cents":0,"clar":1.00,"rms":0.1334,"pk":0.343}`; reads a recording; hears its own metronome through `scope`; changes a voice (15,448 B); draws a scope; `arecord -t raw` feeds it (50 frames in 1.00 s); `aplay -t raw` plays. `selftest` finds its math right; A4 reads 440.00 Hz, 0 cents |
+| Rates above 16 kHz | ACCEPTED BY THE PEN, NOT HEARD | 00:36: `aplay -t raw` plays a 0.3 s tone at 22050, 44100 and 48000 Hz, exit 0; `arecord -t raw -d 1` returns 88,200, 44,100 and 96,000 bytes. Nobody has heard whether the tone is clean; `audio.cfg` stays at 16000 |
+| The microphone is one device | MEASURED ON THE PEN | 07:06, ten starts each way: a second `arecord` while one holds the device fails in 33 ms (`Device or resource busy`); a recorder told to end is gone after 121 to 143 ms, and a start after that gives its first frame in 174 to 228 ms (5 of 5); started while another is still closing it fails (2 of 5); a capture opened while the speaker sounds gets its first frame in 216 ms |
+| Capture and playback at once | VERIFIED IN RAM | Three pre-flights (07:08, 07:30, 07:39): the voice changer records 1.72 s while the speaker plays a 1.2 s tone at half volume, and `pentools level` reads the take at 0.021 to 0.022 of full scale (−33 dBFS), so the drone's 跟唱 has what it needs |
+| The tuner | VERIFIED IN RAM | `tuner-start` answers `{"ok":true,"mode":"guitar","tuning":"std"}` and the meter has written frame 18 at 0.36 s; `tuner-stop` `{"ok":true}`; `tuner-tone` plays an A2 that rings. The first run (07:04) said `meter_failed`: the helper looked for the engine on flash while it was staged in RAM; it now finds it beside itself |
+| The voice changer | VERIFIED IN RAM | `vfx-start 2` → `{"ok":true,"state":"recording","char":2}`; `vfx-stop` → `{"ok":true,"state":"playing","char":2,"dur":1.72,"ready":1}`; `vfx-cleanup` → `{"ok":true,"state":"idle"}` |
+| OCTAVE | VERIFIED IN RAM | `octave-start {"tool":"metro","bpm":120}` → `{"ok":true,"t0":…}` and `octave-metro.json` holds `{"seq":1,"beat":1,"bar":1,"beats":4,"sub":1,"bpm":120.0,"t":0.500}`; `octave-stop` `{"ok":true}`; `octave-db` keeps `home_last` and reads it back (`{"ok":true,"values":{"home_last":"beat"}}`: the pen's `sqlite3` has the JSON functions) |
+| The radio, a transport stream | VERIFIED IN RAM | `radio-start nat-01` (中国之声): playing after 1.9 s, the scope sees sound (`"on":1,"f":120.00…`), `radio-stop` leaves nothing |
+| The radio, bare AAC | VERIFIED IN RAM | `radio-start sh-04` (动感101): playing after 2.0 s (`"rms":0.2630`), stop leaves nothing |
+| `GET /state` and the stock app under a 12 Hz poll | NOT VERIFIED | Needs the new hook on flash |
+| The pages on the pen | NOT SEEN | 19 QML pages are staged and load nothing here; their look and their touch wait for a photograph |
+
+**Why the radio took the morning.** Three things, each found on the pen and nowhere else:
+1. `audioresample` refuses `format=S16_LE`; the name is `S16LE` (06:02).
+2. The pen's GStreamer is 1.14.4, and its `tsdemux` cannot demux a transport stream that
+   carries no clock references: the CNR and the Beijing stations are ones (0 packets with a PCR
+   flag in 1,340, the same in all ten), and `decodebin` ends with `All streams finished without
+   buffers` or `Your GStreamer installation is missing a plug-in`. `ffmpeg` on the Mac does not
+   mind, so the radio's tests on the Mac could not see it. `pentools ts` now takes the packets
+   apart before the decoder (a real CNR segment of 10 s: 469 AAC frames, all in step); the
+   Shanghai, Guangzhou and Shenzhen streams are bare AAC already and pass through it.
+3. The radio's supervisor asked whether a member was alive with `[ -s /proc/<pid>/cmdline ]`, and
+   a `/proc` file reads but has the size 0: every live process read as dead, the chain was stopped
+   each second and declared failed after three starts. It reads the state letter in
+   `/proc/<pid>/stat` now. On the Mac there is no `/proc`, so the check was skipped.
+
+Also measured: the pen's Wi-Fi fetched the CNR playlist (235 B) in 0.46 s and one segment
+(252,672 B) at 366 KB/s; with the radio playing, `gst-launch` took 29 % of a core and the scope
+22 to 28 %; `gst-inspect-1.0` finds decodebin, tsdemux, tsparse, aacparse, faad, qtdemux,
+mpegaudioparse, mpg123audiodec, vorbisdec, alsasink, fdsrc, fdsink, queue2, tee, audioconvert and
+audioresample on the pen.
+
+**What the plays do to each other.** The microphone is one device and the hook answers one
+request at a time, and each play's stop verb answers once nothing of it runs, so a page that
+leaves and a page that opens hand the microphone over. A play still ends `arecord` and `aplay`
+by name when it starts, as the stock speech does: a recording of the recorder that runs in the
+background is ended by it. None of the plays ends the engine by name any more (a `pentools` is
+also another play's tracker). The recorder branch has made the stock speech stop only its own
+recorder; the plays should follow.
+
+**What is not on the pen's flash yet.** The batch `music-1` (36 files: the engine, the music
+room and its four plays, and the castle home, the dispatcher and the hook where the music room
+added its entry) passed its pre-flight; its apply is recorded below once it happened.
 
 The rows below were measured on the development Mac with the engine built for the Mac from the pen's
 sources (`tests/conftest.py`, fixture `pentools_host`). The engine is the same code; they are not

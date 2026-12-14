@@ -375,19 +375,31 @@ shell helpers wire into pipelines:
 | `synth tone`, `chord`, `scale`, `seq` | Sound: every timbre a table of harmonics (sine, organ, string, piano, pluck, guitar, tanpura, wood), in tune and as loud as each other; `seq` takes its events as JSON |
 | `synth metro`, `synth drone` | The metronome with the seven time signatures, and a drone; both follow a control file, are paced to the speaker and fade out on stop or SIGTERM |
 | `fx`, `level`, `info` | The voice changer's thirteen voices, and two readings of a recording while it is being made |
+| `ts` | A transport stream in, bare AAC frames out: the pen's GStreamer 1.14 cannot demux the clock-less streams of the national and the Beijing stations; what is not a transport stream passes through |
 
 On this Mac nothing of the engine runs for the pen's processor, so
 `tests/test_pentools.py` builds the same sources as a program of the Mac and
-feeds it tones, a voice, silence and noise (82 checks). The batch's pre-flight
-(`tools/pen_batch.sh check unified-1`) runs the engine on the pen from its RAM
-before a byte reaches flash.
+feeds it tones, a voice, silence, noise and a transport stream (86 checks).
+The batch's pre-flight (`tools/pen_batch.sh check music-1`) runs the engine and
+every play's helper on the pen from its RAM before a byte reaches flash.
 
 Measured on the Mac, 2026-12-15: a steady tone scores 100, a tone with a 5, 6.5
 or 7 Hz vibrato 99 with the vibrato reported and not counted, a slide of 30
-cents over four seconds 49. The same night the engine ran on the pen from RAM
-(`tools/pen_batch.sh check unified-1`): it starts, hears its own A2, changes a
-voice, and the pen's player and microphone take its bytes. The pages are not on
-the pen yet; `docs/verification.md` says what is.
+cents over four seconds 49.
+
+On the pen (2026-12-15, from RAM): the engine starts, hears its own A2, changes
+a voice, and the pen's player and microphone take its bytes; the tuner's meter
+writes frames 0.36 s after its start; the voice changer records the speaker
+while it sounds; OCTAVE's metronome beats and its settings stay; the radio plays
+中国之声 in 1.9 s and 动感101 in 2.0 s. The pen's microphone is one device: a
+second recorder is refused until the first is gone. The pages' look waits for a
+photograph; `docs/verification.md` ("The music plays") holds the numbers.
+
+The music room goes on the pen as `music-1`: the files the single system's batch
+does not have, and the three where the music room added its entry. Three
+sessions write to one pen, so a batch carries only its own work; `rollback
+music-1` puts those three back and takes the music room away, and leaves the
+recorder and the speech as they are.
 
 ## The pen's function list
 
