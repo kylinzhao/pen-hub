@@ -89,7 +89,8 @@ void sb_hex2(sb_t *b, u8 v);
 #define PT_AN_FS 16000 /* analysis runs at this rate; faster input is averaged */
 #define PT_AN_WIN 1024
 #define PT_AN_TMAX 400
-#define PT_AN_N (PT_AN_WIN + PT_AN_TMAX)
+#define PT_AN_CHROMA 2048 /* the newest samples the scope reads for its chroma */
+#define PT_AN_N (PT_AN_CHROMA + PT_AN_TMAX)
 
 typedef struct {
     int seq;
@@ -98,10 +99,12 @@ typedef struct {
     double f; /* Hz, smoothed; 0 when off */
     double fraw; /* Hz as this frame measured it */
     double midi; /* 69 is A4 = a4 Hz */
+    double midi_raw; /* the same before any smoothing */
     int midi_n; /* the nearest note */
     int cents; /* -50 to 50 from that note */
     char note[4]; /* "A2", "C#4" */
     double clar; /* 0 to 1, how periodic the sound is */
+    double clar_half; /* the same for the octave above, when there was one */
     double rms;
     double peak;
     /* scope: the last 64 points of the wave and the loudness of the bands */
@@ -158,6 +161,8 @@ int fx_info(void);
 
 int an_pitch(void);
 int an_scope(void);
+int an_hold(void);
+int an_range(void);
 
 /* pt_main.c: every command is `pentools <name> key=value ...`, and reads its
  * arguments from the program's own argv. */

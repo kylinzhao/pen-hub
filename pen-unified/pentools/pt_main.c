@@ -220,6 +220,10 @@ int main(int argc, char **argv)
         rc = an_pitch();
     else if (arg_streq(cmd, "scope"))
         rc = an_scope();
+    else if (arg_streq(cmd, "analyz") && argc >= 3 && arg_streq(argv[2], "hold"))
+        rc = an_hold();
+    else if (arg_streq(cmd, "analyz") && argc >= 3 && arg_streq(argv[2], "range"))
+        rc = an_range();
     else if (arg_streq(cmd, "synth")) /* synth metro and synth drone keep their own loops */
         rc = argc < 3 ? 2
            : arg_streq(argv[2], "metro") ? metro_run()

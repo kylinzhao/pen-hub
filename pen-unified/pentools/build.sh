@@ -13,11 +13,11 @@ LLD="${RUST_LLD:-$(find "$HOME/.rustup" -name "rust-lld" 2>/dev/null | head -1)}
 tmp="$(mktemp -d -t pentools-build)"
 trap 'rm -rf "$tmp"' EXIT
 FLAGS=(--target=aarch64-linux-gnu -nostdinc -DPT_PEN -ffreestanding -fno-builtin -fno-stack-protector
-       -fno-ident -fno-math-errno -fno-asynchronous-unwind-tables -Os -Wall -Wextra)
+       -fno-ident -fno-math-errno -fno-asynchronous-unwind-tables -Oz -Wall -Wextra)
 for src in "$HERE"/pt_*.c; do
   clang "${FLAGS[@]}" -c "$src" -o "$tmp/$(basename "${src%.c}").o"
 done
-# Stripped: the file must stay under the 49 KB that USB carries at once.
+# -Oz and stripped: the file must stay under the 49 KB that USB carries at once;
 "$LLD" -flavor gnu -static --strip-all -e _start -o "$tmp/pentools" "$tmp"/pt_*.o
 mv -f "$tmp/pentools" "$HERE/pentools"
 chmod 755 "$HERE/pentools"

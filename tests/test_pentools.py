@@ -115,6 +115,137 @@ def ticks(x):
     return np.array(found) / FS, np.array(loud)
 
 
+def glide(f, seconds, vib_hz=0.0, vib_cents=0.0, drift_cents=0.0, level=0.5):
+    """A tone whose pitch moves as asked: a vibrato, or a slide of drift_cents."""
+    t = np.arange(int(FS * seconds)) / FS
+    cents = drift_cents * t / seconds
+    if vib_hz:
+        cents = cents + vib_cents * np.sin(2 * np.pi * vib_hz * t)
+    phase = 2 * np.pi * f * t + 2 * np.pi * f * np.cumsum(2 ** (cents / 1200) - 1) / FS
+    return level * np.sin(phase)
+
+
+def held(host, tone, after=1.0):
+    """The last frame of the long-tone analysis of tone followed by silence."""
+    rc, raw = run(
+        host, "analyz", "hold", "echo=1", data=pcm_bytes(np.r_[tone, np.zeros(int(after * FS))])
+    )
+    assert rc == 0
+    return frames_of(raw)
+
+
+def pcm_bytes(x):
+    return (np.clip(x, -1, 1) * 32000).astype("<i2").tobytes()
+
+
+def test_a_steady_long_tone_scores_high_and_is_shown_while_it_is_sung(host):
+    rows = held(host, glide(220, 4))
+    singing = [r for r in rows if r["phase"] == "sing"]
+    assert 215 <= len(singing) <= 230, len(singing)  # four seconds, a full window in
+    assert rows[-1]["phase"] == "done"
+    assert singing[-1]["dur"] == pytest.approx(3.98, abs=0.05)
+    assert singing[115]["score"] == 100 and singing[115]["stars"] == 3, "scored from two seconds on"
+    final = rows[-1]
+    assert (final["off"], final["wob"], final["drift"], final["vib_hz"]) == (0, 0, 0, 0), final
+    assert final["score"] == 100 and final["stars"] == 3
+    track = np.array(singing[150]["track"])
+    assert len(track) == 120 and np.abs(track[:, 1]).max() <= 1, "the last six seconds, flat"
+
+
+@pytest.mark.parametrize("vib_hz", [5.0, 6.5])
+def test_a_vibrato_is_reported_and_never_counted_against_the_note(host, vib_hz):
+    final = held(host, glide(220, 4, vib_hz=vib_hz, vib_cents=18))[-1]
+    assert abs(final["vib_hz"] - vib_hz) <= 0.3 and final["vib"] > 5, final
+    assert final["wob"] < 5 and final["score"] >= 80, final
+
+
+def test_what_the_long_tone_scores(host):
+    flat = held(host, glide(220 * 2 ** (-20 / 1200), 4))[-1]
+    assert flat["off"] == -20 and flat["score"] == 60, flat  # 2 a cent off
+    sliding = held(host, glide(220, 4, drift_cents=30))[-1]
+    assert sliding["off"] == pytest.approx(15, abs=2) and sliding["drift"] == pytest.approx(
+        450, abs=30
+    ), sliding
+    assert sliding["wob"] < 3 and abs(sliding["score"] - 50) <= 2, (
+        sliding
+    )  # 30 for 15 cents, 20 for the slide
+    wandering = held(host, glide(220, 4, vib_hz=1.0, vib_cents=25))[-1]
+    assert wandering["vib_hz"] == 0 and wandering["wob"] > 20 and wandering["score"] < 70, wandering
+    short = held(host, glide(220, 0.8))[-1]
+    assert short["phase"] == "done" and short["score"] == 0, "under two seconds is not judged"
+    breath = held(host, np.random.default_rng(9).normal(0, 0.03, 3 * FS))[-1]
+    assert breath["phase"] == "idle" and breath["score"] == 0, "breath is not a note"
+
+
+def test_the_range_counts_a_semitone_once_it_has_been_held(host):
+    climb = np.concatenate(
+        [glide(440 * 2 ** ((m - 69) / 12), 0.45) for m in range(45, 73)]
+    )  # A2 up to C5
+    rc, raw = run(host, "analyz", "range", "echo=1", data=pcm_bytes(climb))
+    rows = frames_of(raw)
+    final = rows[-1]
+    assert (final["lo"], final["hi"], final["span"]) == (45, 72, 27), final
+    assert final["voice"] == "男高音", final  # from A2 over 27 semitones
+    halfway = rows[len(rows) // 2]
+    assert halfway["lo"] == 45 and halfway["cur"] > 45 and halfway["hold"] > 0.3
+    # a note passed through quickly is not held long enough to count
+    passing = np.concatenate([glide(440 * 2 ** ((m - 69) / 12), 0.12) for m in range(45, 60)])
+    assert (
+        frames_of(run(host, "analyz", "range", "echo=1", data=pcm_bytes(passing))[1])[-1]["span"]
+        == 0
+    )
+    noise = frames_of(
+        run(
+            host,
+            "analyz",
+            "range",
+            "echo=1",
+            data=pcm_bytes(np.random.default_rng(3).normal(0, 0.1, 2 * FS)),
+        )[1]
+    )[-1]
+    assert (noise["lo"], noise["hi"], noise["voice"]) == (0, 0, "")
+    child = np.concatenate([glide(440 * 2 ** ((m - 69) / 12), 0.45) for m in range(67, 80)])
+    assert (
+        frames_of(run(host, "analyz", "range", "echo=1", data=pcm_bytes(child))[1])[-1]["voice"]
+        == "童声"
+    )
+
+
+def test_the_scope_tells_the_level_the_onsets_and_the_key(host):
+    tone = np.r_[glide(1000, 1), np.zeros(int(0.3 * FS)), glide(440, 0.5)]
+    rows = frames_of(run(host, "scope", "echo=1", data=pcm_bytes(tone))[1])
+    assert len(rows) == 45, "25 frames a second"
+    loud = rows[15]
+    for key in ("db", "peakdb", "b", "p", "w", "c", "root", "minor", "conf", "cent", "hit", "h"):
+        assert key in loud, key
+    assert abs(loud["db"] + 9.0) < 1.5, loud["db"]  # a sine of 0.5
+    assert loud["peakdb"] >= loud["db"] - 0.5, (
+        loud["db"],
+        loud["peakdb"],
+    )  # the peak holds, then falls
+    assert len(loud["b"]) == len(loud["p"]) == 32 and len(loud["w"]) == 64 and len(loud["c"]) == 12
+    assert len(loud["h"]) == 80 and loud["h"][-1] == -60, "eight seconds back it was silent"
+    assert rows[-1]["hit"] == 2, "one onset at the start, one after the pause"
+    quiet = min(rows[26:38], key=lambda r: r["db"])  # the pause, once the window has left the tone
+    # the level is gone at once; the bands fall away in 180 ms
+    assert quiet["db"] < -100 and max(quiet["b"]) < 40, (quiet["db"], max(quiet["b"]))
+
+    def chord(notes):
+        return sum(glide(440 * 2 ** ((m - 69) / 12), 1) for m in notes) / len(notes)
+
+    names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+    for notes, name, minor in [
+        ((60, 64, 67), "C", 0),
+        ((57, 60, 64), "A", 1),
+        ((53, 57, 60), "F", 0),
+        ((54, 57, 61), "F#", 1),
+    ]:
+        final = frames_of(run(host, "scope", "echo=1", data=pcm_bytes(chord(notes)))[1])[-1]
+        assert (names[final["root"]], final["minor"]) == (name, minor), (notes, final)
+        sounding = sorted(range(12), key=lambda i: -final["c"][i])[:3]
+        assert sorted(sounding) == sorted(n % 12 for n in notes), (notes, final["c"])
+
+
 def test_the_arithmetic_is_the_system_s(host):
     rc, raw = run(host, "selftest")
     assert rc == 0
@@ -213,11 +344,11 @@ def test_pitch_writes_a_whole_state_file_and_only_every_nth_frame(host, tmp_path
 def test_scope_gives_the_wave_and_the_loudness_of_the_bands(host):
     rc, raw = run(host, "scope", "echo=1", "bands=24", data=tone(1000.0, seconds=1.0))
     rows = frames_of(raw)
-    assert rc == 0 and len(rows) >= 30
+    assert rc == 0 and len(rows) >= 22  # a second of sound, twenty-five frames of it
     live = rows[len(rows) // 2]
-    assert len(live["w"]) == 64 and len(live["b"]) == 24
+    assert len(live["w"]) == 64 and len(live["b"]) == 32
     assert all(-127 <= v <= 127 for v in live["w"]) and max(live["w"]) > 40, live["w"]
-    centre = int(24 * math.log(1000 / 60) / math.log(7800 / 60))
+    centre = int(32 * math.log(1000 / 60) / math.log(7800 / 60))
     assert max(live["b"][centre - 1 : centre + 2]) >= 85, live["b"]
     assert sum(live["b"][: max(0, centre - 5)]) < 20 and sum(live["b"][centre + 6 :]) < 20
     rc, raw = run(host, "scope", "echo=1", data=b"\0\0" * FS)
