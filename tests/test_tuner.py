@@ -2,10 +2,12 @@
 
 The pen's microphone, its speaker and its Qt are not here. What can run is the
 helper, `pen-unified/tuner_once.sh`, with three programs standing in for the
-pen's busybox ones, first on PATH the way the pen finds them: `arecord` feeds
-the engine a tone a quarter of a second at a time, `aplay` keeps what it reads
-for as long as it would sound, and `killall` ends programs by name. The engine
-is the real one, built for this Mac (tests/conftest.py). The checks hold:
+pen's busybox ones: an `arecord` that feeds the engine a tone a quarter of a
+second at a time, an `aplay` that keeps what it reads for as long as it would
+sound, and a `killall` that ends programs by name. The helper is pointed at
+them through PENT, ARECORD and APLAY (contract 3); they are named tuner-arecord
+and so on, so that no other test on a shared machine ends them by accident. The
+engine is the real one, built for this Mac (tests/conftest.py). The checks hold:
 
   the verbs   tuner-start, tuner-stop, tuner-tone and tuner-tone-stop answer at
               once, end what they started, keep the microphone and the speaker
@@ -87,10 +89,12 @@ finally:
 STUB_KILLALL = """\
 #!/bin/sh
 # killall as the pen's busybox has it: killall [-q] NAME... ends every program
-# named NAME. A program here is one this test's own bin/ runs.
+# named NAME. A program here is the one this test's own bin/ runs in NAME's
+# place (tuner-arecord for arecord), under a name no other test on a shared
+# machine ends by accident.
 for name; do
     [ "$name" = -q ] && continue
-    pkill -f "$KILLALL_DIR/$name( |\\$)"
+    pkill -f "$KILLALL_DIR/tuner-$name( |\\$)"
 done
 exit 0
 """
@@ -232,10 +236,10 @@ class Rig:
         arecord, aplay, the engine as the meter (pitch) or as the synth (synth), and the
         shells of the rounds the helper left behind (round)."""
         marks = {
-            "arecord": re.escape(f"{self.bin}/arecord "),
-            "aplay": re.escape(f"{self.bin}/aplay "),
-            "meter": re.escape(f"{self.bin}/pentools pitch "),
-            "synth": re.escape(f"{self.bin}/pentools synth "),
+            "arecord": re.escape(f"{self.bin}/tuner-arecord "),
+            "aplay": re.escape(f"{self.bin}/tuner-aplay "),
+            "meter": re.escape(f"{self.bin}/tuner-pentools pitch "),
+            "synth": re.escape(f"{self.bin}/tuner-pentools synth "),
             "round": r"^\S*sh " + re.escape(str(HELPER)) + r" tuner-",
         }
         kinds = what or tuple(marks)
@@ -270,16 +274,18 @@ class Rig:
 
 @pytest.fixture(scope="session")
 def stubs(tmp_path_factory, pentools_host):
-    """arecord, aplay and killall as the pen's busybox has them, and the engine as pentools."""
+    """arecord, aplay, killall and the engine as the pen has them, named tuner-*: the helper is
+    pointed at them through PENT, ARECORD and APLAY (contract 3), and the killall on PATH
+    maps the pen's names to them."""
     bin = tmp_path_factory.mktemp("tuner-bin")
-    for name, code in (("arecord", STUB_ARECORD), ("aplay", STUB_APLAY)):
+    for name, code in (("tuner-arecord", STUB_ARECORD), ("tuner-aplay", STUB_APLAY)):
         path = bin / name
         path.write_text(f"#!{sys.executable}\n{code}")
         path.chmod(0o755)
     killall = bin / "killall"
     killall.write_text(STUB_KILLALL)
     killall.chmod(0o755)
-    (bin / "pentools").symlink_to(pentools_host)
+    (bin / "tuner-pentools").symlink_to(pentools_host)
     return bin
 
 
@@ -314,7 +320,9 @@ def rig(request, tmp_path, stubs, tones):
     env = {
         **os.environ,
         "PATH": f"{stubs}{os.pathsep}{os.environ.get('PATH', '')}",
-        "PENT": str(stubs / "pentools"),
+        "PENT": str(stubs / "tuner-pentools"),
+        "ARECORD": str(stubs / "tuner-arecord"),
+        "APLAY": str(stubs / "tuner-aplay"),
         "WORK": str(work),
         "APLAY_DIR": str(played),
         "KILLALL_DIR": str(stubs),
@@ -517,13 +525,14 @@ def test_a_request_without_a_body_does_not_reuse_the_last_one_s(rig):
 
 
 def test_a_meter_that_cannot_start_is_said_so_and_the_next_one_still_can(rig, tmp_path):
+    arecord = rig.env["ARECORD"]
     rig.env["ARECORD"] = str(tmp_path / "no-such-arecord")
     took, answer = rig.call("tuner-start")
     assert answer == {"ok": False, "error": "meter_failed"}
     assert took < 5, took
     assert rig.running() == [] and rig.state() is None
 
-    del rig.env["ARECORD"]
+    rig.env["ARECORD"] = arecord
     assert rig.call("tuner-start")[1]["ok"]
     assert len(rig.running("meter")) == 1
 
@@ -685,6 +694,11 @@ def test_the_chord_table_has_the_18_chords_for_the_guitar_and_for_the_ukulele():
 # Qt), so they are held to what tests/test_unified.py holds the other pages to,
 # and to the helper's contract, which does run above.
 USB_LIMIT = 49152  # tools/pen_batch.sh MAX_USB_BYTES: what the cable carries at once
+# A page: the function that ends its sound, the verb that does it, and the verbs it posts.
+SOUND = {
+    "TunerPage.qml": ("leave", "tuner-stop", VERBS),
+    "ChordPage.qml": ("stop", "tuner-tone-stop", ["tuner-tone", "tuner-tone-stop"]),
+}
 
 
 def posts_of(name: str) -> list[str]:
@@ -707,12 +721,79 @@ def blocks(page: str, kind: str) -> list[str]:
     return found
 
 
-def test_the_tuner_page_is_javascript_5_for_the_pens_qt_5_9():
-    assert not ES6.search(read("TunerPage.qml"))
+@pytest.mark.parametrize("name", PAGES)
+def test_the_pages_are_javascript_5_for_the_pens_qt_5_9(name):
+    assert not ES6.search(read(name)), name
 
 
-def test_the_tuner_page_is_a_page_of_the_pen_that_stops_its_meter_when_it_is_left():
-    page = read("TunerPage.qml")
+# What a page may reach without declaring it: the kit, the stock's singletons,
+# JavaScript, and what QML hands a scope (the parent item, a delegate's modelData).
+OUTSIDE = {
+    "Kit",
+    "Math",
+    "Qt",
+    "PenSettings",
+    "AppTheme",
+    "Date",
+    "JSON",
+    "XMLHttpRequest",
+    "Number",
+    "String",
+    "parent",
+    "modelData",
+    "index",
+    "mouse",
+    "xhr",
+    "e",
+}
+GROUPS = {"anchors", "font", "border", "transform", "style"}  # QML's grouped properties
+KEYWORDS = {"if", "for", "while", "switch", "catch", "function", "return"}
+
+
+def without_strings_and_comments(page: str) -> str:
+    page = re.sub(r'"(?:[^"\\]|\\.)*"', '""', page)
+    return re.sub(r"//[^\n]*", "", page)
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_every_name_a_page_reaches_is_declared(name):
+    """No Qt here compiles a page, so this stands in for the compiler's first error:
+    a name the page uses that nothing declares (a page.barre for a page.chord.barre)."""
+    page = without_strings_and_comments(read(name))
+    declared = OUTSIDE | GROUPS
+    declared |= set(re.findall(r"(?:readonly\s+)?property\s+\w+\s+(\w+)", page))
+    declared |= set(re.findall(r"\bfunction\s+(\w+)\s*\(", page))
+    declared |= set(re.findall(r"\bid:\s*(\w+)", page))
+    declared |= set(re.findall(r"\bvar\s+(\w+)", page))
+    declared |= {
+        argument.strip()
+        for parameters in re.findall(r"function(?:\s+\w+)?\s*\(([^)]*)\)", page)
+        for argument in parameters.split(",")
+        if argument.strip()
+    }
+    used = set(re.findall(r"(?<![\w.])([a-z_]\w*)\.[a-z]\w*", page))
+    used |= set(re.findall(r"(?<![\w.])([a-z_]\w*)\(", page)) - KEYWORDS
+    assert not sorted(used - declared), name
+    root = {
+        "x",
+        "y",
+        "width",
+        "height",
+        "visible",
+        "opacity",
+        "enabled",
+        "scale",
+        "rotation",
+    }
+    root |= set(re.findall(r"(?:readonly\s+)?property\s+\w+\s+(\w+)", page))
+    root |= set(re.findall(r"\bfunction\s+(\w+)\s*\(", page))
+    assert not sorted(set(re.findall(r"\bpage\.(\w+)", page)) - root), name
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_each_page_is_a_page_of_the_pen_that_stops_its_sound_when_it_is_left(name):
+    page = read(name)
+    end, stop, _ = SOUND[name]
     for kept in [
         "import QtQuick 2.9",
         'import "qrc:/sogou/qmls/AppUI"',
@@ -725,24 +806,25 @@ def test_the_tuner_page_is_a_page_of_the_pen_that_stops_its_meter_when_it_is_lef
     ]:
         assert kept in page, kept
     assert "ttsManager.play(" not in page
-    # The back pill stops the meter and then pops; the stock's own back gesture
-    # pops, and destruction stops the meter then.
-    assert re.search(r"page\.leave\(\)\s+PenSettings\.pageStack\.pop\(\)", page)
+    # The back pill stops the sound and then pops; the stock's own back gesture
+    # pops, and destruction stops the sound then.
+    assert re.search(rf"page\.{end}\(\)\s+PenSettings\.pageStack\.pop\(\)", page)
     destruction = re.search(r"Component\.onDestruction: \{(.*?)\n    \}", page, re.S).group(1)
-    assert 'Kit.post("tuner-stop"' in destruction
+    assert f'Kit.post("{stop}"' in destruction
     # A timer repeats only while the page is in view.
     for timer in blocks(page, "Timer"):
         if "repeat: true" in timer:
             assert "running: visible &&" in timer, timer
-    assert 'PenSettings.pageStack.push(Qt.resolvedUrl("ChordPage.qml"))' in page
 
 
-def test_the_tuner_page_talks_to_the_pen_in_the_four_verbs_and_one_state_file():
-    page = read("TunerPage.qml")
-    assert posts_of("TunerPage.qml") == VERBS
+@pytest.mark.parametrize("name", PAGES)
+def test_each_page_talks_to_the_pen_in_the_tuner_verbs_and_one_state_file(name):
+    page = read(name)
+    verbs = SOUND[name][2]
+    assert posts_of(name) == verbs
     groups = re.findall(r"^ {4}([a-z0-9|*_-]+)\) ", read("pen_cmd.sh"), re.M)
     patterns = [pattern for group in groups for pattern in group.split("|")]
-    for verb in VERBS:
+    for verb in verbs:
         assert any(fnmatchcase(verb, pattern) for pattern in patterns), verb
     assert set(re.findall(r'Kit\.readState\("([^"]+)"', page)) == {"tuner"}
     assert re.fullmatch(r"[a-z0-9-]+", "tuner"), "the hook's name for a state file"
@@ -777,6 +859,7 @@ def test_the_tuner_page_shows_the_words_of_the_design():
         "准了",
     ]:
         assert shown in page, shown
+    assert 'PenSettings.pageStack.push(Qt.resolvedUrl("ChordPage.qml"))' in page
 
 
 def test_the_tuner_page_opens_on_an_instrument_and_with_octaves_ring():
@@ -784,6 +867,30 @@ def test_the_tuner_page_opens_on_an_instrument_and_with_octaves_ring():
     assert 'property string startMode: ""' in page
     assert 'property string readout: "needle"' in page
     assert 'readout === "ring"' in page and "onStartModeChanged" in page
+
+
+def test_the_chord_page_shows_the_words_of_the_design_and_reads_the_table():
+    page = read("ChordPage.qml")
+    for shown in [
+        "返回",
+        "吉他",
+        "尤克里里",
+        "上一个",
+        "下一个",
+        "试听·扫弦",
+        "停止",
+        "食指",
+        "中指",
+        "无名指",
+        "小指",
+    ]:
+        assert shown in page, shown
+    assert 'text: parent.fret < 0 ? "x" : (parent.fret === 0 ? "o" : "")' in page
+    assert 'Qt.resolvedUrl("data/chords.json")' in page
+    counter = re.search(r'text: "第 "(.*?)\n', page).group(1)
+    assert "page.at + 1" in counter and "page.rows.length" in counter
+    # The preview adds the frets to the open strings of the instrument's tuning.
+    assert "[40, 45, 50, 55, 59, 64]" in page and "[67, 60, 64, 69]" in page
 
 
 def tunings_in_the_page() -> dict:
@@ -827,15 +934,20 @@ def test_the_page_and_the_helper_name_the_same_strings_of_every_tuning():
     assert page[("violin", "std")] == [55, 62, 69, 76]
 
 
-def test_nothing_is_written_with_a_glyph_the_pens_font_may_not_have():
-    for name in ("TunerPage.qml", "data/chords.json", "tuner_once.sh"):
-        assert not [c for c in "♯♭♪♫●○◀▶①②③④" if c in read(name)], name
+@pytest.mark.parametrize(
+    "name", ["TunerPage.qml", "ChordPage.qml", "data/chords.json", "tuner_once.sh"]
+)
+def test_nothing_is_written_with_a_glyph_the_pens_font_may_not_have(name):
+    assert not [c for c in "♯♭♪♫●○◀▶①②③④" if c in read(name)], name
 
 
 @pytest.mark.parametrize(
     "path",
     [
-        *(UNIFIED / name for name in ("TunerPage.qml", "data/chords.json", "tuner_once.sh")),
+        *(
+            UNIFIED / name
+            for name in ("TunerPage.qml", "ChordPage.qml", "data/chords.json", "tuner_once.sh")
+        ),
         Path(__file__),
     ],
     ids=lambda path: path.name,
