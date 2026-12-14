@@ -31,24 +31,9 @@ FS = 16000
 
 
 @pytest.fixture(scope="session")
-def host(tmp_path_factory):
-    """The engine built for this Mac, from the sources the pen build uses."""
-    out = tmp_path_factory.mktemp("pentools") / "pentools-host"
-    subprocess.run(
-        [
-            "cc",
-            "-DPT_HOST",
-            "-O2",
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-            "-o",
-            str(out),
-            *sorted(SRC.glob("pt_*.c")),
-        ],
-        check=True,
-    )
-    return str(out)
+def host(pentools_host):
+    """The engine as a program of this Mac (tests/conftest.py)."""
+    return pentools_host
 
 
 def run(host, *args, data=b"", timeout=60):
