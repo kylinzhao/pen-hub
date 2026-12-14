@@ -1,8 +1,9 @@
 // ChatPage.qml: AI 聊天 inside /oem/bin/dicpen. Hold the big button and talk:
 // the pen records (arecord), the helper sends the WAV to the home hub, which
 // hears it and answers with Hermes or the GLM fallback; the answer is shown and
-// spoken. Away from home the same recording goes to GLM's ear, and the four
-// ready questions work wherever the pen has a network (ask_once.sh).
+// spoken. Away from home the same recording is heard by the Ark Agent Plan's
+// recogniser (arkasr.so), and the four ready questions work wherever the pen
+// has a network (ask_once.sh).
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/AppUI"
@@ -57,7 +58,7 @@ Item {
         } else if (data && data.error === "no_speech") {
             chat.status = "没有听清，请再说一遍"
         } else if (data && data.error === "asr_unavailable") {
-            chat.status = "出门在外还不能听你说话，请点下面的问题"
+            chat.status = "语音识别暂时用不了，请点下面的问题"
         } else if (data && data.error === "brain_down") {
             chat.answer = ""
             chat.status = "家里的大脑没有回应，请稍后再说"

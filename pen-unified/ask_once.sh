@@ -15,7 +15,6 @@ set -u
 VW_DIR=/userdata/vibewand
 UNIFIED="$(cd "$(dirname "$0")" && pwd)"
 WORK=/tmp/vibewand-ask-once
-TTS_BIN="$VW_DIR/vibewandd"
 CLOUD_ENV="${PEN_HUB_CLOUD_ENV:-$VW_DIR/cloud.env}"
 MAX_CHARS="${ASK_MAX_CHARS:-200}"
 SPEAK="${ASK_SPEAK:-0}"
@@ -43,7 +42,7 @@ speak_async() {
     [ "$SPEAK" = "1" ] || return 0
     txt="$1"
     [ -n "$txt" ] && [ -x "$UNIFIED/speak_once.sh" ] || return 0
-    killall -q aplay 2>/dev/null || true
+    sh "$UNIFIED/stop_speech.sh"
     "$UNIFIED/speak_once.sh" "$txt" >/dev/null 2>&1 </dev/null &
 }
 

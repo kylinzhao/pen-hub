@@ -5,22 +5,24 @@ Every entry below carries its time on the dev Mac's clock (CST), what was measur
 that reproduces it. An entry exists only after the check ran. Evidence files are in `docs/evidence/`, named
 with the time they were taken.
 
-## State at 2026-12-14 18:15
+## State at 2026-12-15 06:15
 
 | # | Requirement | State | What holds now / what is still needed by hand |
 | --- | --- | --- | --- |
 | R1 | Scan and look up | NOT VERIFIED (wiring ready) | `services-1` is live on the pen. After the pen's reboot at 10:55 the wrapper is pid 880; at 09:21 the owner had tapped 查词典 and gone into the factory app. The dictionary is offline, so it works away from home too. Needs hands on the pen: scan 5 English words (check meaning + auto pronunciation) and 1 Chinese sentence on video. |
-| R2 | The function list is the home screen | PARTIAL (the castle runs inside the stock app, from RAM; the batch that makes it permanent waits for the owner) | The owner approved the look of `launcher-2` on the real screen (“屏幕夜景可以”). The unified system was then run from RAM on the pen (next section): the castle is the stock app's first page, the stock 查词典 page opened on the same stack and back returned to the castle, all in one process. Still needed: `tools/pen_batch.sh apply unified-1` after the owner's confirmation, then a tap on all 9 items on video.
-| R3 | 问百科 and AI 聊天 | PARTIAL (pen->203->Hermes wire verified) | Cap raised to 200 chars per owner ruling (2026-12-14). Real-pen probe via `/etc/hosts` -> `http://tr.teemo.cn/api/little/timo/qa` -> 203 -> Hermes answered in 9 s (139 chars, plain kid-friendly Chinese). TTS MP3 (`zh-cmn-Hans-CN`, female) returned HTTP 200 (14,112 B, 6 s). Needs hands on the pen: 10 问百科 + 10 AI 聊天 spoken questions, video, listening for female voice, and N2 stock-app patience. |
+| R2 | The function list is the home screen | PARTIAL (the castle is the stock app's first page, from flash since 12-14 18:07) | The owner approved the look of `launcher-2` on the real screen (“屏幕夜景可以”). `unified-1` is on flash (21 files since 12-15 06:44, with the recorder's and the plan's files in it): the castle is the stock app's first page, the stock pages open on the same stack and back returns to the castle, all in one process. Needs hands on the pen: a tap on all 9 items on video, and the back gestures (N7). |
+| R3 | 问百科 and AI 聊天 | PARTIAL (pen->203->Hermes wire verified; roaming answered live) | Cap raised to 200 chars per owner ruling (2026-12-14). Real-pen probe via `/etc/hosts` -> 203 -> Hermes answered in 9 s. Away from home, from flash over the phone hotspot (12-14 20:52): `POST 127.0.0.1:18791/ask` answered in 4 s without a search and 6 s with one Tencent WSA search, spoken aloud. A spoken question away from home is heard by the Ark Agent Plan's recogniser in 1.2 s (12-15). Needs hands on the pen: 10 问百科 + 10 AI 聊天 spoken questions, video, and N2 stock-app patience. |
 | R4 | Conversation translation | PARTIAL (pen->203->Hermes TLS wire verified) | Real-pen probe via `/etc/hosts` + trusted root CA -> `https://api.zhiyin.sogou.com/apis/mt/v1/translate_text` -> 203 -> Hermes succeeded for zh->en (4 s), zh->ja (3 s), zh->fr (4 s) after fixing session isolation (`60906e5`); TTS MP3 for zh/en/ja/fr all HTTP 200 in 1–6 s; faster-whisper heard French on 203 in 1.9 s (warm 1.3 s). Needs hands on the pen: 5 zh, 5 en, 1 ja, 1 fr spoken translations. |
 | R5 | Word book, history and the backend | PARTIAL (sync, login, search, exports verified) | `sync_lookups.sh` on the pen pushed 10 real SQLite rows (`1..10`) to `192.168.50.203:8790/api/pen/lookups` (07:58:12). Owner passphrase set on 203; real login (`POST /login`), `/words`, `/history`, search (`?q=ove`, `?q=ev`), and CSV/XLSX exports (`/api/{words,history}/export.{csv,xlsx}`) all verified HTTP 200 on 203 (08:03–08:10). Needs hands on the pen: scan 10 fresh words and confirm they appear and export. |
-| R6 | Voice memos and the backend | NOT VERIFIED (backend ready) | `/memos` page and `/api/memos/export.{csv,xlsx}` return HTTP 200 on 203 (08:03). Needs hands on the pen: speak 3 memos and check them in the backend. |
+| R6 | Voice memos and the backend | NOT VERIFIED (backend ready) | `/memos` page and `/api/memos/export.{csv,xlsx}` return HTTP 200 on 203 (08:03). The pen holds the button, records, and would send the WAV to `POST /api/pen/voice-memo`; away from home it says 速记要连上家里服务器才能保存 and answers `offline`. Needs hands on the pen at home: speak 3 memos and check them in the backend. |
 | R7 | Pushed read-aloud | NOT VERIFIED (backend ready) | `/readaloud` page returns HTTP 200 on 203 (08:02). Needs hands on the pen: push a 200-char text from the backend, confirm the pen reads every character and shows it in 朗读, on video. |
 | R8 | Online on the home server | PARTIAL (server + pen wiring verified) | Both services run under launchd on 203 (`release 60906e5796b9`, restart test passed); pen `config.json`, `/etc/hosts`, CA trust, `vibewandd` (`192.168.50.203:8766`), `capture_helper.sh`, and `sync_lookups.sh` all point at 203 with nothing running on the dev Mac (`hub` stopped at 01:39). Since about 10:55 the pen is away from home with no Wi-Fi: none of the hub-backed functions work there, and it connects again by itself on the home network. Needs post-restart spot-check of R1–R7 by hand. |
 | R9 | The brain is down | NOT VERIFIED (e2e verified) | 28 s turn budget in hub and failure sentences in gateway proven in automated tests. Needs live test: stop Hermes on 203, ask once on the pen, confirm graceful failure and recovery after Hermes returns. |
-| R10 | Read a line through the camera | PARTIAL (every link measured on its own; the whole path with printed text not yet) | On the pen, from RAM: `CapturePage.qml` asked `127.0.0.1:18791`, the helper took four NV12 frames with the lamp on in about 3.5 s, and with no hub reachable it said so and spoke the notice (speaker `RUNNING` from +18.0 s). On the development Mac with the real Vision recogniser, `POST /api/pen/read-photo` with the pen's own camera fixture answered `{"ok": true, "text": "小猫在花园里追蝴蝶。The quick brown fox"}` in 0.88 s. Still needed, at home: the hub with that route on 203, printed Chinese and English under the pen, the time from tap to speech, and how much of a line one frame holds (N8).
+| R10 | Read a line through the camera | PARTIAL (every link measured on its own; the whole path with printed text not yet) | On the pen: `CapturePage.qml` asks `127.0.0.1:18791`, the helper takes four NV12 frames with the lamp on in about 3.5 s and speaks what it read (since 12-15 in the plan's voice when the pen has a network). Away from home the camera's JPEG goes to GLM-4.6V (5 s on a blank desk, 12-14 20:52); at home to `POST /api/pen/read-photo`, which answered the pen's own fixture in 0.88 s on the development Mac. Still needed, at home: that route on 203, printed Chinese and English under the pen, the time from tap to speech, and how much of a line one frame holds (N8). |
 
-`uv run pytest`: **539 passed** (0 deselected, 0 failed) on `poteto/integration` at 18:04: 527 before, plus 4 for the hub's voice routes and 8 for the pen's pages and helpers. `uv run ruff check` and `ruff format --check`: clean.
+`uv run pytest`: **764 passed** (0 deselected, 0 failed) on `poteto/integration` at 12-15 06:5x, after `poteto/recorder` was merged into it: 545 on this line (539 before, plus 6 for the plan's ear, its voice, the one stop script, the rebuilt ear and the JSON lines the helpers print) and the recorder's own checks. One of the recorder's timed checks (`test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed`) failed once in a full run under load and passed alone and in the next full run. `uv run ruff check` and `ruff format --check`: clean.
+
+Two things hold the rest back on 12-15. The owner's GLM key went over its weekly allowance at some time before 06:04 (HTTP 429, code 1310, “您已达到每周/每月使用上限，您的限额将在 2026-12-15 10:50:53 重置”), so away from home the pen hears a question and then has to report `glm_failed` until then; 识图朗读 away from home uses the same key. And 203 still runs `release 60906e5796b9`, without the read-photo and voice routes, until the Mac is home.
 
 ## One system on the pen: the castle inside the stock app (2026-12-14 afternoon)
 
@@ -95,10 +97,71 @@ the cable cannot stand in for the hub. The stock QML `ttsManager.play(text,
 - `POST 127.0.0.1:18791/ask` (“今天北京天气怎么样？”): **6 s**, `searched: true` (GLM -> Tencent WSA SearchPro -> GLM), 76 chars live weather, spoken aloud automatically.
 - `POST 127.0.0.1:18791/capture` (real camera JPEG 38,687 B -> `glm-4.6v`): **5 s**, `empty` on blank desk.
 
-Not measured yet: a spoken question answered end to end, which needs the home
-hub (SenseVoice) or a GLM key that can hear; a printed line read from tap to
-speech (the hotspot dropped at 17:5x); 识图朗读, 语音速记 and 朗读 against 203,
-which still runs `60906e5796b9` without these routes.
+Not measured yet at 21:03: a printed line read from tap to speech; 识图朗读, 语音速记 and 朗读 against 203,
+which still runs `60906e5796b9` without these routes. The spoken question away from home found its ear in the
+next section.
+
+## The plan's ear and voice (2026-12-14 22:28 to 2026-12-15 06:15)
+
+The owner opened a Volcano Agent Plan on the evening of 2026-12-14 (“我还是开了火山的 agent plan … 你接一下试试”).
+Its key is in `sogou-wand/.audit/203/ark-plan.env` (mode 600) and in the pen's `/userdata/vibewand/cloud.env`
+(290 bytes, mode 600, since 06:11); it is in no repository. The plan carries speech only: its text models may not
+be called through an API, so the brain away from home stays GLM. Raw outputs:
+`docs/evidence/2026-12-14T2215-plan-ear-and-voice.txt`.
+
+| What | Time | Result |
+| --- | --- | --- |
+| Plan TTS over HTTPS from the pen, `POST /api/v3/plan/tts/unidirectional` | 12-14 22:28, 23:25 | `wav`, `mp3` and `pcm` all answer; a 16 kHz WAV of 9 characters is 58,068 bytes in 1.26 s; TLS trusted with the factory CA bundle |
+| Plan ASR from the Mac (Mac clock), `wss://openspeech.bytedance.com/api/v3/plan/sauc/bigmodel_nostream` | 12-15 00:03 | The 9-character question heard in 0.44 to 0.56 s, with or without gzip, with or without spaces in the JSON |
+| `pen-unified/arkasr.so` on the pen, the same recording | 12-15 00:10 | `恐龙为什么会灭绝` in 1.15 s, twice |
+| Connections that stall (packets sent, none acknowledged) | 00:09 to 00:4x | With the default segment size 3 of 12 sessions never finished (9.8 to 10.1 s, then given up). With segments of 1200 bytes: 12 of 12, and with it fixed in the program 10 of 10, 1.04 to 1.56 s |
+| One session, timed inside `arkasr.so` | 00:5x | Connected at 0.35 to 0.6 s, all 58 KB of sound written by 0.5 to 0.8 s, the words at 1.0 to 1.3 s. The same after 45 s idle, four times |
+| The old sentence cutting, traced | 05:5x | The pen's sed sees bytes, so `[。！？；!?;]` matched single bytes of those marks wherever they fell, inside other characters too: a 65-character text began with a 2-byte piece (half of 因) and came out in fragments of 2 to 34 bytes |
+| `speak_once.sh` with the plan's voice, 65 characters (13.4 s of sound) | 05:5x | First sound at 1.5 s, finished at 14.6 s. 182 characters: first sound at 1.3 s, finished at 37.2 s |
+| The same text in the pen's own voice, cutting now by characters | 05:5x | 16.4 s for 65 characters in six pieces; 5.1 s for 17 characters |
+| A wrong plan key | 05:5x | The pen says the text itself, 3.6 s for 9 characters |
+| aplay and a pipe | 05:5x | A WAV from a file: 13.7 s. The same WAV through a pipe: 54.7 s, whatever aplay's buffer options. Bare PCM through a pipe: 13.7 s |
+| `unified-1` to flash | 06:11, 06:15 | 17 files verified each time: the hook, `arkasr.so`, seven helpers, six QML files, the wrapper in two places |
+| `unified-1` to flash again, now with the recorder | 06:44 | 21 files verified: the same and the recorder's four files, with the castle home and the dispatcher carrying both features (next paragraph) |
+| From flash through the hook | 06:15 | `POST /stop-tts` `{"ok":true}`. `POST /voice-ask` with a recorded question: heard and passed to the brain in under 5 s, which answered `glm_failed` (the GLM cap). The plan's voice from flash: 14.5 s for 13.4 s of sound. `/stop-tts` in the middle of a long answer: curl, aplay and the script gone 1 s later, speaker idle. With no plan key: the pen's own voice, 5.1 s |
+| The voice turn with a stand-in for the brain, helpers in RAM | 06:0x | The recognised question reached `ask_once.sh` as `$1` with `ASK_SPEAK=1`, and the answer was spoken; a silent recording answers `no_speech`; a memo away from home answers `offline` |
+
+Five things were learned the hard way. The pen's glibc 2.29 dies with a bus error when its loader is asked to
+run a shared object as the program, even one that only writes "hi", so `arkasr.so` is a constructor in a
+preloaded library, entered as `LD_PRELOAD=.../arkasr.so /bin/true`, the way `libqthook.so` enters the stock app.
+Without SNI the service shows a certificate for another name, so the ear sends the host name and lets
+`X509_check_host` judge the certificate. The first request it sent had one brace too many after the audio object
+and the service rejected it every time with a message that pointed at the wrong place (index 100); a test now
+parses the request as JSON and rebuilds the ear from its source to compare bytes. On the pen's Wi-Fi `test1`
+full-size segments vanished on a quarter of the new connections, never to recover: `/proc/net/tcp` showed 27 KB
+queued with the retransmission count climbing, and the connection keeps its segments at 1200 bytes since. And
+aplay reads a WAV header from a pipe wrongly and plays at a quarter of the speed, so the plan is asked for bare
+PCM and what it sends goes straight into `aplay -t raw -f S16_LE -r 16000 -c 1`.
+
+**What the pen does with a sentence now.** `speak_once.sh` asks the plan for the whole text in one request and
+plays it as it arrives; when the plan cannot be reached or says no, the pen's own voice says it sentence by
+sentence, cut by `sqlite3` (at 。！？；!?; and newlines, a sentence over 100 characters at its first comma past
+the 60th). `stop_speech.sh` is the one script that silences the pen, and every helper calls it. `voice_once.sh`
+away from home: the recording to `arkasr.so`, once more on a new connection when the link stalls, then the words
+to `ask_once.sh` with `ASK_SPEAK=1`; it answers `no_speech`, `asr_unavailable` or `offline` as the ear's exit code
+says. At home nothing changed: the WAV still goes to the hub first.
+
+**Two sessions wrote to the same pen that night.** The recorder session (branch `poteto/recorder`) applied its own
+batch `recorder-1` at 06:00: the same single system plus its four files, with a 录音 pill on the castle and a `rec-*`
+case in the dispatcher. The two applies above, at 06:11 and 06:15, then replaced that castle home and that dispatcher
+with this branch's versions, which had no recorder in them, so for half an hour the pen carried the recorder's files
+with no way in. Found at 06:3x from the files in `/userdata/vibewand/unified/` and the 06:00 backup directory. The
+recorder's bytes on the pen were its committed branch, byte for byte, so the repair was a merge in git:
+`poteto/recorder` into `poteto/integration` (two conflicts, both in the batch's `make.sh` and `check.sh`; its
+`recorder-1` is `unified-1` under its own name, so that was generated again and its file count is 21 now), then the
+merged batch at 06:44:45. From flash through the hook at 06:46, after a restart of the stock app (0 QML warnings):
+`POST /rec-state` `{"ok":true,"rec":false,"sec":0,"count":3,"bytes":64080,…}`, `POST /stop-tts`
+`{"ok":true}`, `POST /voice-start` then `/voice-ask` on silence `no_speech`. The rule that one session drives
+the pen at a time (`docs/brief.md`) was not kept tonight; `tools/pen_batch.sh` has no lock, so a session that means
+to write should first look at what is on the pen.
+
+**Still open.** A spoken question answered by a brain away from home (the GLM cap lifts at 10:50:53 on
+2026-12-15), and any of it by hand on the pen.
 
 ## The recorder (RA1 to RA4, 2026-12-14 21:45 to 2026-12-15 06:51)
 

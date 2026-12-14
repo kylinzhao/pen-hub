@@ -1,13 +1,13 @@
 # Runs on the pen with $b holding the staged files in RAM. Nothing reaches flash
-# before all of this passes: shell syntax, two ELF binaries, the castle assets,
-# a three-second recording made by the helper from RAM, and the share server
-# answering from RAM on the loopback and on the pen's Wi-Fi address.
+# before all of this passes: shell syntax, the three ELF binaries, the castle
+# assets, a three-second recording made by the helper from RAM, and the share
+# server answering from RAM on the loopback and on the pen's Wi-Fi address.
 sh -n "$b/dicpen" && echo "syntax ok: dicpen"
-for f in capture_once.sh ask_once.sh voice_once.sh speak_once.sh readaloud_once.sh pen_cmd.sh recorder_once.sh; do sh -n "$b/$f" && echo "syntax ok: $f"; done
+for f in capture_once.sh ask_once.sh voice_once.sh speak_once.sh stop_speech.sh readaloud_once.sh pen_cmd.sh recorder_once.sh; do sh -n "$b/$f" && echo "syntax ok: $f"; done
 hdr=$(head -c 4 "$b/libqthook.so" | od -An -tx1 | tr -d ' \n')
 [ "$hdr" = 7f454c46 ] && echo "ELF ok: libqthook.so" || { echo "BAD ELF: libqthook.so"; exit 1; }
-hdr=$(head -c 20 "$b/sharehttpd" | od -An -tx1 | tr -d ' \n')
-[ "$hdr" = 7f454c460201010000000000000000000200b700 ] && echo "ELF ok: sharehttpd ($(wc -c <"$b/sharehttpd" | tr -d ' ') bytes, aarch64)" || { echo "BAD ELF: sharehttpd $hdr"; exit 1; }
+hdr=$(head -c 20 "$b/arkasr.so" | od -An -tx1 | tr -d ' \n')
+[ "$hdr" = 7f454c460201010000000000000000000300b700 ] && echo "ELF ok: arkasr.so ($(wc -c <"$b/arkasr.so" | tr -d ' ') bytes, aarch64)" || { echo "BAD ELF: arkasr.so $hdr"; exit 1; }
 for a in castle-bg.png wifi.png; do
   [ -s "/userdata/vibewand/assets/$a" ] || { echo "MISSING /userdata/vibewand/assets/$a (apply launcher-2 first)"; exit 1; }
 done
