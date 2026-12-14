@@ -5,12 +5,12 @@ Every entry below carries its time on the dev Mac's clock (CST), what was measur
 that reproduces it. An entry exists only after the check ran. Evidence files are in `docs/evidence/`, named
 with the time they were taken.
 
-## State at 2026-12-14 12:35
+## State at 2026-12-14 16:40
 
 | # | Requirement | State | What holds now / what is still needed by hand |
 | --- | --- | --- | --- |
 | R1 | Scan and look up | NOT VERIFIED (wiring ready) | `services-1` is live on the pen. After the pen's reboot at 10:55 the wrapper is pid 880; at 09:21 the owner had tapped 查词典 and gone into the factory app. The dictionary is offline, so it works away from home too. Needs hands on the pen: scan 5 English words (check meaning + auto pronunciation) and 1 Chinese sentence on video. |
-| R2 | The function list is the home screen | PARTIAL (V2 城堡夜景 is on the pen and running; nobody has looked at the screen yet) | `launcher-2` was applied at 12:28:58 over the USB cable: `Main.qml` 44,737 B and 8 PNGs, all verified. Switched to wand mode at 12:29: `qmlscene` pid 10566, zero warnings or errors in `qmlscene.log`, 0 CPU ticks in 3 s at rest, RSS 78 MB. The same pages rendered off screen on the pen's Qt 5.9.4 are in `docs/evidence/2026-12-14T0938-launcher2-*.png`. Still needed: the owner's eyes on the real screen (no framebuffer screenshot exists), and a tap on all 9 items on video, at home where the hub answers. |
+| R2 | The function list is the home screen | PARTIAL (the castle runs inside the stock app, from RAM; the batch that makes it permanent waits for the owner) | The owner approved the look of `launcher-2` on the real screen (“屏幕夜景可以”). The unified system was then run from RAM on the pen (next section): the castle is the stock app's first page, the stock 查词典 page opened on the same stack and back returned to the castle, all in one process. Still needed: `tools/pen_batch.sh apply unified-1` after the owner's confirmation, then a tap on all 9 items on video.
 | R3 | 问百科 and AI 聊天 | PARTIAL (pen->203->Hermes wire verified) | Cap raised to 200 chars per owner ruling (2026-12-14). Real-pen probe via `/etc/hosts` -> `http://tr.teemo.cn/api/little/timo/qa` -> 203 -> Hermes answered in 9 s (139 chars, plain kid-friendly Chinese). TTS MP3 (`zh-cmn-Hans-CN`, female) returned HTTP 200 (14,112 B, 6 s). Needs hands on the pen: 10 问百科 + 10 AI 聊天 spoken questions, video, listening for female voice, and N2 stock-app patience. |
 | R4 | Conversation translation | PARTIAL (pen->203->Hermes TLS wire verified) | Real-pen probe via `/etc/hosts` + trusted root CA -> `https://api.zhiyin.sogou.com/apis/mt/v1/translate_text` -> 203 -> Hermes succeeded for zh->en (4 s), zh->ja (3 s), zh->fr (4 s) after fixing session isolation (`60906e5`); TTS MP3 for zh/en/ja/fr all HTTP 200 in 1–6 s; faster-whisper heard French on 203 in 1.9 s (warm 1.3 s). Needs hands on the pen: 5 zh, 5 en, 1 ja, 1 fr spoken translations. |
 | R5 | Word book, history and the backend | PARTIAL (sync, login, search, exports verified) | `sync_lookups.sh` on the pen pushed 10 real SQLite rows (`1..10`) to `192.168.50.203:8790/api/pen/lookups` (07:58:12). Owner passphrase set on 203; real login (`POST /login`), `/words`, `/history`, search (`?q=ove`, `?q=ev`), and CSV/XLSX exports (`/api/{words,history}/export.{csv,xlsx}`) all verified HTTP 200 on 203 (08:03–08:10). Needs hands on the pen: scan 10 fresh words and confirm they appear and export. |
@@ -18,9 +18,43 @@ with the time they were taken.
 | R7 | Pushed read-aloud | NOT VERIFIED (backend ready) | `/readaloud` page returns HTTP 200 on 203 (08:02). Needs hands on the pen: push a 200-char text from the backend, confirm the pen reads every character and shows it in 朗读, on video. |
 | R8 | Online on the home server | PARTIAL (server + pen wiring verified) | Both services run under launchd on 203 (`release 60906e5796b9`, restart test passed); pen `config.json`, `/etc/hosts`, CA trust, `vibewandd` (`192.168.50.203:8766`), `capture_helper.sh`, and `sync_lookups.sh` all point at 203 with nothing running on the dev Mac (`hub` stopped at 01:39). Since about 10:55 the pen is away from home with no Wi-Fi: none of the hub-backed functions work there, and it connects again by itself on the home network. Needs post-restart spot-check of R1–R7 by hand. |
 | R9 | The brain is down | NOT VERIFIED (e2e verified) | 28 s turn budget in hub and failure sentences in gateway proven in automated tests. Needs live test: stop Hermes on 203, ask once on the pen, confirm graceful failure and recovery after Hermes returns. |
-| R10 | Read a line through the camera | NOT VERIFIED (helper polling 203) | `capture_helper.sh` (pid 8390) is actively long-polling `192.168.50.203:8790/api/pen/capture/wait`. Needs hands on the pen: point tip at printed Chinese (3x) and English (3x) text, measure N8 field of view, record video + captured frames. |
+| R10 | Read a line through the camera | PARTIAL (every link measured on its own; the whole path with printed text not yet) | On the pen, from RAM: `CapturePage.qml` asked `127.0.0.1:18791`, the helper took four NV12 frames with the lamp on in about 3.5 s, and with no hub reachable it said so and spoke the notice (speaker `RUNNING` from +18.0 s). On the development Mac with the real Vision recogniser, `POST /api/pen/read-photo` with the pen's own camera fixture answered `{"ok": true, "text": "小猫在花园里追蝴蝶。The quick brown fox"}` in 0.88 s. Still needed, at home: the hub with that route on 203, printed Chinese and English under the pen, the time from tap to speech, and how much of a line one frame holds (N8).
 
-`uv run pytest`: **487 passed** (0 deselected, 0 failed) on merged `poteto/integration` (including `poteto/magic-ui` V2 castle-at-night QML + asset + batch checks); `scripts/qml_syntax_check.sh pen-ui/Main.qml`: all 83 checks passed; `uv run ruff check`: all checks passed. Trunk `poteto/next` merged integration and pushed to `origin/main`.
+`uv run pytest`: **527 passed** (0 deselected, 0 failed) on `poteto/integration` at 16:29: 487 before, plus 12 for the unified system, 3 for `POST /api/pen/read-photo` and 25 for the Hermes-first fallback to GLM's Anthropic API. `uv run ruff check` and `ruff format --check`: clean.
+
+## One system on the pen: the castle inside the stock app (2026-12-14 afternoon)
+
+The owner's word at 14:4x: “目标是尽量不要切回原厂系统”, then “just do it”, 识图朗读 first. `/oem/bin/dicpen` on
+the pen imports `QQmlApplicationEngine::load(QUrl const&)` and three `QUrl` and `QString` functions from the
+system's Qt 5.9.4 by name (read with `strings` on the pen), so a preloaded library can answer that one call.
+`pen-unified/libqthook.so` is 9,864 bytes, built on the Mac by Apple clang for aarch64 Linux with no headers and
+linked by rust-lld.
+
+Everything below ran on the real pen from RAM (`/tmp/pen-hub-preload`), with the wrapper paused and nothing
+written to flash. The log is `docs/evidence/2026-12-14T1619-unified-round-trip-log.txt`.
+
+| Time | What happened |
+| --- | --- |
+| 15:11 | First try: the hook called the real load with an empty URL. Its `QString` return was read from the wrong register (a C++ class returned by address in x8). The stock app showed no page; nothing else was touched |
+| 15:13 | `load -> file:///tmp/pen-hub-preload/CastleRoot.qml`; the stock status bar over the castle; 0 QML warnings. `2026-12-14T1513-unified-castle-in-stock-app.png` |
+| 15:19 | One process: depth 1 (castle) at 15:19:02, `pushPage(page_dictionary_main)` gives depth 2 at 15:19:07, `pop()` gives depth 1 at 15:19:15. `2026-12-14T1519-unified-dictionary-page-in-process.png` |
+| 15:49 | The hook's own server on `127.0.0.1:18791`: `/health` `{"ok":true}`; `/capture` took the frames and answered `offline` |
+| 15:57 | `CapturePage.qml` did `POST /capture`; the server saw `POST /capture HTTP/1.1`; the page got status 200 |
+| 16:19 | Production helper, no hub: the photo was taken, the upload failed, and the pen spoke 没有连上家里服务器 (`/tmp/vw_tts.wav` 68,524 bytes, speaker `RUNNING` from +18.0 s). `2026-12-14T1634-unified-capture-page-hub-offline.png` |
+
+Two findings on the way: `adb reverse` is refused by this pen's adbd (`adb: error: closed`), so the cable cannot
+carry a hub; and the stock app's QML `ttsManager.play(text, "zh-cmn-Hans-CN")` made no sound and logged nothing,
+so the page has the helper speak through `vibewandd --tts-test` instead (aplay `-D default`, which works while
+the stock app runs: it holds no audio device).
+
+**Hermes first, GLM second (the owner's choice of `https://open.bigmodel.cn/api/anthropic`).** With Hermes
+unreachable, the merged `FallbackAgent` answered two child questions in 2.00 s (132 characters) and 2.14 s
+(105 characters), and translated stateless in 2.72 s (en), 0.83 s (zh), 1.94 s (ja) and 0.99 s (fr). The key is
+in `sogou-wand/.audit/203/glm-direct.env` (mode 600) and now in `.audit/203/env`; it is in no repository.
+
+**Batch `unified-1` is filled and checked, not applied.** Seven files (the hook, the helper, three QML files,
+and the wrapper in two places), 53.6 KB in all, every one under the USB limit. `check` passed on the pen in RAM at
+16:17. It waits for the owner's confirmation.
 
 ## The server (R8, server half + live checks)
 

@@ -133,7 +133,11 @@ while [ ! -e "${XDG_RUNTIME_DIR}/wayland-0" ]; do
     sleep 0.1
 done
 
-MODE="wand"
+if [ -r "${VW_DIR}/unified/libqthook.so" ] && [ -r "${VW_DIR}/unified/CastleRoot.qml" ]; then
+    MODE="stock"
+else
+    MODE="wand"
+fi
 rm -f /tmp/vibewand_switch_stock /tmp/vibewand_cmd_stock /tmp/vibewand_cmd_wand
 
 while :; do
@@ -225,9 +229,19 @@ while :; do
         cleanup_vibewand_procs
         rm -f /tmp/vibewand_cmd_wand
 
-        # Launch original factory dictionary pen app with backlight ON
+        # Launch factory dictionary pen app (with unified Castle hook when installed)
         wake_backlight
-        /oem/bin/dicpen >"${LOG_DIR}/stock_dicpen.log" 2>&1 &
+        launch_stock_dicpen() {
+            if [ -r "${VW_DIR}/unified/libqthook.so" ] && [ -r "${VW_DIR}/unified/CastleRoot.qml" ]; then
+                LD_PRELOAD="${VW_DIR}/unified/libqthook.so" \
+                PEN_HUB_UNIFIED_QML="${VW_DIR}/unified/CastleRoot.qml" \
+                PEN_HUB_CAPTURE_CMD="${VW_DIR}/unified/capture_once.sh" \
+                /oem/bin/dicpen "$@"
+            else
+                /oem/bin/dicpen "$@"
+            fi
+        }
+        launch_stock_dicpen >"${LOG_DIR}/stock_dicpen.log" 2>&1 &
         STOCK_PID=$!
 
         # Launch ultra-lightweight evdev watcher (4x Vol+/Vol- | Hold Vol- 3s | Tip+Vol+ 1.5s)
@@ -257,7 +271,7 @@ while :; do
             if ! kill -0 "${STOCK_PID}" 2>/dev/null; then
                 echo "[vibewand] Stock dicpen exited, restarting stock dicpen..."
                 sleep 0.5
-                /oem/bin/dicpen >>"${LOG_DIR}/stock_dicpen.log" 2>&1 &
+                launch_stock_dicpen >>"${LOG_DIR}/stock_dicpen.log" 2>&1 &
                 STOCK_PID=$!
             fi
 

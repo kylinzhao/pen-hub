@@ -1,0 +1,209 @@
+"""The unified system: the castle home screen inside the stock app's own process.
+
+`/oem/bin/dicpen` is started with `pen-unified/libqthook.so` preloaded. The hook
+answers the app's one `QQmlApplicationEngine::load(QUrl)` with
+`pen-unified/CastleRoot.qml`, the stock `main.qml` whose page stack starts at
+`pen-unified/CastleHome.qml`, and it serves `127.0.0.1:18791` for the 识图朗读
+page. Nothing on the pen's side can run here, so these checks hold the pieces
+to what was measured on the real pen on 2026-12-14: the stock pages open on
+`PenSettings.pageStack`, and the photo goes through `capture_once.sh` to
+`POST /api/pen/read-photo`.
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+UNIFIED = ROOT / "pen-unified"
+HOOK = UNIFIED / "libqthook.so"
+
+# The stock ids CastleHome may open, from PenSettings.qml of the factory app.
+STOCK_PAGES = {
+    "page_dictionary_main",
+    "page_dialogue_trans",
+    "page_ask_wiki",
+    "page_new_words_book",
+    "page_history",
+    "page_sys_settings",
+}
+TILES = [
+    "查词典",
+    "对话翻译",
+    "识图朗读",
+    "AI 聊天",
+    "语音速记",
+    "朗读",
+    "生词本",
+    "历史记录",
+    "设置",
+]
+ES6 = re.compile(r"\b(?:let|const)\s+\w|\)\s*=>|\b=>\s*\{|`[^`]*`")
+
+
+def read(name: str) -> str:
+    return (UNIFIED / name).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["CastleRoot.qml", "CastleHome.qml", "CapturePage.qml"])
+def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
+    assert not ES6.search(read(name)), name
+
+
+def test_the_root_is_the_stock_main_with_the_castle_first():
+    root = read("CastleRoot.qml")
+
+    for directory in [
+        "qrc:/sogou/qmls",
+        "qrc:/sogou/qmls/AppUI",
+        "qrc:/sogou/qmls/components",
+        "qrc:/sogou/qmls/translator",
+        "qrc:/sogou/qmls/popups",
+        "qrc:/sogou/qmls/settings",
+        "qrc:/sogou/qmls/helpers",
+        "qrc:/sogou/qmls/pages/common",
+    ]:
+        assert f'import "{directory}"' in root, directory
+    assert 'initialItem: Qt.resolvedUrl("CastleHome.qml")' in root
+    # What the stock pages need from their root.
+    for kept in [
+        "PenSettings.pageStack = stack",
+        "ConfigHelper {}",
+        "DeviceHelper {}",
+        "LoginHelper {}",
+        "GlobalPopup {",
+        "VolumeSlider {",
+        "StatusBar {",
+        "stack.pushInitPage(PenSettings.page_welcome)",
+    ]:
+        assert kept in root, kept
+
+
+def test_the_castle_has_the_nine_tiles_of_the_brief_in_order():
+    home = read("CastleHome.qml")
+
+    labels = re.findall(r'\["\w+",\s+"([^"]+)"', home)
+    assert labels == TILES
+    assert "property bool slidePopEnabled: false" in home
+    assert "Timer {" in home and "running: true" not in home, "nothing runs on its own at rest"
+
+
+def test_each_tile_opens_the_stock_page_the_brief_names():
+    home = read("CastleHome.qml")
+
+    tile = re.compile(
+        r'\["(\w+)",\s+"([^"]+)",[^]]*?"(stock|capture|soon)",\s*(PenSettings\.\w+|\d+)\]'
+    )
+    actions = {key: (kind, target) for key, _, kind, target in tile.findall(home)}
+    assert actions["dict"] == ("stock", "PenSettings.page_dictionary_main")
+    assert actions["translate"] == ("stock", "PenSettings.page_dialogue_trans")
+    assert actions["chat"] == ("stock", "PenSettings.page_ask_wiki")
+    assert actions["words"] == ("stock", "PenSettings.page_new_words_book")
+    assert actions["history"] == ("stock", "PenSettings.page_history")
+    assert actions["settings"] == ("stock", "PenSettings.page_sys_settings")
+    assert actions["capture"] == ("capture", "0")
+    for kind, target in actions.values():
+        if kind == "stock":
+            assert target.removeprefix("PenSettings.") in STOCK_PAGES, target
+    assert "PenSettings.pageStack.pushPage(tile[9])" in home
+    assert 'PenSettings.pageStack.push(Qt.resolvedUrl("CapturePage.qml"))' in home
+
+
+def test_the_capture_page_asks_the_pen_and_never_the_stock_speech():
+    page = read("CapturePage.qml")
+
+    assert 'xhr.open("POST", "http://127.0.0.1:18791/capture", true)' in page
+    assert '"/replay"' in page and '"/stop-tts"' in page
+    assert "ttsManager.play(" not in page, "the pen speaks through capture_once.sh"
+    for shown in ["没有连上家里服务器", "没有拍到画面", "没有看清，请再拍一次", "超时了"]:
+        assert shown in page, shown
+    assert "PenSettings.pageStack.pop()" in page
+
+
+def test_the_helper_takes_one_frame_and_reads_it_aloud_offline(tmp_path):
+    script = UNIFIED / "capture_once.sh"
+
+    subprocess.run(["sh", "-n", str(script)], check=True)
+    text = script.read_text(encoding="utf-8")
+    for kept in [
+        "/dev/video1",
+        "/sys/class/leds/camera-led/brightness",
+        "--stream-count=4",
+        "trap 'lamp_back' EXIT INT TERM HUP",
+        "/api/pen/read-photo",
+        "$(cfg api_token)",
+        "--tts-test",
+        '"camera_failed"',
+        '"offline"',
+    ]:
+        assert kept in text, kept
+
+
+def test_the_wrapper_boots_into_the_stock_app_with_the_hook_and_falls_back_without_it():
+    wrapper_path = ROOT / "pen-scripts" / "dicpen"
+    wrapper = wrapper_path.read_text(encoding="utf-8")
+
+    subprocess.run(["sh", "-n", str(wrapper_path)], check=True)
+    both_files = (
+        '[ -r "${VW_DIR}/unified/libqthook.so" ] && [ -r "${VW_DIR}/unified/CastleRoot.qml" ]'
+    )
+    assert f'if {both_files}; then\n    MODE="stock"' in wrapper
+    assert wrapper.count("launch_stock_dicpen") == 3, (
+        "defined once, for the first start and the restart"
+    )
+    assert "/oem/bin/dicpen >" not in wrapper and "/oem/bin/dicpen >>" not in wrapper
+    for variable in ["LD_PRELOAD=", "PEN_HUB_UNIFIED_QML=", "PEN_HUB_CAPTURE_CMD="]:
+        assert f'{variable}"${{VW_DIR}}/unified/' in wrapper, variable
+
+
+def test_the_hook_is_an_aarch64_linux_library():
+    magic = HOOK.read_bytes()[:20]
+    assert magic[:4] == b"\x7fELF" and magic[4] == 2, "64-bit ELF"
+    assert int.from_bytes(magic[18:20], "little") == 183, "EM_AARCH64"
+    assert int.from_bytes(magic[16:18], "little") == 3, "ET_DYN, a shared object"
+    assert b"_ZN21QQmlApplicationEngine4loadERK4QUrl" in HOOK.read_bytes()
+
+
+@pytest.mark.skipif(
+    not (shutil.which("clang") and list((Path.home() / ".rustup").rglob("rust-lld"))),
+    reason="needs Apple clang and rust-lld, the toolchain the hook is built with",
+)
+def test_the_committed_hook_is_what_the_committed_source_builds(tmp_path):
+    for name in ["qt_load_hook.c", "build.sh"]:
+        shutil.copy(UNIFIED / name, tmp_path / name)
+    built = subprocess.run([str(tmp_path / "build.sh")], capture_output=True, text=True, check=True)
+
+    assert "ELF 64-bit LSB shared object, ARM aarch64" in built.stdout
+    assert (tmp_path / "libqthook.so").read_bytes() == HOOK.read_bytes()
+
+
+def test_the_batch_carries_the_same_bytes_as_the_sources():
+    batch = ROOT / "pen-batches" / "unified-1"
+    for name in [
+        "libqthook.so",
+        "capture_once.sh",
+        "CastleRoot.qml",
+        "CastleHome.qml",
+        "CapturePage.qml",
+    ]:
+        assert (batch / name).read_bytes() == (UNIFIED / name).read_bytes(), name
+    assert (batch / "dicpen").read_bytes() == (ROOT / "pen-scripts" / "dicpen").read_bytes()
+
+    manifest = [
+        line.split("|")
+        for line in (batch / "manifest").read_text().splitlines()
+        if line and not line.startswith("#")
+    ]
+    targets = {path.strip(): mode.strip() for _, path, mode in manifest}
+    assert targets["/userdata/vibewand/unified/libqthook.so"] == "755"
+    assert targets["/userdata/vibewand/unified/capture_once.sh"] == "755"
+    assert targets["/userdata/system/dicpen"] == "755"
+    assert targets["/userdata/vibewand/dicpen"] == "755"
+    for path in targets:
+        assert path.startswith("/userdata/vibewand/unified/") or path.endswith("/dicpen"), path
+    assert "rm -rf /userdata/vibewand/unified" in (batch / "after-rollback.sh").read_text()

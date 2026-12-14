@@ -185,6 +185,7 @@ class Hub:
         self._router.add("POST", "/api/pen/lookups", self._api_pen_lookups_post)
         self._router.add("GET", "/api/pen/capture/wait", self._api_capture_wait)
         self._router.add("POST", "/api/pen/capture/*", self._api_capture_photo)
+        self._router.add("POST", "/api/pen/read-photo", self._api_read_photo)
         self._router.add("GET", "/api/words", self._api_words)
         self._router.add("GET", "/api/history", self._api_history)
         self._router.add("GET", "/api/words/export.csv", self._api_words_csv)
@@ -205,7 +206,7 @@ class Hub:
         agent: Agent | None = None,
         reader: PhotoToText | None = None,
     ) -> Hub:
-        from pen_hub.hermes import HermesAgent
+        from pen_hub.fallback import build_agent
 
         if asr is None:
             # Loading the model blocks for seconds, so build it off the loop
@@ -213,9 +214,7 @@ class Hub:
             asr = await asyncio.to_thread(_default_asr, settings)
         if reader is None:
             reader = await asyncio.to_thread(_default_reader)
-        hub = cls(
-            settings, asr=asr, agent=agent or HermesAgent.from_settings(settings), reader=reader
-        )
+        hub = cls(settings, asr=asr, agent=agent or build_agent(settings), reader=reader)
         loop = asyncio.get_running_loop()
         hub._tcp_server = await asyncio.start_server(
             hub._serve_pen, settings.bind_host, settings.tcp_port, limit=MAX_LINE_BYTES
@@ -582,6 +581,24 @@ class Hub:
             )
         look.arrive(request.body)
         return Response.json(200, {"ok": True, "chars": len(await look.text)})
+
+    async def _api_read_photo(self, request: Request) -> Response:
+        """Synchronous photo-to-text endpoint for the unified on-pen CapturePage:
+        takes one 640x480 NV12 frame and returns the cleaned reading directly."""
+        if len(request.body) != FRAME_BYTES:
+            return Response.json(
+                422, {"error": f"a photo is one NV12 frame of 640 by 480, {FRAME_BYTES} bytes"}
+            )
+        text = ""
+        if self._reader is not None:
+            try:
+                text = await self._reader.read(request.body)
+            except Exception:
+                log.warning("photo could not be read", exc_info=True)
+        text = text[: self.settings.capture_max_chars].strip()
+        if len(text) < capture.MIN_READ_CHARS:
+            return Response.json(200, {"ok": False, "text": "", "error": "empty"})
+        return Response.json(200, {"ok": True, "text": text})
 
     async def _api_readaloud(self, request: Request) -> Response:
         pushed = await self._readalouds.recent()

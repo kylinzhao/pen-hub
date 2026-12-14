@@ -90,6 +90,7 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `POST /api/pen/lookups` | Add the lookups the pen's own sync posts, in a batch. Answers `{"added": n, "known": m, "skipped": k}` |
 | `GET /api/pen/capture/wait` | The pen's helper asking for a photo to take. Held open for up to `capture_wait_s`, then `{"id": "..."}` when a capture is waiting, or 204 when none is |
 | `POST /api/pen/capture/<id>` | One NV12 frame of 640 by 480 for that capture, 460,800 bytes. Answers `{"ok": true, "chars": n}` with the characters read in it, or 410 once the capture is over |
+| `POST /api/pen/read-photo` | One NV12 frame of 640 by 480, 460,800 bytes, and the text read in it, in one request: ` {"ok": true, "text": "..."}` , or `{"ok": false, "text": "", "error": "empty"}`. The 识图朗读 page of the unified system uses it; 422 for any other size |
 | `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` and `/api/memos/` |
@@ -224,6 +225,10 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `hermes_api_key` | (empty) | Hermes' bearer token |
 | `hermes_model` | (empty) | The model name Hermes is asked for |
 | `hermes_session_id` | `pen-hub:main` | Sent as `X-Hermes-Session-Id` on every chat request, so that Hermes holds one conversation for the hub. Empty sends no header |
+| `fallback_base_url` | (empty) | Base URL of an Anthropic-Messages endpoint used when Hermes fails, returns nothing, or stalls past `fallback_after_s`. Requests go to `{fallback_base_url}/v1/messages`. Both `fallback_base_url` and `fallback_api_key` must be set to enable the fallback |
+| `fallback_api_key` | (empty) | Value sent in `x-api-key` to the fallback endpoint. While empty, only Hermes is asked |
+| `fallback_model` | `glm-4.5-air` | Model name sent to the fallback endpoint |
+| `fallback_after_s` | `12.0` | Seconds to wait on Hermes before failing over to the fallback when fallback is enabled. Capped at `turn_budget_s` for chat and 问百科, and at `translate_timeout_s` for 对话翻译 |
 | `turn_budget_s` | `28.0` | The one number that bounds a turn, from the question reaching the hub to the answer or the failure sentence leaving it. 28 keeps a turn under the 30 seconds a child waits (brief R3). The revival gateway's 问百科 waits the same number for Hermes |
 | `answer_prompt` | (the text in `config.py`) | The first message of every Hermes request: who is holding the pen, how short to answer (`{max_chars}` is replaced with `answer_max_chars`), and that the model never controls a device in the home |
 | `answer_max_chars` | `200` | The most an answer may run to, after Markdown and emoji are removed. A longer answer is cut after a sentence ender, and the same number fills `{max_chars}` in `answer_prompt` |
@@ -249,6 +254,37 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `capture_wait_s` | `30` | How long the helper's request for a photo to take is held open before it is answered that none is wanted |
 | `capture_timeout_s` | `12` | How long the hub waits for the photo once the screen asked, before the pen says 没有拍清楚，请再拍一次 |
 | `capture_max_chars` | `140` | The most of what the camera read that the pen says aloud. 140 is where the pen cuts speech by itself |
+
+## One system on the pen: the castle inside the stock app
+
+`pen-unified/` does away with the mode switch. The factory app `/oem/bin/dicpen`
+is started with `libqthook.so` preloaded. The hook answers the app's one
+`QQmlApplicationEngine::load(QUrl)` with `CastleRoot.qml`, which is the stock
+`main.qml` with its imports by absolute `qrc:` URL and the castle as the first
+page of the stock page stack. Nothing of the factory app changes on disk, and
+without the two environment variables the app runs as it always did.
+
+| Tile | What happens |
+| --- | --- |
+| 查词典, 对话翻译, AI 聊天 (问百科), 生词本, 历史记录, 设置 | `PenSettings.pageStack.pushPage(...)`: the stock page opens on the same stack, and its back button returns to the castle. No second process |
+| 识图朗读 | `CapturePage.qml` on the same stack. Its button asks `127.0.0.1:18791`, a small server in the hook, which runs `capture_once.sh`: the lamp goes on, `/dev/video1` gives four NV12 frames, the last one goes to `POST /api/pen/read-photo`, and the text comes back and is read aloud on the pen by `vibewandd --tts-test` |
+| 语音速记, 朗读 | Not in this system yet. The tile says so |
+
+`capture_once.sh` reads `api_url` and `api_token` from the pen's `config.json`,
+so it needs the hub, and the home server needs `POST /api/pen/read-photo`
+(release `f759f57` or later). Without a hub it says 没有连上家里服务器.
+
+- Build the hook on a Mac: `pen-unified/build.sh` (Apple clang with
+  `--target=aarch64-linux-gnu` and no headers, linked by rust-lld). The
+  committed `libqthook.so` is that build, and a test rebuilds it and compares.
+- Put it on the pen: `tools/pen_batch.sh plan unified-1`, then `check`, then
+  `apply`. The batch also replaces the wrapper, which then boots into the stock
+  app with the hook, and falls back to the wand launcher whenever
+  `/userdata/vibewand/unified/libqthook.so` or `CastleRoot.qml` is missing.
+  The hardware gestures still open the wand launcher.
+- Take it off: `tools/pen_batch.sh rollback unified-1`.
+
+Measured on the real pen on 2026-12-14, from RAM: `docs/verification.md`.
 
 ## The pen's function list
 
@@ -305,7 +341,9 @@ ports it bound. Ctrl-C or SIGTERM stops it with exit 0.
   `tiny` model.
 
 Hermes is found through the same three settings as the hub: `hermes_base_url`,
-`hermes_api_key` and `hermes_model`.
+`hermes_api_key` and `hermes_model`. When `fallback_base_url` and
+`fallback_api_key` are both set, both 问百科 and 对话翻译 fail over to that
+Anthropic-Messages endpoint when Hermes fails or stalls past `fallback_after_s`.
 
 ### Make the certificate set
 
@@ -334,6 +372,7 @@ hub sent that falls outside the contract.
 | `src/pen_hub/wav.py` | The WAV gate: the chunk table the pen's writer pads, and the shape the pen records |
 | `src/pen_hub/sensevoice.py` | The speech-to-text port on SenseVoiceSmall int8 |
 | `src/pen_hub/config.py` | Settings, overridable with `PEN_HUB_<FIELD>` |
+| `src/pen_hub/fallback.py` | Anthropic-Messages fallback adapter (`AnthropicAgent`), Hermes-first wrapper (`FallbackAgent`), and `build_agent` |
 | `src/pen_hub/records.py` | The lookup log on one JSONL file, and the word book and the history read from it |
 | `src/pen_hub/exports.py` | The word book, the history and the memos as CSV and as Excel |
 | `src/pen_hub/owner.py` | The owner's lock, which is the hash of the passphrase, the sessions a login opens, and the bound on guessing |
@@ -349,12 +388,13 @@ hub sent that falls outside the contract.
 | `src/pen_hub/revival.py` | `python -m pen_hub.revival`. Imports the vendored gateway and rebinds in it what must change |
 | `vendor/sogou-revival/` | Upstream's gateway, byte for byte. `UPSTREAM.md` holds the hashes. Never edited |
 | `scripts/fetch_sensevoice.py` | Downloads the model, verifying size and sha256 |
-| `sim/` | A simulated pen, a fake Hermes, a fake speech-to-text, a fake edge-tts and faster-whisper. Never imported by the hub |
+| `sim/` | A simulated pen, a fake Hermes, a fake Anthropic endpoint, a fake speech-to-text, a fake edge-tts and faster-whisper. Never imported by the hub |
 | `tests/fixtures/asr/` | Three WAVs written by the pen's writer tooling, junk chunks included |
 | `tests/fixtures/camera/` | One frame of the pen's camera with a line of Chinese and English in it, zlib-compressed |
 | `tests/contracts/` | The contract against cited upstream lines |
 | `tests/sim/` | The rig proving it can pass a good host and fail a bad one |
 | `tests/e2e/` | The requirements, each as a test that can pass or fail |
+| `pen-unified/` | The single system: `qt_load_hook.c` and its build, `CastleRoot.qml`, `CastleHome.qml`, `CapturePage.qml`, `capture_once.sh` |
 | `docs/brief.md` | The requirements and how to develop against them |
 | `docs/research/` | What was read and measured: pen protocol, revival gateway, Hermes, Home Assistant |
 

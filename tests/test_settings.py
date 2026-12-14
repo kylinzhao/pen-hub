@@ -52,3 +52,28 @@ def test_the_capture_settings_come_from_the_environment():
 
     assert (settings.capture_wait_s, settings.capture_timeout_s) == (5, 2)
     assert settings.capture_max_chars == 60
+
+
+def test_the_fallback_is_disabled_by_default_with_glm_model_and_12s_failover():
+    settings = Settings()
+
+    assert settings.fallback_base_url == ""
+    assert settings.fallback_api_key == ""
+    assert settings.fallback_model == "glm-4.5-air"
+    assert settings.fallback_after_s == 12.0
+
+
+def test_the_fallback_settings_come_from_the_environment_by_their_type():
+    settings = settings_from_env(
+        {
+            "PEN_HUB_FALLBACK_BASE_URL": "http://127.0.0.1:9000",
+            "PEN_HUB_FALLBACK_API_KEY": "fake-key-for-test",
+            "PEN_HUB_FALLBACK_MODEL": "glm-4.5-flash",
+            "PEN_HUB_FALLBACK_AFTER_S": "6.5",
+        }
+    )
+
+    assert settings.fallback_base_url == "http://127.0.0.1:9000"
+    assert settings.fallback_api_key == "fake-key-for-test"
+    assert settings.fallback_model == "glm-4.5-flash"
+    assert settings.fallback_after_s == 6.5
