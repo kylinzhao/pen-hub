@@ -40,9 +40,65 @@ KEY_REFUSED = frozenset({401, 403})
 # definition, so no proxy is used for it.
 _LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
+WEB_SEARCH_TOOL: dict[str, Any] = {
+    "name": "web_search",
+    "description": (
+        "联网搜索实时或最新信息（如今天天气、日期、新闻、实时价格等）。常识性百科问题不需要调用。"
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": "中文搜索关键词"},
+            "realtime": {
+                "type": "boolean",
+                "description": "天气、股价、金价等实时权威信息填 true",
+            },
+        },
+        "required": ["query"],
+    },
+}
+
+
+def wsa_search(
+    query: str,
+    *,
+    api_key: str,
+    base_url: str,
+    realtime: bool = False,
+    timeout_s: float = 12.0,
+) -> str:
+    """Query Tencent Yuanbao SearchPro and return the top four snippets as plain text.
+
+    `Response.Pages` is a list of JSON-encoded strings, so each item is decoded twice.
+    """
+    trust_env = urlsplit(base_url).hostname not in _LOOPBACK
+    body = {"Query": query, "Cnt": 10, "Mode": 1 if realtime else 0}
+    with httpx.Client(timeout=timeout_s, trust_env=trust_env) as client:
+        response = client.post(
+            base_url,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            content=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        )
+        response.raise_for_status()
+    raw_pages = response.json().get("Response", {}).get("Pages", [])
+    lines: list[str] = []
+    for raw in raw_pages[:4]:
+        item = json.loads(raw) if isinstance(raw, str) else raw
+        if not isinstance(item, dict):
+            continue
+        date = str(item.get("date") or "")
+        title = str(item.get("title") or "")
+        snippet = str(item.get("passage") or item.get("content") or "")[:180]
+        lines.append(f"[{date}] {title}: {snippet}")
+    return "\n".join(lines) or "没有查到结果"
+
 
 class AnthropicAgent:
-    """One blocking POST in a worker thread; failures surface as exceptions."""
+    """One blocking POST in a worker thread (or two when `web_search` is invoked);
+    failures surface as exceptions."""
 
     def __init__(
         self,
@@ -52,12 +108,16 @@ class AnthropicAgent:
         model: str,
         system_prompt: str,
         timeout_s: float,
+        wsa_api_key: str = "",
+        wsa_base_url: str = "https://api.wsa.cloud.tencent.com/SearchPro",
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
         self._model = model
         self._system_prompt = system_prompt
         self._timeout_s = timeout_s
+        self._wsa_api_key = wsa_api_key.strip()
+        self._wsa_base_url = wsa_base_url
         self._trust_env = urlsplit(self._base_url).hostname not in _LOOPBACK
 
     def ask(self, history: Sequence[ChatTurn], question: str) -> AsyncIterator[str]:
@@ -89,21 +149,52 @@ class AnthropicAgent:
         yield answer
 
     def _post(self, history: Sequence[ChatTurn], question: str) -> str:
-        carried = [{"role": turn.role, "content": turn.content} for turn in history]
-        body = {
-            "model": self._model,
-            "max_tokens": MAX_TOKENS,
-            "system": self._system_prompt,
-            "messages": [*carried, {"role": "user", "content": question}],
-        }
+        carried: list[dict[str, Any]] = [
+            {"role": turn.role, "content": turn.content} for turn in history
+        ]
+        messages: list[dict[str, Any]] = [*carried, {"role": "user", "content": question}]
         with httpx.Client(timeout=self._timeout_s, trust_env=self._trust_env) as client:
-            response = client.post(
-                f"{self._base_url}/v1/messages",
-                headers=self._headers() | {"Content-Type": "application/json"},
-                content=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-            )
-            response.raise_for_status()
-        return _answer_text(response.json())
+            for round_num in range(2):
+                body: dict[str, Any] = {
+                    "model": self._model,
+                    "max_tokens": MAX_TOKENS,
+                    "system": self._system_prompt,
+                    "messages": messages,
+                }
+                if self._wsa_api_key:
+                    body["tools"] = [WEB_SEARCH_TOOL]
+                response = client.post(
+                    f"{self._base_url}/v1/messages",
+                    headers=self._headers() | {"Content-Type": "application/json"},
+                    content=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+                )
+                response.raise_for_status()
+                payload = response.json()
+                tool_uses = _tool_uses(payload) if (self._wsa_api_key and round_num == 0) else []
+                if not tool_uses:
+                    return _answer_text(payload)
+                messages.append({"role": "assistant", "content": payload["content"]})
+                results = []
+                for call in tool_uses:
+                    inp = call.get("input") if isinstance(call.get("input"), dict) else {}
+                    query = str(inp.get("query") or question)
+                    realtime = bool(inp.get("realtime", False))
+                    try:
+                        found = wsa_search(
+                            query,
+                            api_key=self._wsa_api_key,
+                            base_url=self._wsa_base_url,
+                            realtime=realtime,
+                            timeout_s=min(12.0, self._timeout_s),
+                        )
+                    except Exception as error:
+                        log.warning("wsa web_search failed: %r", error)
+                        found = "搜索暂时不可用"
+                    results.append(
+                        {"type": "tool_result", "tool_use_id": call["id"], "content": found}
+                    )
+                messages.append({"role": "user", "content": results})
+        return ""
 
     def _headers(self) -> dict[str, str]:
         return {"x-api-key": self._api_key, "anthropic-version": ANTHROPIC_VERSION}
@@ -163,6 +254,7 @@ def build_agent(
     system_prompt: str | None = None,
     timeout_s: float | None = None,
     session_id: str | None = None,
+    allow_search: bool = True,
 ) -> Agent:
     """The agent the hub and the gateway ask. An argument left out is what the
     chat uses (HermesAgent.from_settings). Without `fallback_base_url` and
@@ -188,9 +280,25 @@ def build_agent(
             model=settings.fallback_model,
             system_prompt=prompt,
             timeout_s=budget_s,
+            wsa_api_key=settings.wsa_api_key.strip() if allow_search else "",
+            wsa_base_url=settings.wsa_base_url,
         ),
         budget_s=budget_s,
     )
+
+
+def _tool_uses(payload: Any) -> list[dict[str, Any]]:
+    blocks = payload.get("content") if isinstance(payload, dict) else None
+    if not isinstance(blocks, list):
+        return []
+    return [
+        b
+        for b in blocks
+        if isinstance(b, dict)
+        and b.get("type") == "tool_use"
+        and b.get("name") == "web_search"
+        and isinstance(b.get("id"), str)
+    ]
 
 
 def _answer_text(payload: Any) -> str:

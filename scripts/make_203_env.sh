@@ -16,6 +16,7 @@ set -euo pipefail
 KEY_FILE="${PEN_HUB_HERMES_KEY_FILE:-$HOME/SynologyDrive/secrets/xiaosi-api-access.txt}"
 OUT="${1:-/Users/zhaoliang/guazi/work/sogou-wand/.audit/203/env}"
 GLM_ENV="$(dirname "$OUT")/glm-direct.env"
+WSA_ENV="$(dirname "$OUT")/wsa-search.env"
 
 key=$(sed -n 's/^API密钥[:：][[:space:]]*//p' "$KEY_FILE" | head -1 | tr -d '[:space:]')
 [ -n "$key" ] || { echo "no line starting with API密钥: in $KEY_FILE" >&2; exit 1; }
@@ -57,6 +58,14 @@ if [ "${#fallback_sources[@]}" -gt 0 ]; then
     }
   ' "${fallback_sources[@]}" >>"$tmp"
 fi
+
+# Preserve PEN_HUB_WSA_API_KEY in OUT, or fill it from sibling wsa-search.env.
+wsa_line=$(sed -n '/^PEN_HUB_WSA_API_KEY=/p' "$OUT" 2>/dev/null | head -1 || true)
+if [ -z "$wsa_line" ] && [ -r "$WSA_ENV" ]; then
+  wsa_val=$(sed -n 's/^TENCENTCLOUD_WSA_APIKEY=//p' "$WSA_ENV" 2>/dev/null | head -1 || true)
+  [ -n "$wsa_val" ] && wsa_line="PEN_HUB_WSA_API_KEY=$wsa_val"
+fi
+[ -n "$wsa_line" ] && printf '%s\n' "$wsa_line" >>"$tmp"
 
 mkdir -p "$(dirname "$OUT")"
 mv -f "$tmp" "$OUT"

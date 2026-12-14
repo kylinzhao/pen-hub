@@ -171,6 +171,7 @@ async def translate_zhiyin_text(text: str, source_lang: str, target_lang: str) -
         # Stateless on purpose: sharing the chat session made Hermes answer the
         # child in Chinese instead of translating (measured 2026-12-14).
         session_id="",
+        allow_search=False,
     )
     translated = await _answered_by(agent, source_text)
     return (translated or "").strip().strip('"') or failure_text(target_lang)

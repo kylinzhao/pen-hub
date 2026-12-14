@@ -37,6 +37,11 @@ class Settings:
     fallback_api_key: str = ""
     fallback_model: str = "glm-4.5-air"
     fallback_after_s: float = 12.0
+    # Optional Tencent Yuanbao SearchPro key. When set alongside the Anthropic
+    # fallback, Q&A fallback requests expose a `web_search` tool so live facts
+    # (weather, dates, news) still work when Hermes is unavailable.
+    wsa_api_key: str = ""
+    wsa_base_url: str = "https://api.wsa.cloud.tencent.com/SearchPro"
 
     # Sent as the system message of every request. Hermes answers in its own
     # persona unless told who it is talking to (brief section 3 and section 5:

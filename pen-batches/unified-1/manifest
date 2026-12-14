@@ -1,6 +1,7 @@
 # file in this directory | path on the pen | mode
 libqthook.so | /userdata/vibewand/unified/libqthook.so | 755
 capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755
+ask_once.sh | /userdata/vibewand/unified/ask_once.sh | 755
 CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 CapturePage.qml | /userdata/vibewand/unified/CapturePage.qml | 644
