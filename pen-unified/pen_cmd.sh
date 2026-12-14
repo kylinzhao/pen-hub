@@ -9,6 +9,7 @@
 #   voice-start | voice-ask | voice-memo   voice_once.sh (the pen's microphone)
 #   readaloud                       readaloud_once.sh: newest pushed texts
 #   readaloud-read                  readaloud_once.sh: speak one pushed text
+#   rec-*                           recorder_once.sh (录音笔: start, stop, state, list, delete, share-on, share-off)
 #   stop-tts                        silence the pen
 set -u
 
@@ -40,6 +41,9 @@ case "$verb" in
         ;;
     readaloud-read)
         exec "$UNIFIED/readaloud_once.sh" read
+        ;;
+    rec-*)
+        exec "$UNIFIED/recorder_once.sh" "$verb"
         ;;
     stop-tts)
         killall -q aplay 2>/dev/null || true

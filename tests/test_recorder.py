@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_unified import UNIFIED
+from tests.test_unified import ES6, UNIFIED
 
 HELPER = UNIFIED / "recorder_once.sh"
 # What arecord made of 6.08 s of speech on the pen: 24,336 bytes at 32 kbps.
@@ -453,6 +453,30 @@ def test_share_on_without_the_server_answers_no_server(pen):
 
 def test_an_unknown_verb_and_a_lost_disk_are_answered(pen, tmp_path):
     assert pen.run("rec-nothing") == {"ok": False, "error": "unknown_verb"}
-    (tmp_path / "file").write_text("a recordings directory cannot be made under this")
+    (tmp_path / "file").write_text("a recordings directory that cannot be made")
     lost = pen.run("rec-state", env={"REC_DIR": f"{tmp_path}/file/recordings"})
     assert lost == {"ok": False, "error": "no_disk"}
+
+
+def test_the_page_asks_the_pen_only_and_opens_from_a_pill_on_the_castle():
+    page = (UNIFIED / "RecorderPage.qml").read_text(encoding="utf-8")
+
+    assert not ES6.search(page)
+    assert "http://127.0.0.1:18791/" in page
+    assert "ttsManager.play(" not in page
+    assert "PenSettings.pageStack.pop()" in page
+    assert "hideStockStatusBar: true" in page
+
+    verbs = set(re.findall(r'"(rec-[a-z-]+)"', page))
+    assert verbs == {"rec-state", "rec-start", "rec-stop", "rec-share-on", "rec-share-off"}
+    for verb in verbs:  # the hook takes [a-z0-9-], 23 characters at most
+        assert len(verb) <= 23 and re.fullmatch(r"[a-z0-9-]+", verb), verb
+    dispatcher = (UNIFIED / "pen_cmd.sh").read_text(encoding="utf-8")
+    assert 'rec-*)\n        exec "$UNIFIED/recorder_once.sh" "$verb"\n' in dispatcher
+
+    home = (UNIFIED / "CastleHome.qml").read_text(encoding="utf-8")
+    pill = home.index('Qt.resolvedUrl("RecorderPage.qml")')
+    assert 0 < pill < home.index("    Repeater {"), "the pill is declared before the tiles"
+    assert re.search(
+        r"Rectangle \{\n        x: 42\n        y: 3\n        width: 34\n        height: 15\n", home
+    ), "the pill sits beside the music pill, which starts at x: 4 and is 34 wide"
