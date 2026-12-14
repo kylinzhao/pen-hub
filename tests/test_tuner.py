@@ -572,3 +572,83 @@ def test_a_tuning_session_under_the_shell_of_the_pen(rig):
 
     assert rig.call("tuner-stop")[1] == {"ok": True}
     assert rig.running() == [] and rig.state() is None
+
+
+# The chord table (tuner.md 3.7): six majors, seven minors and five sevenths, the
+# first-position set of a grade-4 folk book, for the guitar and for the ukulele.
+CHORDS = [
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "A",
+    "Am",
+    "Bm",
+    "Cm",
+    "Dm",
+    "Em",
+    "Fm",
+    "Gm",
+    "C7",
+    "D7",
+    "E7",
+    "G7",
+    "A7",
+]
+OPEN = {"guitar": [40, 45, 50, 55, 59, 64], "ukulele": [67, 60, 64, 69]}  # E A D G B E; G C E A
+STEP = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10)}  # how far the notes sit from the root
+ROOT = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+# The shapes every chord book prints, as octave.md 4.5 names them.
+KNOWN = {
+    ("guitar", "C"): [-1, 3, 2, 0, 1, 0],
+    ("guitar", "E"): [0, 2, 2, 1, 0, 0],
+    ("guitar", "F"): [1, 3, 3, 2, 1, 1],
+    ("guitar", "Am"): [-1, 0, 2, 2, 1, 0],
+    ("ukulele", "C"): [0, 0, 0, 3],
+    ("ukulele", "G"): [0, 2, 3, 2],
+    ("ukulele", "Am"): [2, 0, 0, 0],
+    ("ukulele", "F"): [2, 0, 1, 0],
+}
+
+
+def test_the_chord_table_has_the_18_chords_for_the_guitar_and_for_the_ukulele():
+    rows = json.loads((UNIFIED / "data" / "chords.json").read_text(encoding="utf-8"))
+    assert sorted((row["name"], row["inst"]) for row in rows) == sorted(
+        (name, inst) for inst in ("guitar", "ukulele") for name in CHORDS
+    )
+    shapes = {(row["inst"], row["name"]): row for row in rows}
+    assert {key: shape["frets"] for key, shape in shapes.items() if key in KNOWN} == KNOWN
+
+    for row in rows:
+        where = (row["inst"], row["name"])
+        assert set(row) <= {"name", "inst", "frets", "fingers", "barre"}, where
+        frets, fingers = row["frets"], row["fingers"]
+        strings = OPEN[row["inst"]]
+        assert len(frets) == len(fingers) == len(strings), where
+        # From the lowest string to the highest: -1 muted, 0 open, 1 to 5 held.
+        assert all(-1 <= fret <= 5 for fret in frets), where
+        for fret, finger in zip(frets, fingers, strict=True):
+            assert (finger == 0) == (fret <= 0) and 0 <= finger <= 4, where
+
+        # A finger holds one fret, and more than one string only as the barre the row names.
+        held = {}
+        for fret, finger in zip(frets, fingers, strict=True):
+            if finger:
+                held.setdefault(finger, set()).add(fret)
+        for finger, at in held.items():
+            if len(at) > 1 or fingers.count(finger) > 1:
+                assert finger == 1 and at == {row["barre"]}, where
+        if "barre" in row:
+            assert held[1] == {row["barre"]} and fingers.count(1) >= 2, where
+
+        # Every string that sounds is a note of the chord, and its root and its
+        # third are among them; a seventh has its seventh.
+        root, kind = ROOT[row["name"][0]], row["name"][1:]
+        tones = {(root + step) % 12 for step in STEP[kind]}
+        sounding = {
+            (midi + fret) % 12 for midi, fret in zip(strings, frets, strict=True) if fret >= 0
+        }
+        assert sounding <= tones, (where, sounding, tones)
+        for step in (*STEP[kind][:2], *((10,) if kind == "7" else ())):
+            assert (root + step) % 12 in sounding, where
