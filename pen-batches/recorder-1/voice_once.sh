@@ -51,7 +51,10 @@ kind="${1:-voice-ask}"
 
 case "$kind" in
     voice-start)
-        killall -q arecord 2>/dev/null
+        if [ -f "$REC_PID" ]; then     # only this page's own arecord: the recorder has one too
+            kill "$(cat "$REC_PID" 2>/dev/null)" 2>/dev/null
+            rm -f "$REC_PID"
+        fi
         for p in $(ps -ef | awk '$9 == "--tts-test" || $10 ~ /speak_once[.]sh$/ {print $2}'); do
             kill "$p" 2>/dev/null || true
         done
@@ -68,7 +71,6 @@ if [ -f "$REC_PID" ]; then
     kill "$(cat "$REC_PID" 2>/dev/null)" 2>/dev/null
     rm -f "$REC_PID"
 fi
-killall -q arecord 2>/dev/null
 sleep 0.3
 if [ ! -s "$WAV" ] || [ "$(wc -c <"$WAV" | tr -d ' ')" -lt 5200 ]; then
     rm -f "$WAV"

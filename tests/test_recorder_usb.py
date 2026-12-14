@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import http.client
+import socket
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -44,6 +45,7 @@ class FakePen(AdbPen):
         self.recorder = True
         self.pulls: list[tuple[int, int]] = []  # (first page, pages) of every block asked for
         self.deleted: list[str] = []
+        self.synced = 0
         self.gone_after: int | None = None  # blocks served before the cable is pulled
         self.hold: threading.Event | None = None  # set by a test to let the second block go
 
@@ -60,6 +62,10 @@ class FakePen(AdbPen):
 
     def _free(self) -> int:
         return 500 * 1024 * 1024
+
+    def sync(self) -> None:
+        self.synced += 1
+        self.ping()
 
     def blocks(self, path: str, page: int, pages: int) -> bytes:
         self.ping()
@@ -124,6 +130,21 @@ def ask(server, method: str, path: str, *, headers=None, body=None) -> tuple[int
         conn.close()
     assert got[1].get("cache-control") == "no-store", got
     return got
+
+
+def raw(server, request: bytes):
+    """The bytes as written, on one connection. The answer, or None when it was closed."""
+    sock = socket.create_connection((server.host, server.port), timeout=10)
+    try:
+        sock.sendall(request)
+        response = http.client.HTTPResponse(sock)
+        try:
+            response.begin()
+            return response.status, dict(response.getheaders()), response.read()
+        except (ConnectionError, http.client.HTTPException):
+            return None
+    finally:
+        sock.close()
 
 
 def file(pen: FakePen, ident: str, data: bytes = DATA, *, name: str | None = None) -> None:
@@ -194,6 +215,33 @@ def test_the_first_bytes_reach_the_client_before_the_last_block_is_read(bridge):
     finally:
         conn.close()
     assert len(pen.pulls) == 7
+
+
+def test_a_list_first_asks_the_helper_so_a_recording_the_pen_died_inside_is_listed(bridge):
+    # That recording has its file and no line; only a call of the helper files it.
+    assert bridge.ask("GET", "api/list")[0] == 200
+
+    assert bridge.pen.synced == 1
+    assert bridge.ask("GET", "api/ping")[0] == 200
+    assert bridge.pen.synced == 1, "only a list pays for the call"
+
+
+@pytest.mark.parametrize(
+    "host", ["evil.example:8792", "pen-hub.test", "127.0.0.1.evil.example", "[::1]:8792"]
+)
+def test_a_page_that_reaches_the_bridge_under_another_name_is_refused(bridge, host):
+    # A name made to resolve to 127.0.0.1 would otherwise read the recordings.
+    got = raw(bridge, f"GET /api/list HTTP/1.1\r\nHost: {host}\r\n\r\n".encode())
+
+    assert got is not None
+    assert got[0::2] == (403, b'{"ok": false, "error": "forbidden_host"}')
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.1:{port}", "localhost:{port}"])
+def test_the_bridge_answers_its_own_addresses(bridge, host):
+    target = f"GET /api/ping HTTP/1.1\r\nHost: {host.format(port=bridge.port)}\r\n\r\n"
+
+    assert raw(bridge, target.encode())[0::2] == (200, b'{"ok":true}')
 
 
 def test_without_a_pen_the_list_says_so_and_so_does_a_pen_without_the_recorder(bridge):

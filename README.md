@@ -336,6 +336,9 @@ Two roads bring the recordings back. Both serve the same page
   pen's address, serves only under its eight-digit token, and stops by itself
   after fifteen quiet minutes.
 
+The pen has one microphone: while it records, AI 聊天 and 语音速记 cannot
+hear, and they no longer end a recording.
+
 Both go on the pen with the castle. `tools/pen_batch.sh check unified-1`
 records three seconds from RAM and asks the server from RAM before anything
 reaches flash, then `apply` writes it. Bluetooth was weighed and left out: the

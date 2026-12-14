@@ -33,6 +33,9 @@ SHARE_PORT="${SHARE_PORT:-80}"
 SHARE_IDLE="${SHARE_IDLE:-900}"
 SPACE_WATCH="${SPACE_WATCH:-10}"   # seconds between two looks at the room left
 PROC="${PROC:-/proc}"           # where a pid says which program it is
+PIDOF="${PIDOF:-pidof}"
+URANDOM="${URANDOM:-/dev/urandom}"   # the share token is not worked out from the clock
+SETTLE="${SETTLE:-0.3}"              # seconds before a start is believed: a busy microphone fails at once
 
 FRAME=144                      # bytes of one MP3 frame at 32 kbps and 16 kHz: less is no audio
 FREE_MIN=20480                 # KB left under which no recording starts, and one ends
@@ -46,12 +49,18 @@ STARTFILE="$WORK/rec.start"
 SHARE_PID="$WORK/share.pid"
 SHARE_IP="$WORK/share.ip"
 SHARE_TOKEN="$WORK/share.token"
+FILED_ID=""                          # the recording the prologue just filed, for rec-stop to report
 
 ARECORD_NAME="${ARECORD##*/}"
 LAME_NAME="${LAME##*/}"
 SHARE_NAME="${SHAREHTTPD##*/}"
 
 answer() { printf '%s\n' "$1"; exit 0; }
+stopped_by_itself() {   # what rec-stop answers when the recording ended just before the tap
+    [ -n "$FILED_ID" ] \
+        && answer "{\"ok\":true,\"id\":\"$FILED_ID\",\"dur\":$FILED_DUR,\"bytes\":$FILED_BYTES}"
+    answer '{"ok":false,"error":"not_recording"}'
+}
 alive() { kill -0 "$1" 2>/dev/null; }
 is_ours() {   # is_ours <pid> <program>: a live pid whose first word names our program.
               # A pid is reused once its process is gone; a stale file must never
@@ -113,10 +122,25 @@ adopt() {   # an .mp3 with no line (the pen died while recording) gets one from 
     return 0
 }
 
-sharing() { is_ours "$(cat "$SHARE_PID" 2>/dev/null)" "$SHARE_NAME"; }
+server_pids() {   # the share server by the pid this helper wrote down, and by its name:
+                   # a pid file that was lost must not leave a server nobody can stop
+    p=$(cat "$SHARE_PID" 2>/dev/null)
+    [ -n "$p" ] && printf '%s\n' "$p"
+    "$PIDOF" "$SHARE_NAME" 2>/dev/null
+    return 0
+}
+
+sharing() {
+    for p in $(server_pids); do
+        is_ours "$p" "$SHARE_NAME" && return 0
+    done
+    return 1
+}
 
 share_off() {
-    sharing && kill "$(cat "$SHARE_PID")" 2>/dev/null
+    for p in $(server_pids); do
+        is_ours "$p" "$SHARE_NAME" && kill "$p" 2>/dev/null
+    done
     rm -f "$SHARE_PID" "$SHARE_IP" "$SHARE_TOKEN"
     return 0
 }
@@ -130,17 +154,18 @@ share_on() {   # the server on the pen's Wi-Fi address: 0 it serves, 1 no addres
     [ -n "$ip" ] || return 1
     [ -x "$SHAREHTTPD" ] || return 2
     "$IW" dev wlan0 set power_save off >/dev/null 2>&1 || :
-    token=$(printf '%08d' $(( ( $(now) * 31 + $$ ) % 100000000 )))
+    token=$(printf '%08d' $(( $(head -c 4 "$URANDOM" | cksum | cut -d' ' -f1) % 100000000 )))
     printf '%s' "$ip" >"$SHARE_IP"
     printf '%s' "$token" >"$SHARE_TOKEN"
     ( trap '' HUP
       exec "$SHAREHTTPD" "$ip" "$SHARE_PORT" "$token" "$REC_DIR" "$SHARE_PAGE" "$SHARE_IDLE" ) \
         >/dev/null 2>&1 </dev/null &
-    printf '%s' "$!" >"$SHARE_PID"
-    i=0
-    while [ "$i" -lt 50 ] && ! sharing; do   # one that cannot bind is gone at once
-        sleep 0.02
-        i=$((i + 1))
+    printf '%s\n' "$!" >"$SHARE_PID"
+    # Up to five seconds of the clock, not a count of looks: on a busy pen each
+    # look costs four processes, and a count runs out before the server is up.
+    waited=$(now)
+    while [ "$(( $(now) - waited ))" -lt 5 ] && ! sharing; do
+        sleep 0.05
     done
     sharing || return 2
 }
@@ -167,7 +192,11 @@ mkdir -p "$REC_DIR" 2>/dev/null
 # after a reboot nothing is held, and the file speaks for itself.
 if ! recording; then
     if [ -s "$IDFILE" ]; then
-        file_recording "$(cat "$IDFILE")" "$(cat "$STARTFILE" 2>/dev/null)" || :
+        if file_recording "$(cat "$IDFILE")" "$(cat "$STARTFILE" 2>/dev/null)"; then
+            FILED_ID=$(cat "$IDFILE")   # it ended a moment ago by itself: rec-stop says it is kept
+            FILED_DUR=$DUR
+            FILED_BYTES=$BYTES
+        fi
     fi
     rm -f "$PIDFILE" "$IDFILE" "$STARTFILE"
     adopt
@@ -182,9 +211,7 @@ case "$kind" in
             sleep 1
             set -- $("$DATE" '+%Y%m%dT%H%M%S %s')
         done
-        printf '%s' "$2" >"$STARTFILE"
-        printf '%s' "$1" >"$IDFILE"
-        : >"$PIDFILE"
+        rm -f "$PIDFILE" "$IDFILE" "$STARTFILE"
         # Both ends of the pipeline ignore the hangup: under adb the shell that
         # started them is hung up when its call ends, and took the recording with it.
         sh -c 'trap "" HUP; echo $$ >"$1"; shift; exec "$@"' sh "$PIDFILE" "$ARECORD" \
@@ -192,17 +219,18 @@ case "$kind" in
           | sh -c 'trap "" HUP; exec "$@"' sh "$LAME" \
               -r -s 16 -m m -b 32 -S -t - "$REC_DIR/$1.mp3" >/dev/null 2>&1 &
         lame_pid=$!
-        i=0
-        while [ "$i" -lt 50 ] && ! read -r arecord_pid <"$PIDFILE"; do
+        waited=$(now)
+        while [ "$(( $(now) - waited ))" -lt 2 ] \
+              && ! is_ours "$(head -n 1 "$PIDFILE" 2>/dev/null)" "$ARECORD_NAME"; do
             sleep 0.02
-            i=$((i + 1))
         done
+        arecord_pid=$(head -n 1 "$PIDFILE" 2>/dev/null)
         printf '%s\n%s\n' "${arecord_pid:-}" "$lame_pid" >"$PIDFILE"
-        i=0
-        while [ "$i" -lt 50 ] && ! is_ours "${arecord_pid:-}" "$ARECORD_NAME"; do
-            sleep 0.02
-            i=$((i + 1))
-        done
+        # Only now is the recording known to every caller, by its arecord. Were
+        # its id and its start written first, another caller in the time it takes
+        # to exec would have seen no recording and tidied them away.
+        printf '%s' "$2" >"$STARTFILE"
+        printf '%s' "$1" >"$IDFILE"
         # The room left is watched while it records. Under FREE_MIN the recording
         # ends the way a stop ends it, and the next call files it.
         ( trap '' HUP
@@ -210,10 +238,18 @@ case "$kind" in
               [ "$(free_kb)" -ge "$FREE_MIN" ] || { kill "${arecord_pid:-}" 2>/dev/null; break; }
               sleep "$SPACE_WATCH"
           done ) >/dev/null 2>&1 </dev/null &
+        # arecord that cannot have the microphone, because a chat or a memo is
+        # recording, exits at once. That is said, not covered by an ok.
+        sleep "$SETTLE"
+        recording || {
+            is_ours "$lame_pid" "$LAME_NAME" && kill "$lame_pid" 2>/dev/null
+            rm -f "$PIDFILE" "$IDFILE" "$STARTFILE" "$REC_DIR/$1.mp3"
+            answer '{"ok":false,"error":"no_mic"}'
+        }
         answer "{\"ok\":true,\"id\":\"$1\",\"rec\":true}"
         ;;
     rec-stop)
-        recording || answer '{"ok":false,"error":"not_recording"}'
+        recording || stopped_by_itself
         set -- $(cat "$PIDFILE")
         is_ours "${1:-}" "$ARECORD_NAME" && kill "${1:-}" 2>/dev/null
         i=0

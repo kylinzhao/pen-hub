@@ -69,11 +69,16 @@ extern char **environ;
 #define SO_REUSEADDR 2
 #define SO_RCVTIMEO 20
 #define POLLIN 1
+#define POLLOUT 4
 #define WNOHANG 1
 #define SIGPIPE 13
 #define SIGTERM 15
 #define SIGCHLD 17
 #define EINTR 4
+#define EAGAIN 11
+#define F_GETFL 3
+#define F_SETFL 4
+#define O_NONBLOCK_X 04000
 #define SA_RESTORER 0x04000000
 #define CLOCK_MONOTONIC 1
 
@@ -219,6 +224,42 @@ static int s_eintr(long ready)
 /* aarch64 has no poll, only ppoll: the timeout is a timespec, not a count of
  * milliseconds. On the real pen the first build passed the count where the
  * kernel wanted an address, poll failed at once and the parent never accepted. */
+static int s_send_timeout(int fd, int seconds)
+{
+    struct timeval_x tv;
+    tv.sec = seconds;
+    tv.usec = 0;
+    return (int)sc(105, fd, SOL_SOCKET, 21 /* SO_SNDTIMEO */, (long)&tv, sizeof(tv), 0);
+}
+
+/* Whether the socket can take more, after at most `ms`: over 0 when it can. */
+/* A non-blocking socket, and back: a file is sent without ever waiting inside
+ * a write. */
+static int s_nonblock(int fd, int on)
+{
+    long flags = sc(25, fd, F_GETFL, 0, 0, 0, 0);
+    if (flags < 0)
+        return -1;
+    return (int)sc(25, fd, F_SETFL, on ? flags | O_NONBLOCK_X : flags & ~O_NONBLOCK_X, 0, 0, 0);
+}
+
+static int s_would_block(long wrote)
+{
+    return wrote == -EAGAIN;
+}
+
+static long s_wait_writable(int fd, int ms)
+{
+    struct pollfd_x p;
+    struct timespec_x ts;
+    p.fd = fd;
+    p.events = POLLOUT;
+    p.revents = 0;
+    ts.sec = ms / 1000;
+    ts.nsec = (i64)(ms % 1000) * 1000000;
+    return sc(73, (long)&p, 1, (long)&ts, 0, 0, 0);
+}
+
 static long s_poll(int fd, int ms)
 {
     struct pollfd_x p;
@@ -390,6 +431,38 @@ static int s_timeout(int fd, int seconds)
     return setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 }
 
+static int s_send_timeout(int fd, int seconds)
+{
+    struct timeval tv;
+    tv.tv_sec = seconds;
+    tv.tv_usec = 0;
+    return setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+}
+
+#define O_NONBLOCK_X 0x0004
+
+static int s_nonblock(int fd, int on)
+{
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0)
+        return -1;
+    return fcntl(fd, F_SETFL, on ? flags | O_NONBLOCK_X : flags & ~O_NONBLOCK_X);
+}
+
+static int s_would_block(long wrote)
+{
+    return wrote < 0 && errno == EAGAIN;
+}
+
+static long s_wait_writable(int fd, int ms)
+{
+    struct pollfd p;
+    p.fd = fd;
+    p.events = POLLOUT;
+    p.revents = 0;
+    return poll(&p, 1, ms);
+}
+
 static long s_poll(int fd, int ms)
 {
     struct pollfd p;
@@ -477,6 +550,9 @@ static void s_on_term(void (*handler)(int))
 #define NAME_MAX_X 255
 #define PATH_MAX_X 1024
 #define REQUEST_SECONDS 5000
+#ifndef STALL_SECONDS /* thirty on the pen; the tests build it short */
+#define STALL_SECONDS 30
+#endif
 #define WRONG_TOKEN_MS 1000
 #define POLL_MS 1000
 
@@ -927,6 +1003,48 @@ static void file_path(char *path, const char *name, u64 name_n)
     path[n + name_n] = 0;
 }
 
+/* The file's `length` bytes from `first`, a block at a time. The socket is made
+ * non-blocking for it, so a write never waits: a transfer that nobody reads any
+ * more is given up after STALL_SECONDS without a byte taken. A phone that fell
+ * asleep mid-file must not hold one of the twelve places until the network gives
+ * up on it, a quarter of an hour later. What was sent is the file's own start:
+ * a short transfer is cut, never padded. */
+static void send_stream(int cli, const char *path, u64 first, u64 length)
+{
+    int fd = s_open_read(path);
+    u64 left = length, at = first, moved = s_now_ms();
+
+    if (fd < 0)
+        return;
+    if (s_nonblock(cli, 1) == 0) {
+        while (left) {
+            u64 want = left < FILE_BUF ? left : FILE_BUF;
+            long got, sent;
+            if (s_wait_writable(cli, 1000) <= 0) {
+                if (s_now_ms() - moved >= (u64)STALL_SECONDS * 1000)
+                    break; /* nobody has taken a byte for thirty seconds */
+                continue;
+            }
+            if (s_lseek(fd, (i64)at, SEEK_SET) < 0)
+                break;
+            got = s_read(fd, g_file_buf, want);
+            if (got <= 0)
+                break; /* the file is short: the connection is cut */
+            sent = s_write(cli, g_file_buf, (u64)got);
+            if (sent < 0) {
+                if (!s_would_block(sent))
+                    break; /* gone */
+                continue;
+            }
+            at += (u64)sent;
+            left -= (u64)sent;
+            moved = s_now_ms();
+        }
+        s_nonblock(cli, 0);
+    }
+    s_close(fd);
+}
+
 /* GET or HEAD api/file/<id>: the MP3, whole or as the Range asks, named for a download. */
 static void send_file(int cli, int head_only, const char *id, u64 id_n, const char *range,
                       u64 range_n, int download)
@@ -982,25 +1100,7 @@ static void send_file(int cli, int head_only, const char *id, u64 id_n, const ch
     respond(cli, head_only, wanted == PART ? 206 : 200, "audio/mpeg", length, extra, 0);
     if (head_only || length == 0)
         return;
-    {
-        int fd = s_open_read(path);
-        u64 left = length;
-        if (fd < 0)
-            return;
-        if (first && s_lseek(fd, (i64)first, SEEK_SET) < 0) {
-            s_close(fd);
-            return;
-        }
-        while (left) {
-            long got = s_read(fd, g_file_buf, left < FILE_BUF ? left : FILE_BUF);
-            if (got <= 0)
-                break; /* the file is short: the connection is cut, never padded */
-            if (write_all(cli, g_file_buf, (u64)got) < 0)
-                break;
-            left -= (u64)got;
-        }
-        s_close(fd);
-    }
+    send_stream(cli, path, first, length);
 }
 
 /* Whether the helper is recording `id` now: it names it in <work>/rec.id, and
@@ -1151,7 +1251,10 @@ static void answer(int cli)
     u64 range_n = 0, query_n = 0, method_n, target_n;
     int is_get, is_head;
 
+    /* A request may take five seconds to arrive. A transfer may stall for
+     * thirty: see send_stream. The socket's own send timeout is set as well. */
     s_timeout(cli, REQUEST_SECONDS / 1000);
+    s_send_timeout(cli, STALL_SECONDS);
     while (!head_end) {
         /* The head ends at its first empty line: CRLF CRLF, or LF LF. */
         for (i = 1; i < len; i++)
@@ -1409,7 +1512,7 @@ int run(int argc, char **argv, char **envp)
     if (*envp && xlen(*envp + 5) < sizeof(g_work))
         memcpy(g_work, *envp + 5, xlen(*envp + 5) + 1);
     else
-        memcpy(g_work, "/tmp/vibewand-pen-cmd", 23);
+        memcpy(g_work, "/tmp/vibewand-pen-cmd", sizeof "/tmp/vibewand-pen-cmd");
 
     srv = s_socket();
     if (srv < 0)

@@ -286,10 +286,9 @@ def test_any_other_path_is_404_at_once(share, path):
 def test_a_header_name_in_lower_case_is_read(share):
     add(share, "a", DATA)
 
-    got = raw(
-        share,
-        f"GET {share.base}api/file/a HTTP/1.1\r\nHost: pen\r\nrange: bytes=5-9\r\n\r\n".encode(),
-    )
+    # Host: the bridge answers only its own address; the pen does not look.
+    request = f"GET {share.base}api/file/a HTTP/1.1\r\n"
+    got = raw(share, request.encode() + b"Host: 127.0.0.1\r\nrange: bytes=5-9\r\n\r\n")
 
     assert got is not None and got[0::2] == (206, DATA[5:10])
 

@@ -49,6 +49,9 @@ HELPER = os.environ.get("PEN_HUB_PEN_HELPER", "/userdata/vibewand/unified/record
 PAGE = 4096  # `dd` reads whole pages, so a block is a whole number of them
 BLOCK = 8 * PAGE  # 32 KB in one adb pull: under the size that wedges adbd
 ADB_TIMEOUT_S = 20.0
+# Only a page that came from this computer's own address is answered: a name
+# made to resolve to 127.0.0.1 would otherwise read the recordings from a site.
+OWN_HOST = re.compile(r"^(127\.0\.0\.1|localhost)(:\d+)?$")
 REMOTE = "/tmp/pen-recorder-block"  # the pen's copy of the block being pulled
 ID = re.compile(r"[A-Za-z0-9_-]+")
 UNSATISFIABLE = -1
@@ -175,6 +178,19 @@ class AdbPen:
             raise NoPen(f"the pen {self._serial} is not on adb ({state or 'no answer'})")
         if self.shell(f"test -x {HELPER} && echo yes").strip() != "yes":
             raise NoRecorder(f"{HELPER} is not on the pen")
+
+    def sync(self) -> None:
+        """One call of the helper before a list: it files a recording that ended
+        without a stop (the pen died while recording), which it does on any call.
+        A pen that cannot be asked is left to `listing` to say."""
+        try:
+            self.shell(f"sh {HELPER} rec-state >/dev/null 2>&1")
+        except PenGone:
+            pass
+
+    def listing_synced(self) -> dict:
+        self.sync()
+        return self.listing()
 
     def listing(self) -> dict:
         rows = parse_index(self.text(INDEX))
@@ -355,6 +371,8 @@ async def file(request: Request, pen: AdbPen) -> Response:
 def gate(request: Request) -> Response | None:
     """Answers what no route answers: 405 on a path that has other methods, else 404."""
     on_file = request.path.startswith("/api/file/") and request.method in FILE_METHODS
+    if not OWN_HOST.fullmatch(request.headers.get("host", "")):
+        return Response(403, json_bytes({"ok": False, "error": "forbidden_host"}))
     if (request.method, request.path) in ROUTES or (on_file and request.path != "/api/file/"):
         return None
     if on_file:
@@ -398,7 +416,9 @@ def build_router(pen: AdbPen, page: bytes) -> Router:
             if what == "ping":
                 return reply(request.method, 200, b'{"ok":true}')
             if what == "list":
-                return reply(request.method, 200, json_bytes(await asyncio.to_thread(pen.listing)))
+                return reply(
+                    request.method, 200, json_bytes(await asyncio.to_thread(pen.listing_synced))
+                )
             if what == "file":
                 return await file(request, pen)
             answer = await asyncio.to_thread(pen.delete, form_id(request.body))

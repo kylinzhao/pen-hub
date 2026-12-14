@@ -125,11 +125,13 @@ Item {
     }
 
     // The way into the recorder. The nine tiles fill the grid, so this small
-    // pill sits in the free strip at the top left and is declared before the
-    // tiles, on top of them.
+    // pill sits in the free strip at the top left, inside the 查词典 tile's
+    // area. It is declared before the tiles so both branches that add a pill
+    // merge cleanly, and a later sibling would take the tap first: z lifts it.
     Rectangle {
         x: 42
         y: 3
+        z: 1
         width: 34
         height: 15
         radius: 7
