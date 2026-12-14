@@ -540,6 +540,20 @@ SHOWN = {
         "BPM",
         "微调",
     ],
+    "OctaveDronePage.qml": [
+        "持续音",
+        "调",
+        "坦布拉",
+        "管风琴",
+        "弦乐",
+        "正弦",
+        "播放",
+        "停止",
+        "跟唱测一下",
+        "偏差",
+        "颤音",
+        "没有听到声音，再试一次",
+    ],
 }
 
 
@@ -576,6 +590,7 @@ def test_every_octave_page_is_javascript_5_on_the_page_skeleton():
         "OctaveFretPage.qml",
         "OctaveBeatPage.qml",
         "OctaveTapPage.qml",
+        "OctaveDronePage.qml",
     ],
 )
 def test_the_pages_show_what_the_design_shows(name):
@@ -875,3 +890,20 @@ def test_the_tap_estimator_locks_a_steady_tempo_and_starts_again_off_one(gaps, b
     got_bpm, got_locked, kept = json.loads(done.stdout)
     assert (got_bpm, got_locked) == (bpm, locked), done.stdout
     assert kept == kept_after, done.stdout
+
+
+def test_the_drone_page_holds_the_four_timbres_and_starts_the_engine_with_them():
+    page = page_text("OctaveDronePage.qml")
+
+    assert table("OctaveDronePage.qml", "timbres") == [
+        ["tanpura", "坦布拉"],
+        ["organ", "管风琴"],
+        ["string", "弦乐"],
+        ["sine", "正弦"],
+    ]
+    assert (
+        'JSON.stringify({tool: "drone", root: page.rootMidi + page.key, '
+        "timbre: page.timbres[page.timbre][0], a4: page.a4})"
+    ) in page
+    assert 'JSON.stringify({tool: "hold", a4: page.a4})' in page, "跟唱 listens the way 长音 does"
+    assert "readonly property int listenMs: 4000" in page
