@@ -88,3 +88,13 @@ async def test_an_empty_text_asks_nobody():
 
     assert heard == ""
     assert gateway.hermes.requests == []
+
+
+async def test_a_translation_never_joins_the_childs_chat_session():
+    """Measured on the home Hermes (2026-12-14): sending X-Hermes-Session-Id on
+    a translation reused the child's Q&A session and Hermes answered in Chinese
+    instead of translating."""
+    async with Gateway(hermes_session_id="pen-hub:main") as gateway:
+        await gateway.translate("今天天气真好", "zh-cmn-Hans-CN", "en-US")
+
+    assert "X-Hermes-Session-Id" not in gateway.hermes.headers[-1]
