@@ -9,12 +9,15 @@
 #
 #   tools/pen_render.sh pen-ui/Main.qml /tmp/home.png
 #   tools/pen_render.sh pen-ui/Main.qml /tmp/chat.png 'loader.item.page = "chat"'
+#   tools/pen_render.sh pen-ui/Main.qml /tmp/thinking.png \
+#     'loader.item.setDemoState("chat-thinking", 4500)'
 #
 # The javascript runs in Shot.qml's scope just before the grab; `loader.item`
 # is the page. The pen uses RAM only, and pulls the three files over Wi-Fi from
 # python3 -m http.server on port 9073. A page that needs the hub only comes
 # alive with the pen in wand mode: it talks to the daemon's WebSocket like the
-# real screen does.
+# real screen does. A page that loads pictures from an assets/ directory beside
+# its QML file gets that directory staged and fetched too, as assets/<name>.
 set -u
 
 ADB="${ADB:-$HOME/android-sdk/platform-tools/adb}"
@@ -43,6 +46,18 @@ cp "$HERE/Shot.qml" "$serve/Shot.qml"
 printf 'import QtQuick 2.7\n\nShot { setup: "%s"; saveTo: "/tmp/pen-render/out.png" }\n' \
   "$(printf '%s' "$JS" | sed 's/\\/\\\\/g; s/"/\\"/g')" >"$serve/go.qml"
 
+asset_names=""
+qml_dir="$(cd "$(dirname "$QML")" && pwd)"
+if [ -d "$qml_dir/assets" ]; then
+  mkdir -p "$serve/assets"
+  for a in "$qml_dir/assets"/*.png; do
+    [ -f "$a" ] || continue
+    bn="$(basename "$a")"
+    cp "$a" "$serve/assets/$bn"
+    asset_names="$asset_names $bn"
+  done
+fi
+
 out=$(sh_ "r=/tmp/pen-render; rm -rf \$r; mkdir -p \$r || exit 3
 fetch() {
   ping -c 1 -W 1 192.168.50.1 >/dev/null 2>&1
@@ -51,6 +66,12 @@ fetch() {
 for f in Page.qml Shot.qml go.qml; do
   fetch \"http://$MAC_IP:9073/pen-render/\$f\" \$r/\$f || { echo \"fetch \$f failed\"; exit 3; }
 done
+if [ -n \"$asset_names\" ]; then
+  mkdir -p \$r/assets || exit 3
+  for a in $asset_names; do
+    fetch \"http://$MAC_IP:9073/pen-render/assets/\$a\" \$r/assets/\$a || { echo \"fetch assets/\$a failed\"; exit 3; }
+  done
+fi
 cd \$r && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QMLSCENE_DEVICE=softwarecontext timeout 12 /usr/bin/qmlscene go.qml 2>&1 | head -20
 [ -s \$r/out.png ] && curl -4 -fsS -m 30 --data-binary @\$r/out.png \"http://$MAC_IP:$PULL_PORT/render.png\" >/dev/null
 rm -rf \$r; echo PEN-RENDER-DONE; exit")
