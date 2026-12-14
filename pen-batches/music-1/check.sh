@@ -83,7 +83,7 @@ fi
 # arecord and aplay by name, so the pen must be quiet: nothing else sounds.
 if ls "$b"/*_once.sh >/dev/null 2>&1 && arecord -L >/dev/null 2>&1; then
   rm -rf "$w"; mkdir -p "$w/work"
-  play() { WORK="$w/work" sh "$b/$1" "$2"; }
+  play() { WORK="$w/work" PENT="$b/pentools" sh "$b/$1" "$2"; }
   if [ -f "$b/tuner_once.sh" ]; then
     printf '%s\n' '{"mode":"guitar","tuning":"std","a4":440}' >"$w/work/tuner-start.in"
     a=$(play tuner_once.sh tuner-start)

@@ -168,6 +168,7 @@ wait_pids() { # wait_pids <group> <how many programs>
 }
 
 start_capture() { # the tool, then what pentools is told; the microphone feeds it
+    cap_tool="$1"
     rm -f "$WORK/octave-$1.json" "$WORK/octave-capture.pid"
     shift
     (
@@ -177,6 +178,20 @@ start_capture() { # the tool, then what pentools is told; the microphone feeds i
     ) >"$WORK/octave-capture.log" 2>&1 </dev/null &
     echo "w $!" >>"$WORK/octave-capture.pid"
     wait_pids capture 3
+    # The pen's microphone is one device, and a recorder that found it busy is
+    # gone in a few hundredths of a second (measured on the pen, 2026-12-15).
+    # The verb answers with the first frame, which comes about 200 ms after the
+    # start there; a recorder gone before any frame is no_mic.
+    cap_n=0
+    while [ "$cap_n" -lt 50 ]; do
+        [ -s "$WORK/octave-$cap_tool.json" ] && return 0
+        live_tag "$WORK/octave-capture.pid" p || break
+        sleep 0.02
+        cap_n=$((cap_n + 1))
+    done
+    live_tag "$WORK/octave-capture.pid" p && return 0
+    stop_group octave-capture
+    refuse no_mic
 }
 
 start_speaker() { # the group, a file for pentools' input (or -), pentools and its words

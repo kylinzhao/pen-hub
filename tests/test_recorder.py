@@ -530,8 +530,10 @@ def test_the_page_asks_the_pen_only_and_opens_from_a_pill_on_the_castle():
     pill = home.index('Qt.resolvedUrl("RecorderPage.qml")')
     assert 0 < pill < home.index("    Repeater {"), "the pill is declared before the tiles"
     assert re.search(
-        r"Rectangle \{\n        x: 42\n        y: 3\n        width: 34\n        height: 15\n", home
-    ), "the pill sits beside the music pill, which starts at x: 4 and is 34 wide"
+        r"Rectangle \{\n        x: 42\n        y: 3\n        z: 1\n"
+        r"        width: 34\n        height: 15\n",
+        home,
+    ), "beside the music pill (x: 4, 34 wide), and lifted: it sits inside the 查词典 tile"
 
 
 def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narrow():

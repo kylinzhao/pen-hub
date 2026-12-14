@@ -45,7 +45,7 @@ set -u
 
 UNIFIED="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-/tmp/vibewand-pen-cmd}"
-PENT="${PENT:-/userdata/vibewand/unified/pentools}"
+PENT="${PENT:-$UNIFIED/pentools}"
 ARECORD="${ARECORD:-arecord}"
 APLAY="${APLAY:-aplay}"
 STATE="$WORK/tuner.json"

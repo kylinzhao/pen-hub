@@ -68,6 +68,8 @@ if log:
 
 if role == "arecord":
     import math, struct
+    if os.environ.get("OCTAVE_STUB_NOMIC"):
+        sys.exit(1)  # the pen's microphone found busy: Device or resource busy
     rate = int(argv[argv.index("-r") + 1])
     chunk, hz, t = rate // 50, float(os.environ.get("OCTAVE_STUB_HZ", "220")), 0
     due = time.monotonic()
@@ -390,6 +392,22 @@ def test_the_microphone_hears_a_steady_tone_and_scores_a_held_note(octave):
 
     assert octave.pids("capture") == {} and octave.running() == []
     assert octave.state("octave-hold")["score"] == held["score"], "the last state keeps the score"
+
+
+def test_a_busy_microphone_is_said_at_once_and_nothing_is_left(octave):
+    # The pen's microphone is one device: an arecord that finds it busy is gone
+    # in a few hundredths of a second (measured on the pen, 2026-12-15).
+    octave.env["OCTAVE_STUB_NOMIC"] = "1"
+    started = time.monotonic()
+
+    assert octave.run("octave-start", {"tool": "hold", "a4": 440}) == {
+        "ok": False,
+        "error": "no_mic",
+    }
+
+    assert time.monotonic() - started < 2
+    assert octave.state("octave-hold") is None
+    assert octave.pids("capture") == {} and octave.running() == []
 
 
 def test_the_speaker_waits_for_the_microphone_to_let_go(octave):
