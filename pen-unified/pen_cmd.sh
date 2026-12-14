@@ -48,6 +48,7 @@ case "$verb" in
         done
         printf '{"ok":true}\n'
         ;;
+    octave-*) exec "$UNIFIED/octave_once.sh" "$verb" ;;
     *)
         printf '{"ok":false,"error":"unknown_verb"}\n'
         ;;

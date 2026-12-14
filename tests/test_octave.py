@@ -1,0 +1,443 @@
+"""OCTAVE, the music toolbox of the music room (docs/research/plays/octave.md).
+
+The pen is not here, so its helper runs on this Mac the way the hook runs it
+on the pen: `octave_once.sh <verb>` with the request body in `$WORK/<verb>.in`,
+and its tools from the environment as contract §3 says (`PENT`, `ARECORD`,
+`APLAY`, `WORK`). The microphone is a stand-in that sings a steady tone in real
+time, the speaker one that throws the sound away, and pentools is the committed
+sources built for this Mac when they are the 0.2 of contract §5 and a stand-in
+of that contract until they are. The pages cannot run here at all: their checks
+hold them to the kit, to JavaScript 5, to the strings the design shows, and to
+the verbs the dispatcher answers.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+UNIFIED = ROOT / "pen-unified"
+HELPER = UNIFIED / "octave_once.sh"
+USB_LIMIT = 49152  # tools/pen_batch.sh MAX_USB_BYTES
+ES6 = re.compile(r"\b(?:let|const)\s+\w|\)\s*=>|\b=>\s*\{|`[^`]*`")
+
+# The pen's tools, as stand-ins: one program, named by its first word.
+STUB = r"""
+import json, os, sys, time
+
+role, argv = sys.argv[1], sys.argv[2:]
+stdin, stdout = sys.stdin.buffer, sys.stdout.buffer
+
+
+def arg(name, default=None):
+    for a in argv:
+        if a.startswith(name + "="):
+            return a.split("=", 1)[1]
+    return default
+
+
+def put(path, obj):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f)
+    os.replace(tmp, path)
+
+
+def ctrl(path):
+    try:
+        with open(path) as f:
+            return dict(line.strip().split("=", 1) for line in f if "=" in line)
+    except OSError:
+        return {}
+
+
+log = os.environ.get("OCTAVE_STUB_LOG")
+if log:
+    with open(log, "a") as f:
+        f.write(role + " " + json.dumps(argv) + "\n")
+
+if role == "arecord":
+    import math, struct
+    rate = int(argv[argv.index("-r") + 1])
+    chunk, hz, t = rate // 50, float(os.environ.get("OCTAVE_STUB_HZ", "220")), 0
+    due = time.monotonic()
+    while True:
+        tone = [int(9000 * math.sin(2 * math.pi * hz * (t + i) / rate)) for i in range(chunk)]
+        stdout.write(b"".join(struct.pack("<h", s) for s in tone))
+        stdout.flush()
+        t += chunk
+        due += chunk / rate
+        rest = due - time.monotonic()
+        if rest > 0:
+            time.sleep(rest)
+elif role == "aplay":
+    while stdin.read(4096):
+        pass
+elif role == "pentools":
+    cmd = argv[:2]
+    if not cmd:
+        print(json.dumps({"ok": True, "pentools": "0.2"}))
+    elif cmd[:2] in (["analyz", "hold"], ["analyz", "range"]):
+        path, t, k = arg("o"), 0.0, 0
+        while True:
+            data = stdin.read(640)
+            if not data:
+                break
+            t += len(data) / 32000
+            k += 1
+            if k % 5 == 0:
+                st = {"seq": k, "t": round(t, 2), "on": 1, "f": 220.0, "midi": 57.0, "n": 57,
+                      "note": "A3", "cents": 3, "clar": 0.98, "rms": 0.2, "phase": "sing",
+                      "dur": round(t, 2), "off": 3, "wob": 4.2, "drift": -1.5, "vib_hz": 0.0,
+                      "vib": 0.0}
+                if t >= 2.0:
+                    st["score"], st["stars"] = 93, 3
+                st["track"] = [[round(t - j * 0.05, 2), 3] for j in range(min(120, k // 5))]
+                put(path, st)
+        st["phase"] = "done"
+        put(path, st)
+    elif cmd[0] == "scope":
+        path, t, k = arg("o"), 0.0, 0
+        while True:
+            data = stdin.read(800)
+            if not data:
+                break
+            t += len(data) / 32000
+            k += 1
+            put(path, {"seq": k, "t": round(t, 2), "on": 1, "note": "A4", "db": -20,
+                       "peakdb": -18, "b": [50] * 32, "p": [50] * 32, "w": [0] * 64,
+                       "c": [50] * 12, "root": "C", "minor": 0, "conf": 0.6, "cent": 0.5,
+                       "hit": k // 40, "h": [-20] * 80})
+    elif cmd[:2] == ["synth", "metro"]:
+        bpm = float(arg("bpm", 120))
+        beats, sub = int(arg("sig", "4/4").split("/")[0]), int(arg("sub", 1))
+        path, c, beat, bar, k = arg("o"), ctrl(arg("cfg")), -1, 1, 0
+        while c.get("stop") != "1":
+            time.sleep(60 / bpm)
+            beat, k = beat + 1, k + 1
+            if beat >= beats:
+                beat, bar = 0, bar + 1
+            put(path, {"seq": k, "beat": beat, "bar": bar, "beats": beats, "sub": sub,
+                       "bpm": bpm, "t": 0.0})
+            c = ctrl(arg("cfg"))
+    elif cmd[:2] == ["synth", "drone"]:
+        c = ctrl(arg("cfg"))
+        while c.get("stop") != "1":
+            time.sleep(0.25)
+            stdout.write(bytes(8000))
+            stdout.flush()
+            c = ctrl(arg("cfg"))
+    elif cmd[:2] == ["synth", "seq"]:
+        seq = json.loads(stdin.read())
+        end = max(s + d for s, _, d, _ in seq["events"])
+        stdout.write(bytes(2 * int(end * seq["rate"])))
+    else:
+        sys.exit(2)
+"""
+
+
+def engine(host: str, bin_dir: Path) -> str:
+    """pentools as contract §5 says: the Mac build when it is 0.2, else the stand-in."""
+    health = subprocess.run([host, "health"], capture_output=True, text=True, timeout=20)
+    try:
+        version = tuple(int(part) for part in json.loads(health.stdout)["pentools"].split("."))
+    except (ValueError, KeyError):
+        return str(bin_dir / "pentools")
+    return host if version >= (0, 2) else str(bin_dir / "pentools")
+
+
+class Toolbox:
+    """The helper, run the way the hook runs it: the body in its file, the answer on stdout."""
+
+    def __init__(self, env: dict[str, str], home: Path):
+        self.env, self.home = env, home
+        self.work = home / "work"
+
+    def run(self, verb: str, body: object = None) -> dict:
+        self.work.mkdir(exist_ok=True)
+        inbox = self.work / f"{verb}.in"
+        if body is None:
+            inbox.unlink(missing_ok=True)
+        else:
+            inbox.write_text(body if isinstance(body, str) else json.dumps(body))
+        done = subprocess.run(
+            ["sh", str(HELPER), verb], env=self.env, capture_output=True, text=True, timeout=30
+        )
+        assert done.returncode == 0, done.stderr
+        return json.loads(done.stdout)
+
+    def state(self, name: str) -> dict | None:
+        try:
+            return json.loads((self.work / f"{name}.json").read_text())
+        except (OSError, ValueError):
+            return None
+
+    def wait_state(self, name: str, until, timeout: float = 6.0) -> dict:
+        """The first state of `name` that `until` accepts."""
+        deadline = time.monotonic() + timeout
+        while True:
+            state = self.state(name)
+            if state and until(state):
+                return state
+            assert time.monotonic() < deadline, (name, state)
+            time.sleep(0.05)
+
+    def pids(self, group: str) -> dict[str, int]:
+        """A running group's programs by role, as the helper files them."""
+        try:
+            lines = (self.work / f"octave-{group}.pid").read_text().splitlines()
+        except OSError:
+            return {}
+        return {role: int(pid) for role, pid in (line.split() for line in lines if line.strip())}
+
+    def gone(self, pids: dict[str, int]) -> bool:
+        return not any(self.alive(pid) for pid in pids.values())
+
+    def running(self) -> list[str]:
+        """The processes of this test's own stand-ins and work directory, from ps."""
+        out = subprocess.run(
+            ["ps", "-axo", "pid=,args="], capture_output=True, text=True, timeout=20
+        )
+        return [line for line in out.stdout.splitlines() if str(self.home) in line]
+
+    def alive(self, pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        return True
+
+
+@pytest.fixture
+def octave(pentools_host, tmp_path) -> Toolbox:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "stub.py").write_text(STUB)
+    for name in ("arecord", "aplay", "pentools"):
+        stub = bin_dir / name
+        stub.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{bin_dir / "stub.py"}" {name} "$@"\n')
+        stub.chmod(0o755)
+    return Toolbox(
+        {
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "PENT": engine(pentools_host, bin_dir),
+            "ARECORD": str(bin_dir / "arecord"),
+            "APLAY": str(bin_dir / "aplay"),
+            "WORK": str(tmp_path / "work"),
+            "OCTAVE_DB": str(tmp_path / "octave" / "octave.db"),
+        },
+        tmp_path,
+    )
+
+
+def test_the_db_keeps_what_the_pages_save_and_answers_null_for_a_missing_key(octave):
+    saved = {
+        "home_last": "scale",
+        "beat_bpm": 100,
+        "settings": {"a4": 440, "naming": "auto"},
+        "hold_hist": [{"note": "A3", "score": 93}],
+        "chord_style": "strum",
+    }
+    assert octave.run("octave-db", {"set": saved}) == {"ok": True}
+    assert octave.run("octave-db", {"set": {"home_last": "beat"}}) == {"ok": True}
+
+    got = octave.run(
+        "octave-db",
+        {"get": ["home_last", "hold_hist", "settings", "beat_bpm", "chord_style", "never_saved"]},
+    )
+
+    assert got == {"ok": True, "values": {**saved, "home_last": "beat", "never_saved": None}}
+
+
+@pytest.mark.parametrize(
+    "body,error",
+    [
+        ({"set": {"ear 音程": 1}}, "bad_key"),
+        ({"set": {"x" * 41: 1}}, "bad_key"),
+        ({"set": {"big": "0" * 6001}}, "too_big"),
+        ({"set": [1, 2]}, "bad_body"),
+        ({"get": {"a": 1}}, "bad_body"),
+        ("not json", "bad_body"),
+    ],
+)
+def test_the_db_refuses_what_its_pages_never_send(octave, body, error):
+    assert octave.run("octave-db", body) == {"ok": False, "error": error}
+
+
+def test_a_sequence_plays_at_once_and_says_when_it_ended(octave):
+    events = [[0, 60, 0.3, 0.9], [0.3, 64, 0.3, 0.9], [0.6, 67, 0.3, 0.9], [0.9, 72, 0.6, 0.9]]
+    started = time.monotonic()
+    answer = octave.run("octave-play", {"events": events, "wave": "piano"})
+
+    assert answer["ok"] is True and isinstance(answer["t0"], int)
+    assert time.monotonic() - started < 3, (
+        "the answer does not wait for the sound (three seconds on a loaded Mac)"
+    )
+    assert octave.state("octave-play") == {"done": False, "t0": answer["t0"]}
+    seq = json.loads((octave.work / "octave-play.seq").read_text())
+    assert seq == {"rate": 16000, "wave": "piano", "gain": 0.9, "events": events}
+    done = octave.wait_state("octave-play", lambda s: s["done"])
+    assert done == {"done": True, "t0": answer["t0"]}
+    assert octave.running() == []
+
+
+def test_a_stopped_sequence_is_done_under_its_own_t0(octave):
+    events = [[0, 60, 20, 0.9]]
+    first = octave.run("octave-play", {"events": events, "wave": "sine"})
+    assert octave.run("octave-stop", {"what": "play"}) == {"ok": True}
+    assert octave.state("octave-play") == {"done": True, "t0": first["t0"]}
+
+    second = octave.run("octave-play", {"events": events, "wave": "sine"})
+
+    assert second["t0"] > first["t0"]
+    deadline = time.monotonic() + 8
+    state = octave.state("octave-play")
+    while not state["done"] and time.monotonic() < deadline:
+        assert state["t0"] == second["t0"], "the first run's end never stands for the second"
+        time.sleep(0.02)
+        state = octave.state("octave-play")
+    assert state == {"done": True, "t0": second["t0"]}, "the second run ends by itself"
+    assert octave.pids("play") == {} and octave.running() == []
+
+
+@pytest.mark.parametrize(
+    "body,error",
+    [
+        ({"events": [[0, 60, 0.3, 0.9]] * 513, "wave": "piano"}, "too_many"),
+        ({"events": [[0, 60, 0.3]], "wave": "piano"}, "bad_events"),
+        ({"events": [[0, "60", 0.3, 0.9]], "wave": "piano"}, "bad_events"),
+        ({"events": [[0, 60, 0.3, 0.9]], "wave": "brass"}, "bad_wave"),
+        ({"events": [[0, 60, 0.3, 0.9]]}, "bad_wave"),
+        ({"events": [[30, 60, 40, 0.9]], "wave": "piano"}, "bad_events"),
+        ({"events": [[0, 60, 0.3, 0.9, 1]], "wave": "piano"}, "bad_events"),
+        ({"events": [[0, 60, 0.3, 0.9]], "wave": "piano", "a4": 300}, "bad_a4"),
+        ({}, "bad_wave"),
+    ],
+)
+def test_a_sequence_the_engine_would_not_take_is_refused_and_never_started(octave, body, error):
+    assert octave.run("octave-play", body) == {"ok": False, "error": error}
+    assert octave.pids("play") == {} and octave.state("octave-play") is None
+
+
+def test_the_metronome_and_the_drone_start_at_once_take_turns_and_stop_clean(octave):
+    started = time.monotonic()
+    first = octave.run("octave-start", {"tool": "metro", "bpm": 240, "sig": "7/8", "sub": 2})
+
+    assert first["ok"] is True and time.monotonic() - started < 3
+    metro = octave.wait_state("octave-metro", lambda s: s["seq"] >= 2)
+    assert (metro["bpm"], metro["beats"], metro["sub"]) == (240, 7, 2)
+    old = octave.pids("metro")
+    assert set(old) == {"s", "a", "w"}, "the engine, the speaker and the shell that holds them"
+
+    again = octave.run("octave-start", {"tool": "metro", "bpm": 240, "sig": "7/8", "sub": 2})
+
+    assert again["ok"] is True and again["t0"] >= first["t0"]
+    new = octave.pids("metro")
+    assert set(new) == {"s", "a", "w"} and not set(new.values()) & set(old.values()), (
+        "twice is once again, not two"
+    )
+    assert octave.gone(old), "the first metronome is gone, and the shell that held it"
+
+    drone = octave.run("octave-start", {"tool": "drone", "root": 55, "timbre": "organ"})
+
+    assert drone["ok"] is True
+    assert octave.pids("metro") == {} and set(octave.pids("drone")) == {"s", "a", "w"}, (
+        "the speaker changed hands"
+    )
+    assert octave.state("octave-drone") == {"on": 1, "root": 55, "timbre": "organ"}
+    running = octave.pids("drone")
+    assert len(octave.running()) == 2, "ps sees the drone's engine and its speaker"
+
+    assert octave.run("octave-stop", {"what": "all"}) == {"ok": True}
+
+    assert octave.gone(running) and octave.running() == [], "nothing of it is left"
+    assert octave.state("octave-drone") == {"on": 0}
+
+
+def test_the_microphone_hears_a_steady_tone_and_scores_a_held_note(octave):
+    started = time.monotonic()
+    answer = octave.run("octave-start", {"tool": "hold", "a4": 440})
+
+    assert answer["ok"] is True and time.monotonic() - started < 3
+    singing = octave.wait_state("octave-hold", lambda s: s["phase"] == "sing", timeout=4.0)
+    assert singing["note"] == "A3", "220 Hz, the tone the stand-in sings"
+    time.sleep(max(0.0, started + 2.6 - time.monotonic()))
+    held = octave.wait_state("octave-hold", lambda s: "score" in s, timeout=2.0)
+    assert isinstance(held["score"], int) and 0 <= held["score"] <= 100 and held["phase"] == "sing"
+
+    assert octave.run("octave-stop", {"what": "capture"}) == {"ok": True}
+
+    assert octave.pids("capture") == {} and octave.running() == []
+    assert octave.state("octave-hold")["score"] == held["score"], "the last state keeps the score"
+
+
+def test_the_speaker_waits_for_the_microphone_to_let_go(octave):
+    assert octave.run("octave-start", {"tool": "scope", "gain": 3})["ok"] is True
+    octave.wait_state("octave-scope", lambda s: s["seq"] >= 2)
+
+    started = time.monotonic()
+    answer = octave.run("octave-start", {"tool": "metro", "bpm": 200})
+
+    assert answer["ok"] is True
+    assert time.monotonic() - started >= 0.25, (
+        "the pen needs 0.3 s between its microphone and its speaker"
+    )
+    assert octave.pids("capture") == {} and set(octave.pids("metro")) == {"s", "a", "w"}
+    assert octave.run("octave-stop", {"what": "all"}) == {"ok": True}
+    assert octave.running() == []
+
+
+@pytest.mark.parametrize(
+    "body,error",
+    [
+        ({"tool": "orchestra"}, "bad_tool"),
+        ({}, "bad_tool"),
+        ({"tool": "metro", "bpm": 19}, "bad_bpm"),
+        ({"tool": "metro", "bpm": "fast"}, "bad_bpm"),
+        ({"tool": "metro", "sig": "4/3"}, "bad_sig"),
+        ({"tool": "metro", "sub": 5}, "bad_sub"),
+        ({"tool": "metro", "bpm": "120;id"}, "bad_bpm"),
+        ({"tool": "drone", "root": 99}, "bad_root"),
+        ({"tool": "drone", "timbre": "kazoo"}, "bad_timbre"),
+        ({"tool": "scope", "gain": 31}, "bad_gain"),
+        ({"tool": "hold", "a4": 300}, "bad_a4"),
+    ],
+)
+def test_a_start_the_pen_could_not_honour_is_refused_and_starts_nothing(octave, body, error):
+    assert octave.run("octave-start", body) == {"ok": False, "error": error}
+    assert octave.running() == []
+    assert [group for group in ("capture", "metro", "drone", "play") if octave.pids(group)] == []
+
+
+def test_stopping_what_does_not_run_is_fine_and_an_unknown_what_is_refused(octave):
+    assert octave.run("octave-stop", {"what": "all"}) == {"ok": True}
+    assert octave.run("octave-stop") == {"ok": True}
+    assert octave.run("octave-stop", {"what": "tuner"}) == {"ok": False, "error": "bad_what"}
+    assert octave.run("octave-tune") == {"ok": False, "error": "bad_verb"}
+
+
+def test_the_helper_is_posix_shell_and_the_dispatcher_hands_it_its_verbs():
+    text = HELPER.read_text(encoding="utf-8")
+
+    subprocess.run(["sh", "-n", str(HELPER)], check=True)
+    if shutil.which("dash"):
+        subprocess.run(["dash", "-n", str(HELPER)], check=True)
+    assert not re.search(r"^\s*local\s", text, re.M), "busybox ash has no local"
+    assert not re.search(r"^\s*\w+=\(", text, re.M), "busybox ash has no arrays"
+    assert "$'" not in text
+    assert "killall curl" not in text and "killall -q curl" not in text
+    assert len(text.encode()) < USB_LIMIT
+
+    dispatcher = (UNIFIED / "pen_cmd.sh").read_text(encoding="utf-8")
+    line = 'octave-*) exec "$UNIFIED/octave_once.sh" "$verb" ;;'
+    assert line in dispatcher
+    assert dispatcher.index(line) < dispatcher.index("*)\n"), "the default case comes last"
