@@ -63,7 +63,7 @@ Item {
 
     property var seq: []
     property var marks: []
-    property int playT0: 0
+    property double playT0: 0
     property bool playing: false
     property int current: -1
     property int sounding: -1

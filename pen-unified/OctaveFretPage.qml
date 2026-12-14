@@ -59,7 +59,7 @@ Item {
     readonly property int fretsShown: 4
 
     property var seq: []
-    property int playT0: 0
+    property double playT0: 0
     property bool playing: false
     property int sounding: -1
     property real pulse: 0

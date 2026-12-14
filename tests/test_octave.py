@@ -516,6 +516,30 @@ SHOWN = {
         "省略五音",
         "品",
     ],
+    "OctaveBeatPage.qml": [
+        "节拍器",
+        "开始",
+        "停止",
+        "拍号",
+        "细分",
+        "四分",
+        "八分",
+        "三连",
+        "十六",
+        "BPM",
+        "2/4",
+        "12/8",
+    ],
+    "OctaveTapPage.qml": [
+        "敲测速度",
+        "敲键",
+        "拍手",
+        "敲 一下",
+        "交给节拍器",
+        "已锁定",
+        "BPM",
+        "微调",
+    ],
 }
 
 
@@ -545,7 +569,14 @@ def test_every_octave_page_is_javascript_5_on_the_page_skeleton():
 
 
 @pytest.mark.parametrize(
-    "name", ["OctaveScalePage.qml", "OctaveChordPage.qml", "OctaveFretPage.qml"]
+    "name",
+    [
+        "OctaveScalePage.qml",
+        "OctaveChordPage.qml",
+        "OctaveFretPage.qml",
+        "OctaveBeatPage.qml",
+        "OctaveTapPage.qml",
+    ],
 )
 def test_the_pages_show_what_the_design_shows(name):
     for shown in SHOWN[name]:
@@ -754,3 +785,93 @@ def test_the_fret_page_reads_the_baked_shapes_and_holds_the_fifteen_chords():
     assert 'Qt.resolvedUrl("data/fret_voicings.json")' in page
     assert "data/fret_voicings.json" in (ROOT / "scripts/bake_fret.py").read_text(encoding="utf-8")
     assert "JSON.parse" in page and 'hand === "left"' in page
+
+
+def test_the_beat_page_holds_the_signatures_and_the_subdivisions_of_the_design():
+    assert table("OctaveBeatPage.qml", "signatures") == {
+        "2/4": [2, [2, 0]],
+        "3/4": [3, [2, 0, 0]],
+        "4/4": [4, [2, 0, 1, 0]],
+        "5/4": [5, [2, 0, 0, 1, 0]],
+        "6/8": [2, [2, 2]],
+        "7/8": [7, [2, 0, 2, 0, 2, 0, 0]],
+        "12/8": [4, [2, 2, 2, 2]],
+    }
+    assert table("OctaveBeatPage.qml", "signatureNames") == [
+        "2/4",
+        "3/4",
+        "4/4",
+        "5/4",
+        "6/8",
+        "7/8",
+        "12/8",
+    ]
+    assert table("OctaveBeatPage.qml", "subdivisions") == [
+        [1, "四分"],
+        [2, "八分"],
+        [3, "三连"],
+        [4, "十六"],
+    ]
+    beat = page_text("OctaveBeatPage.qml")
+    assert "Math.max(20, Math.min(300, page.bpm + delta))" in beat, "20 to 300 BPM"
+    assert "page.signatures[page.sig][1]" in beat, "the accents drive the pills"
+    assert 'JSON.stringify({tool: "metro", bpm: page.bpm, sig: page.sig, sub: page.sub})' in beat
+
+
+def test_the_tap_page_hands_its_tempo_to_the_metronome_page():
+    tap = page_text("OctaveTapPage.qml")
+    beat = page_text("OctaveBeatPage.qml")
+
+    assert "property int startBpm: 0" in beat and "page.bpm = page.startBpm" in beat
+    assert (
+        'PenSettings.pageStack.push(Qt.resolvedUrl("OctaveBeatPage.qml"), '
+        '{"startBpm": Math.round(page.shown())})' in tap
+    )
+    assert "beat_bpm: page.shown()" in tap
+    assert 'JSON.stringify({tool: "tap"})' in tap and 'Kit.readState("octave-tap"' in tap
+
+
+def page_functions(name: str, wanted: tuple[str, ...]) -> str:
+    """Functions of a page as JavaScript 5 text, to run outside QML."""
+    text = page_text(name)
+    out = []
+    for function in wanted:
+        found = re.search(rf"\n    function {function}\([^)]*\) {{.*?\n    \}}\n", text, re.S)
+        assert found, (name, function)
+        out.append(found.group(0))
+    return "".join(out)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node to run the page's JavaScript")
+@pytest.mark.parametrize(
+    "gaps,bpm,locked",
+    [
+        ([500] * 7, 120.0, True),  # eight taps at 120 BPM lock it
+        ([500, 600] * 4, 109.1, False),  # alternating: a tempo, no lock
+        ([500, 500, 800], 0, False),  # 60% off: the list starts again with that one
+        ([500, 500, 620], 120.0, False),  # 24% off: left out, the list stands
+        ([500, 500], 120.0, False),  # too few to lock
+    ],
+)
+def test_the_tap_estimator_locks_a_steady_tempo_and_starts_again_off_one(gaps, bpm, locked):
+    kept_after = 1 if gaps == [500, 500, 800] else min(len(gaps), 8)
+
+    script = (
+        "var page = {gaps: [], bpm: 0, stability: 0, locked: false, last: 0, glow: false};\n"
+        "function setLocked(v) { page.locked = v }\n"
+        "var idle = {restart: function() {}}, press = {restart: function() {}};\n"
+        + page_functions("OctaveTapPage.qml", ("median", "addGap", "measure"))
+        + "var at = 1000000;\n"
+        + "page.tap = function(t) {}\n"
+        "page.last = at;\n"
+        + "".join(f"at += {gap}; addGap({gap});\n" for gap in gaps)
+        + "console.log(JSON.stringify([Math.round(page.bpm * 10) / 10, "
+        "page.locked, page.gaps.length]));\n"
+    )
+    done = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, timeout=30, check=True
+    )
+
+    got_bpm, got_locked, kept = json.loads(done.stdout)
+    assert (got_bpm, got_locked) == (bpm, locked), done.stdout
+    assert kept == kept_after, done.stdout

@@ -48,7 +48,7 @@ Item {
     readonly property int stepMs: 330
 
     property var seq: []
-    property int playT0: 0
+    property double playT0: 0
     property bool playing: false
     property int sounding: -1
 
