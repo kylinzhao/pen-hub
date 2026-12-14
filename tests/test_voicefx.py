@@ -450,7 +450,7 @@ def test_the_dispatcher_routes_the_play_to_its_helper():
     subprocess.run(["sh", "-n", str(UNIFIED / "pen_cmd.sh")], check=True)
 
 
-def test_the_page_sends_only_verbs_the_helper_answers_and_the_helper_the_designs():
+def test_the_page_sends_the_seven_verbs_the_helper_answers_and_never_the_fallback():
     page, helper = read(PAGE), read(HELPER)
     sent = set(re.findall(r'(?:Kit\.post|send)\("([a-z-]+)"', page))
     answered = set()
