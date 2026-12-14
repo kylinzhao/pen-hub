@@ -72,3 +72,46 @@ if arecord -L >/dev/null 2>&1; then
 else
   echo "no arecord on this machine: microphone and player not checked"
 fi
+
+# The plays' helpers, from RAM, with the microphone and the speaker. They end
+# arecord and aplay by name, so the pen must be quiet: nothing else sounds.
+if ls "$b"/*_once.sh >/dev/null 2>&1 && arecord -L >/dev/null 2>&1; then
+  rm -rf "$w"; mkdir -p "$w/work"
+  play() { WORK="$w/work" sh "$b/$1" "$2"; }
+  if [ -f "$b/tuner_once.sh" ]; then
+    printf '%s\n' '{"mode":"guitar","tuning":"std","a4":440}' >"$w/work/tuner-start.in"
+    a=$(play tuner_once.sh tuner-start)
+    case "$a" in *'"ok":true'*) echo "the tuner's meter starts: $a" ;; *) echo "the tuner's meter did not start: $a"; exit 1 ;; esac
+    sleep 0.3
+    a=$(head -c 80 "$w/work/tuner.json" 2>/dev/null)
+    case "$a" in *'"seq"'*) echo "the tuner's meter writes frames: $a..." ;; *) echo "the tuner's meter wrote no frame: $a"; play tuner_once.sh tuner-stop >/dev/null; exit 1 ;; esac
+    a=$(play tuner_once.sh tuner-stop)
+    case "$a" in *'"ok":true'*) echo "the tuner stops: $a" ;; *) echo "the tuner did not stop: $a"; exit 1 ;; esac
+    printf '%s\n' '{"note":"A2","dur":1,"a4":440}' >"$w/work/tuner-tone.in"
+    a=$(play tuner_once.sh tuner-tone)
+    case "$a" in *'"ok":true'*) echo "the tuner's reference tone sounds: $a" ;; *) echo "tuner-tone said: $a"; exit 1 ;; esac
+    sleep 1.2
+    play tuner_once.sh tuner-stop >/dev/null
+  fi
+  if [ -f "$b/voicefx_once.sh" ]; then
+    printf '%s\n' '2' >"$w/work/vfx-start.in"
+    a=$(play voicefx_once.sh vfx-start)
+    case "$a" in *'"state":"recording"'*) echo "the voice changer records: $a" ;; *) echo "the voice changer did not record: $a"; exit 1 ;; esac
+    sleep 0.4
+    "$b/pentools" synth tone midi=69 dur=1.2 vol=0.5 | aplay -q -D default -f S16_LE -r 16000 -c 1 -t raw
+    a=$(play voicefx_once.sh vfx-stop)
+    case "$a" in *'"ok":true'*) echo "the voice changer keeps the take: $a" ;; *) echo "vfx-stop said: $a"; play voicefx_once.sh vfx-cleanup >/dev/null; exit 1 ;; esac
+    if [ -s "$w/work/vfx/rec.wav" ]; then
+      l=$("$b/pentools" level tail_ms=1500 <"$w/work/vfx/rec.wav" 2>/dev/null | sed -n 's/.*"level":\([0-9.]*\).*/\1/p')
+      echo "the microphone heard the speaker in the take: level $l of full scale"
+    fi
+    a=$(play voicefx_once.sh vfx-cleanup)
+    case "$a" in *'"ok":true'*) echo "the voice changer cleans up: $a" ;; *) echo "vfx-cleanup said: $a"; exit 1 ;; esac
+  fi
+  n=$(ps -ef | grep -E "[a]record|[a]play|[p]entools" | wc -l | tr -d ' ')
+  if [ "$n" -eq 0 ]; then echo "nothing of the plays is left running"; else
+    echo "$n of the recorder, the player or the engine are left running:"; ps -ef | grep -E "[a]record|[a]play|[p]entools" | cut -c1-120
+    rm -rf "$w"; exit 1
+  fi
+  rm -rf "$w"
+fi
