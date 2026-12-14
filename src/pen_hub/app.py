@@ -205,7 +205,7 @@ class Hub:
         agent: Agent | None = None,
         reader: PhotoToText | None = None,
     ) -> Hub:
-        from pen_hub.hermes import HermesAgent
+        from pen_hub.fallback import build_agent
 
         if asr is None:
             # Loading the model blocks for seconds, so build it off the loop
@@ -213,9 +213,7 @@ class Hub:
             asr = await asyncio.to_thread(_default_asr, settings)
         if reader is None:
             reader = await asyncio.to_thread(_default_reader)
-        hub = cls(
-            settings, asr=asr, agent=agent or HermesAgent.from_settings(settings), reader=reader
-        )
+        hub = cls(settings, asr=asr, agent=agent or build_agent(settings), reader=reader)
         loop = asyncio.get_running_loop()
         hub._tcp_server = await asyncio.start_server(
             hub._serve_pen, settings.bind_host, settings.tcp_port, limit=MAX_LINE_BYTES
