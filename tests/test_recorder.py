@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_unified import ES6, UNIFIED
+from tests.test_unified import ES6, ROOT, UNIFIED
 
 HELPER = UNIFIED / "recorder_once.sh"
 # What arecord made of 6.08 s of speech on the pen: 24,336 bytes at 32 kbps.
@@ -497,3 +497,24 @@ def test_the_page_asks_the_pen_only_and_opens_from_a_pill_on_the_castle():
     assert re.search(
         r"Rectangle \{\n        x: 42\n        y: 3\n        width: 34\n        height: 15\n", home
     ), "the pill sits beside the music pill, which starts at x: 4 and is 34 wide"
+
+
+def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narrow():
+    # The same bytes go on the pen, but `rollback recorder-1` gives back the castle
+    # home and the dispatcher of before and takes four files away; the single
+    # system stays, and the recordings on the pen are never touched.
+    batches = ROOT / "pen-batches"
+    mine, whole = batches / "recorder-1", batches / "unified-1"
+
+    lines = [line.split("|") for line in (mine / "manifest").read_text().splitlines() if line]
+    assert (mine / "manifest").read_bytes() == (whole / "manifest").read_bytes()
+    assert len(lines) == 19
+    for name, *_ in lines:
+        assert (mine / name.strip()).read_bytes() == (whole / name.strip()).read_bytes(), name
+    for name in ["recorder_once.sh", "sharehttpd", "RecorderPage.qml", "share-index.html"]:
+        assert f"| /userdata/vibewand/unified/{name} |" in (mine / "manifest").read_text()
+    assert (mine / "check.sh").read_bytes() == (whole / "check.sh").read_bytes()
+
+    after = (mine / "after-rollback.sh").read_text()
+    assert "recordings" not in after
+    assert "rm -rf" not in after

@@ -6,11 +6,15 @@ ask_once.sh | /userdata/vibewand/unified/ask_once.sh | 755
 voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
 speak_once.sh | /userdata/vibewand/unified/speak_once.sh | 755
 readaloud_once.sh | /userdata/vibewand/unified/readaloud_once.sh | 755
+recorder_once.sh | /userdata/vibewand/unified/recorder_once.sh | 755
+sharehttpd | /userdata/vibewand/unified/sharehttpd | 755
 CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 CapturePage.qml | /userdata/vibewand/unified/CapturePage.qml | 644
 ChatPage.qml | /userdata/vibewand/unified/ChatPage.qml | 644
 MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
 ReadaloudPage.qml | /userdata/vibewand/unified/ReadaloudPage.qml | 644
+RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
+share-index.html | /userdata/vibewand/unified/share-index.html | 644
 dicpen | /userdata/system/dicpen | 755
 dicpen | /userdata/vibewand/dicpen | 755

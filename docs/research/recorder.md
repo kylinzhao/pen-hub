@@ -68,11 +68,15 @@ pen's value as the default: `ARECORD`, `LAME`, `WORK`, `REC_DIR`, `UNIFIED`.
 | `rec-state` | | `{"ok":true,"rec":false,"sec":366,"count":3,"bytes":2906800,"free":504435712,"share":{"on":true,"url":"http://10.148.7.137/482913/"}}`. `sec` is how long the running recording has lasted, `count` and `bytes` the finished ones, `free` the free bytes of the recordings directory. `share` is `{"on":false}` when it is off, `{"on":false,"error":"no_wifi"}` when Wi‑Fi has no address. |
 | `rec-list` | | `{"ok":true,"count":N,"total_bytes":N,"free":N,"recordings":[{"id":"..","t":1797257453,"dur":366,"bytes":1468800}]}`, newest first, at most 60 of them (the hook answers at most 8 KB); `count` is the whole number. |
 | `rec-delete` | the id | Removes the file and the line. `{"ok":false,"error":"unknown_id"}` or `"recording"`. The id may also come as the second argument, which is how the bridge on the computer sends it. |
-| `rec-share-on` | | Starts `sharehttpd` (§4) on the IPv4 address of `wlan0`, port 80, with a fresh token of six digits, unless it runs there already with that address (then the same URL again). Answers the same `share` object as `rec-state`. Wi‑Fi power save is switched off first. |
-| `rec-share-off` | | Stops `sharehttpd`: `{"ok":true}`. |
+| `rec-share-on` | | Starts `sharehttpd` (§4) on the IPv4 address of `wlan0`, port 80, with a fresh token of six digits, unless it runs there already with that address (then the same URL again). Answers `{"ok":true,"share":{"on":true,"url":"http://<ip>/<token>/"}}`; with no address `{"ok":false,"error":"no_wifi","share":{"on":false,"error":"no_wifi"}}`, with no server on the pen `"no_server"`. Wi‑Fi power save is switched off first. |
+| `rec-share-off` | | Stops `sharehttpd`: `{"ok":true,"share":{"on":false}}`. |
 
 The helper is idempotent: a `rec-stop` with nothing running, or `rec-share-on`
-twice, leaves the pen in the state the second call asks for.
+twice, leaves the pen in the state the second call asks for. Both ends of its
+pipeline ignore the hangup: under adb the shell that ran `rec-start` is hung up
+when its call ends, and on the real pen a plain background recording died with
+it (2026-12-15 00:17). The hook's `popen` never hangs up, so this only shows
+through adb, which is how the pre-flight and the bridge reach the helper.
 
 `pen_cmd.sh` gets one line, in the alphabetical place of its prefix:
 `rec-*) exec "$UNIFIED/recorder_once.sh" "$verb" ;;`.
@@ -120,22 +124,29 @@ for the tests.
 - It exits with 0 when no connection has arrived and no child is alive for
   `idle-seconds` (900 by default), and on SIGTERM. Exit 2 on a wrong command
   line, 1 when it cannot bind.
-- It writes nothing, to a log or elsewhere. A file is read from the
-  recordings directory by the name in `index.tsv`, never by a name from the
-  URL.
+- It writes nothing, to a log or elsewhere, except when a phone deletes a
+  recording: then the table is replaced whole, through a temporary name and a
+  rename. A file is read from the recordings directory by the name in
+  `index.tsv`, never by a name from the URL.
+- It knows the recording that runs the way the helper leaves it, in the `WORK`
+  directory (`/tmp/vibewand-pen-cmd` unless the environment says otherwise):
+  `rec.id` names it, and it is running while `rec.pid` is not there yet or names
+  a live pid. Such a recording is refused with `{"ok":false,"error":"recording"}`.
 
 ### The computer's bridge: `python -m pen_hub.recorder_usb`
 
-A FastAPI app on `127.0.0.1:8792` only (`uv run python -m
-pen_hub.recorder_usb`, `--port` to move it), the hub's own stack. It finds the
-pen through the adb server (`adb` from `ADB` or `~/android-sdk/platform-tools`,
-the serial from `SERIAL` or the one pen), and reaches the recordings the only
-way the cable allows: a file is read in 32 KB pieces, each cut out with `dd`
-on the pen and pulled in its own adb call, so no one transfer comes near the
-size that wedges adbd. A response streams: the browser receives a piece as
-soon as it has arrived. `api/delete` runs `recorder_once.sh rec-delete <id>`
-over adb. When the pen is not on adb, `api/list` answers `503` with
-`{"ok":false,"error":"no_pen"}` and the page says so.
+The hub's own HTTP door (`pen_hub.http`) on `127.0.0.1:8792` only (`uv run python
+-m pen_hub.recorder_usb`, `--port` to move it). It finds the pen through the adb
+server (`adb` from `ADB` or `~/android-sdk/platform-tools`, the serial from
+`SERIAL` or the one pen), and reaches the recordings the only way the cable
+allows: a file is read in 32 KB pieces, each cut out with `dd` on the pen and
+pulled in its own adb call, so no one transfer comes near the size that wedges
+adbd. A response streams: the browser receives a piece as soon as it has
+arrived. `api/delete` runs `recorder_once.sh rec-delete <id>` over adb. When the
+pen is not on adb, `api/list` answers `503` with `{"ok":false,"error":"no_pen"}`,
+and with no helper on it `503` with `"no_recorder"`; the page says so. The
+pen's two paths come from `PEN_HUB_PEN_RECORDINGS` and `PEN_HUB_PEN_HELPER` when
+a pre-flight runs them from RAM.
 
 ## 5. Who owns what
 
