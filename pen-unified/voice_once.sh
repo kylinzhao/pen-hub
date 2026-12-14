@@ -7,23 +7,24 @@
 #   voice-ask     stops the recording and asks with it. At home the WAV goes to
 #                 the hub's POST /api/pen/voice-ask (SenseVoice, then Hermes or
 #                 the GLM fallback, with web search when the hub has a WSA key).
-#                 Away from home the WAV goes to GLM's transcriptions API and the
-#                 words to ask_once.sh; that needs glm-asr on the key's account.
+#                 Away from home the WAV is heard by the Ark Agent Plan's
+#                 recogniser (arkasr.so) and the words go to ask_once.sh, which
+#                 answers and speaks. A connection that stalls is tried once
+#                 more on a new one.
 #   voice-memo    stops the recording and files it as a memo on the hub
-#                 (POST /api/pen/voice-memo).
+#                 (POST /api/pen/voice-memo); away from home there is nowhere to
+#                 file it.
 # The answer or the confirmation is shown by the page and spoken on the pen.
 set -u
 
 VW_DIR=/userdata/vibewand
 UNIFIED="$(cd "$(dirname "$0")" && pwd)"
 WORK=/tmp/vibewand-pen-cmd
-TTS_BIN="$VW_DIR/vibewandd"
 CLOUD_ENV="${PEN_HUB_CLOUD_ENV:-$VW_DIR/cloud.env}"
 WAV="$WORK/voice.wav"
 REC_PID="$WORK/arecord.pid"
 
-GLM_API_KEY=""
-GLM_ASR_MODEL="glm-asr"
+ARK_PLAN_API_KEY=""
 if [ -r "$CLOUD_ENV" ]; then
     . "$CLOUD_ENV"
 fi
@@ -34,11 +35,25 @@ TOKEN=$(cfg api_token)
 
 speak_async() {
     [ -x "$UNIFIED/speak_once.sh" ] || return 0
-    killall -q aplay 2>/dev/null || true
-    for p in $(ps -ef | awk '$9 == "--tts-test" || $10 ~ /speak_once[.]sh$/ {print $2}'); do
-        kill "$p" 2>/dev/null || true
-    done
+    sh "$UNIFIED/stop_speech.sh"
     "$UNIFIED/speak_once.sh" "$1" >/dev/null 2>&1 </dev/null &
+}
+
+# ark_hear <wav>: what the plan heard in the WAV, on stdout; returns the ear's
+# exit code: 0 heard, 4 nothing, 6 the plan refused, 2 or 5 the link.
+ark_hear() {
+    attempt=0
+    while :; do
+        attempt=$((attempt + 1))
+        ear=0
+        heard=$(ARK_ASR_WAV="$1" ARK_PLAN_API_KEY="$ARK_PLAN_API_KEY" LD_PRELOAD="$UNIFIED/arkasr.so" /bin/true 2>"$WORK/asr.err") || ear=$?
+        case "$ear" in
+            2|5) [ "$attempt" -lt 2 ] && continue ;;
+        esac
+        break
+    done
+    printf '%s' "$heard"
+    return "$ear"
 }
 
 json_field() { # json_field <file> <path>; empty when the file is missing or not JSON
@@ -52,9 +67,7 @@ kind="${1:-voice-ask}"
 case "$kind" in
     voice-start)
         killall -q arecord 2>/dev/null
-        for p in $(ps -ef | awk '$9 == "--tts-test" || $10 ~ /speak_once[.]sh$/ {print $2}'); do
-            kill "$p" 2>/dev/null || true
-        done
+        sh "$UNIFIED/stop_speech.sh"
         rm -f "$WAV"
         arecord -q -D default -f S16_LE -r 16000 -c 1 -d 12 "$WAV" >/dev/null 2>&1 </dev/null &
         echo $! >"$REC_PID"
@@ -130,32 +143,24 @@ if [ "$kind" = "voice-memo" ]; then
     exit 0
 fi
 
-if [ -z "$GLM_API_KEY" ]; then
+if [ -z "$ARK_PLAN_API_KEY" ] || [ ! -r "$UNIFIED/arkasr.so" ]; then
     rm -f "$WAV"
-    speak_async "没有连上家里服务器"
-    printf '{"ok":false,"text":"","error":"offline"}\n'
-    exit 0
-fi
-
-rm -f "$WORK/asr.json"
-acode=$(curl -4 -s --connect-timeout 6 -m 25 \
-  -o "$WORK/asr.json" -w '%{http_code}' \
-  -H "Authorization: Bearer $GLM_API_KEY" \
-  -F "model=$GLM_ASR_MODEL" \
-  -F "file=@$WAV;type=audio/wav" \
-  "https://open.bigmodel.cn/api/paas/v4/audio/transcriptions" 2>/dev/null)
-rm -f "$WAV"
-question=$(json_field "$WORK/asr.json" '$.text')
-rm -f "$WORK/asr.json"
-if [ -z "$acode" ] || [ "$acode" = "000" ]; then
-    speak_async "现在没有网络，连不上大脑"
-    printf '{"ok":false,"text":"","error":"offline"}\n'
-    exit 0
-fi
-if [ "$acode" != "200" ] || [ -z "$question" ]; then
-    speak_async "出门在外的语音识别还没有开通，请先用下面的问题按钮"
+    speak_async "出门在外还没有语音识别，请先用下面的问题按钮"
     printf '{"ok":false,"text":"","error":"asr_unavailable"}\n'
     exit 0
 fi
 
-exec "$UNIFIED/ask_once.sh" "$question"
+ark_hear "$WAV" >"$WORK/asr.txt"
+ear=$?
+question=$(cat "$WORK/asr.txt" 2>/dev/null)
+rm -f "$WAV" "$WORK/asr.err" "$WORK/asr.txt"
+if [ "$ear" = 0 ] && [ -n "$question" ]; then
+    ASK_SPEAK=1 exec "$UNIFIED/ask_once.sh" "$question"
+fi
+case "$ear" in
+    2|5) speak_async "现在没有网络，连不上大脑"; err=offline ;;
+    4) speak_async "没有听清，请再说一遍"; err=no_speech ;;
+    *) speak_async "语音识别暂时用不了，请点下面的问题"; err=asr_unavailable ;;
+esac
+printf '{"ok":false,"text":"","error":"%s"}\n' "$err"
+exit 0

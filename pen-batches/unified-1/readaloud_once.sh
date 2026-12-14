@@ -48,10 +48,7 @@ case "${1:-list}" in
         esc_id=$(printf '%s' "$id" | sed "s/'/''/g")
         text=$(sqlite3 :memory: "select coalesce(json_extract(value, '\$.text'), '') from json_each(cast(readfile('$WORK/readaloud.json') as text), '\$.readaloud') where json_extract(value, '\$.id') = '$esc_id' limit 1" 2>/dev/null)
         if [ -n "$text" ]; then
-            killall -q aplay 2>/dev/null || true
-            for p in $(ps -ef | awk '$9 == "--tts-test" || $10 ~ /speak_once[.]sh$/ {print $2}'); do
-                kill "$p" 2>/dev/null || true
-            done
+            sh "$UNIFIED/stop_speech.sh"
             "$UNIFIED/speak_once.sh" "$text" >/dev/null 2>&1 </dev/null &
             printf '{"ok":true}\n'
         else
