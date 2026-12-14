@@ -5,18 +5,18 @@ Every entry below carries its time on the dev Mac's clock (CST), what was measur
 that reproduces it. An entry exists only after the check ran. Evidence files are in `docs/evidence/`, named
 with the time they were taken.
 
-## State at 2026-12-14 09:42
+## State at 2026-12-14 12:35
 
 | # | Requirement | State | What holds now / what is still needed by hand |
 | --- | --- | --- | --- |
-| R1 | Scan and look up | NOT VERIFIED (wiring ready) | `launcher-1` and `services-1` are live on the pen (`dicpen` pid 8357; at 09:21 the owner tapped 查词典 and switched into stock mode, `/oem/bin/dicpen` pid 4104, `watch-return` pid 4105). Needs hands on the pen: scan 5 English words (check meaning + auto pronunciation) and 1 Chinese sentence on video. |
-| R2 | The function list is the home screen | PARTIAL (V2 castle-at-night ready for pen batch `launcher-2`) | `launcher-1` runs on the pen (`2026-12-14T0756-launcher1-*.png` + live `words`/`history` from 203). V2 城堡夜景 (`pen-batches/launcher-2/`, `Main.qml` 44.7 KB + 8 PNGs 38.8 KB total) passed `tools/pen_batch.sh check launcher-2` in pen RAM with **0 errors / 0 warnings** (09:38) and rendered 6 crisp pages on the real pen's Qt 5.9.4 (`docs/evidence/2026-12-14T0938-launcher2-*.png`). Awaits owner confirmation to apply `launcher-2`, then tap all 9 items on video. |
+| R1 | Scan and look up | NOT VERIFIED (wiring ready) | `services-1` is live on the pen. After the pen's reboot at 10:55 the wrapper is pid 880; at 09:21 the owner had tapped 查词典 and gone into the factory app. The dictionary is offline, so it works away from home too. Needs hands on the pen: scan 5 English words (check meaning + auto pronunciation) and 1 Chinese sentence on video. |
+| R2 | The function list is the home screen | PARTIAL (V2 城堡夜景 is on the pen and running; nobody has looked at the screen yet) | `launcher-2` was applied at 12:28:58 over the USB cable: `Main.qml` 44,737 B and 8 PNGs, all verified. Switched to wand mode at 12:29: `qmlscene` pid 10566, zero warnings or errors in `qmlscene.log`, 0 CPU ticks in 3 s at rest, RSS 78 MB. The same pages rendered off screen on the pen's Qt 5.9.4 are in `docs/evidence/2026-12-14T0938-launcher2-*.png`. Still needed: the owner's eyes on the real screen (no framebuffer screenshot exists), and a tap on all 9 items on video, at home where the hub answers. |
 | R3 | 问百科 and AI 聊天 | PARTIAL (pen->203->Hermes wire verified) | Cap raised to 200 chars per owner ruling (2026-12-14). Real-pen probe via `/etc/hosts` -> `http://tr.teemo.cn/api/little/timo/qa` -> 203 -> Hermes answered in 9 s (139 chars, plain kid-friendly Chinese). TTS MP3 (`zh-cmn-Hans-CN`, female) returned HTTP 200 (14,112 B, 6 s). Needs hands on the pen: 10 问百科 + 10 AI 聊天 spoken questions, video, listening for female voice, and N2 stock-app patience. |
 | R4 | Conversation translation | PARTIAL (pen->203->Hermes TLS wire verified) | Real-pen probe via `/etc/hosts` + trusted root CA -> `https://api.zhiyin.sogou.com/apis/mt/v1/translate_text` -> 203 -> Hermes succeeded for zh->en (4 s), zh->ja (3 s), zh->fr (4 s) after fixing session isolation (`60906e5`); TTS MP3 for zh/en/ja/fr all HTTP 200 in 1–6 s; faster-whisper heard French on 203 in 1.9 s (warm 1.3 s). Needs hands on the pen: 5 zh, 5 en, 1 ja, 1 fr spoken translations. |
 | R5 | Word book, history and the backend | PARTIAL (sync, login, search, exports verified) | `sync_lookups.sh` on the pen pushed 10 real SQLite rows (`1..10`) to `192.168.50.203:8790/api/pen/lookups` (07:58:12). Owner passphrase set on 203; real login (`POST /login`), `/words`, `/history`, search (`?q=ove`, `?q=ev`), and CSV/XLSX exports (`/api/{words,history}/export.{csv,xlsx}`) all verified HTTP 200 on 203 (08:03–08:10). Needs hands on the pen: scan 10 fresh words and confirm they appear and export. |
 | R6 | Voice memos and the backend | NOT VERIFIED (backend ready) | `/memos` page and `/api/memos/export.{csv,xlsx}` return HTTP 200 on 203 (08:03). Needs hands on the pen: speak 3 memos and check them in the backend. |
 | R7 | Pushed read-aloud | NOT VERIFIED (backend ready) | `/readaloud` page returns HTTP 200 on 203 (08:02). Needs hands on the pen: push a 200-char text from the backend, confirm the pen reads every character and shows it in 朗读, on video. |
-| R8 | Online on the home server | PARTIAL (server + pen wiring verified) | Both services run under launchd on 203 (`release 60906e5796b9`, restart test passed); pen `config.json`, `/etc/hosts`, CA trust, `vibewandd` (`192.168.50.203:8766`), `capture_helper.sh`, and `sync_lookups.sh` all point at 203 with nothing running on the dev Mac (`hub` stopped at 01:39). Needs post-restart spot-check of R1–R7 by hand. |
+| R8 | Online on the home server | PARTIAL (server + pen wiring verified) | Both services run under launchd on 203 (`release 60906e5796b9`, restart test passed); pen `config.json`, `/etc/hosts`, CA trust, `vibewandd` (`192.168.50.203:8766`), `capture_helper.sh`, and `sync_lookups.sh` all point at 203 with nothing running on the dev Mac (`hub` stopped at 01:39). Since about 10:55 the pen is away from home with no Wi-Fi: none of the hub-backed functions work there, and it connects again by itself on the home network. Needs post-restart spot-check of R1–R7 by hand. |
 | R9 | The brain is down | NOT VERIFIED (e2e verified) | 28 s turn budget in hub and failure sentences in gateway proven in automated tests. Needs live test: stop Hermes on 203, ask once on the pen, confirm graceful failure and recovery after Hermes returns. |
 | R10 | Read a line through the camera | NOT VERIFIED (helper polling 203) | `capture_helper.sh` (pid 8390) is actively long-polling `192.168.50.203:8790/api/pen/capture/wait`. Needs hands on the pen: point tip at printed Chinese (3x) and English (3x) text, measure N8 field of view, record video + captured frames. |
 
@@ -81,7 +81,19 @@ VERIFIED in 252.4 s (`docs/evidence/2026-12-14T0826-203-restart-live.txt`):
 
 ## What is on the pen now (2026-12-14 08:15)
 
-All three owner-confirmed batches are applied and SHA-256 verified on the pen's flash, with backups both on
+4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x
+   (“设备插上了，继续吧”) with the pen away from home: it has no Wi-Fi there (`wlan0` has no IPv4 address) and
+   reaches neither 192.168.50.203 nor the dev Mac. 9 files verified: `/userdata/vibewand/Main.qml` 44,737 B
+   `dcf690bd…`, and under `/userdata/vibewand/assets/`: `castle-bg.png` 28,656 B, `thinking-bg.png` 5,080 B,
+   `stars-1/2/3.png` 884 / 869 / 828 B, `owl-up.png` 1,114 B, `owl-dn.png` 991 B, `wifi.png` 426 B. The upstream
+   HUD's 18 sprites in the same directory are untouched. The pre-flight (`check`) had run in the pen's RAM at 12:27
+   with 0 error and warning lines. Backups: the pen keeps launcher-1's `Main.qml` in
+   `/userdata/vibewand/pen-hub-bak/launcher-2/`, and the Mac pulled it over USB to `sogou-wand/pen-backups/launcher-2/`
+   (29,422 B, sha256 equal to `pen-batches/launcher-1/Main.qml`). Rollback: `tools/pen_batch.sh rollback launcher-2`.
+   The pen had been rebooted at 10:55 and was in stock mode; the write was done there and the pen switched to wand
+   mode at 12:29. `Main.qmlc` was made again (269,564 B).
+
+All three earlier owner-confirmed batches are applied and SHA-256 verified on the pen's flash, with backups both on
 the pen (`/userdata/vibewand/pen-hub-bak/<batch>/`) and on the Mac (`sogou-wand/pen-backups/<batch>/`), and
 one-command rollback (`tools/pen_batch.sh rollback <batch>`):
 
@@ -147,6 +159,15 @@ returned "小猫在花园里追蝴蝶。The quick" and "brown fox" in 586 ms. Ve
 (macOS 13.6.9 Intel) at 08:23 on 2026-12-14 (`docs/evidence/2026-12-14T0823-203-vision-ocr.txt`, VERIFIED 46.6 s):
 `VisionReader.read()` decoded the 460,800-byte NV12 fixture (`tests/fixtures/camera/one_line_zh_en.nv12.zlib`,
 all four 90-degree rotations) in **2,162 ms**, returning `'小猫在花园里追蝴蝶。 The quick brown tox'`.
+
+**The USB cable carries a batch when the pen has no network.** 12:26 on 2026-12-14, with RAM copies only and
+sha256 checked on each: `adb push` took 426 B, 5,080 B, 28,656 B and 44,737 B from the Mac to the pen, and
+`adb pull` brought 426 B and 28,656 B back, with adbd alive after each. The sustained read that wedges adbd
+starts at about 50 KB, so `tools/pen_batch.sh` refuses a file over `MAX_USB_BYTES` (49,152) and takes USB
+(`TRANSPORT=auto`) whenever the pen cannot reach this Mac's two servers. Two things it met on the way: adb
+refuses a shell command over 4 KB (`error: shell command too long`, sent by the client before anything reaches
+the pen), so the install and rollback scripts now travel as files; and in `adb shell` without a terminal busybox
+`ps` does not list commands, so the tools read `ps -ef`.
 
 **A fixed session header and a carried history work together on the home Hermes.** 23:59–00:01, twelve runs:
 `docs/research/hermes-and-home-assistant.md`.

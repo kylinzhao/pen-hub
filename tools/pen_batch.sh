@@ -15,12 +15,18 @@
 # Every write to the pen needs the operator's confirmation first (AGENTS.md):
 # `plan` prints what to show them, `apply` does it.
 #
-# Bytes go over Wi-Fi: the pen pulls each file with curl from this Mac
-# (python3 -m http.server on port 9073) and pushes backups to tools/pull_server.py
-# (port 9072), because adb wedges on transfers over about 50 KB. Nothing in a
-# real location is touched until every file has arrived in the pen's RAM with
-# the right sha256. A file that exists on the pen is first copied to
+# Nothing in a real location is touched until every file has arrived in the pen's
+# RAM with the right sha256. A file that exists on the pen is first copied to
 # /userdata/vibewand/pen-hub-bak/<batch>/ on the pen and to $MAC_BACKUPS on the Mac.
+#
+# How the bytes travel is TRANSPORT, `auto` by default:
+#   wifi  the pen shares a network with this Mac. It pulls each file with curl
+#         from python3 -m http.server on port 9073 and pushes its backups to
+#         tools/pull_server.py on 9072. adb on this pen wedges on a sustained
+#         read of about 50 KB, so large files take this road.
+#   usb   the pen is on the cable alone. adb push and adb pull carry one file at
+#         a time, smallest first, and each must stay under MAX_USB_BYTES
+#         (measured 2026-12-14: 44.7 KB pushed and 28.7 KB pulled, both verified).
 set -u
 
 ADB="${ADB:-$HOME/android-sdk/platform-tools/adb}"
@@ -35,12 +41,26 @@ DONE="PEN-BATCH-DONE"
 # The scratch directory is global because the EXIT trap runs outside the functions.
 SCRATCH=""
 
+TRANSPORT="${TRANSPORT:-auto}"
+MAX_USB_BYTES="${MAX_USB_BYTES:-49152}"
+
 log() { echo "[$(date '+%H:%M:%S')] $*"; }
 die() { echo "$*" >&2; exit 1; }
 # adb reads nothing from stdin, so this script is safe inside a `while read` loop.
 sh_() { "$ADB" -s "$SERIAL" shell "$@" </dev/null 2>&1 | tr -d '\r'; }
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+size() { wc -c <"$1" | tr -d ' '; }
 backup_name() { echo "$1" | sed 's|^/||; s|/|__|g'; }
+# Runs a command and gives up on it after the first argument's seconds: a wedged
+# adbd makes its adb client wait forever.
+bounded() {
+  local secs=$1 pid watch rc; shift
+  "$@" >/dev/null 2>&1 & pid=$!
+  ( sleep "$secs"; kill "$pid" 2>/dev/null ) & watch=$!
+  wait "$pid"; rc=$?
+  kill "$watch" 2>/dev/null; wait "$watch" 2>/dev/null
+  return $rc
+}
 
 cmd="${1:-}"; name="${2:-}"
 [ -n "$cmd" ] && [ -n "$name" ] || die "usage: pen_batch.sh plan|check|apply|rollback <batch>"
@@ -59,32 +79,83 @@ done < <(grep -vE '^(#|$)' "$dir/manifest")
 [ "${#IDX[@]}" -gt 0 ] || die "the manifest is empty"
 MAC_IP=$(ipconfig getifaddr en0 2>/dev/null) || true
 
-# Pull the batch into the pen's RAM and check every file there.
+case "$TRANSPORT" in
+  wifi|usb) how=$TRANSPORT ;;
+  auto)
+    how=usb
+    if [ -n "$MAC_IP" ] && lsof -nP -iTCP:9073 -sTCP:LISTEN >/dev/null 2>&1 \
+      && lsof -nP -iTCP:9072 -sTCP:LISTEN >/dev/null 2>&1 \
+      && [ "$(sh_ "ping -c 1 -W 1 $MAC_IP >/dev/null 2>&1 && echo up")" = up ]; then how=wifi; fi ;;
+  *) die "TRANSPORT must be auto, wifi or usb" ;;
+esac
+[ "$how" = wifi ] || for i in "${IDX[@]}"; do
+  [ "$(size "${LOCAL[$i]}")" -le "$MAX_USB_BYTES" ] \
+    || die "${LOCAL[$i]#$dir/} is $(size "${LOCAL[$i]}") bytes, over the USB limit of $MAX_USB_BYTES: the pen and this Mac need one network. Nothing was written"
+done
+
+# Bring the batch into the pen's RAM and check every file there.
 stage() {
-  [ -n "$MAC_IP" ] || die "cannot determine Mac IP"
-  lsof -nP -iTCP:9073 -sTCP:LISTEN >/dev/null 2>&1 || die "nothing serves on 9073: python3 -m http.server 9073 --bind 0.0.0.0 --directory $SERVE"
-  rm -rf "${SERVE:?}/${name:?}"; mkdir -p "$SERVE/$name"
-  SCRATCH=$(mktemp -d -t pen_batch); trap 'rm -rf "$SCRATCH"' EXIT
-  { echo "b=/tmp/pen-batch/$name; rm -rf \"\$b\"; mkdir -p \"\$b\" || exit 3"
-    for i in "${IDX[@]}"; do
-      echo "curl -4 -fsS -m 120 -o \"\$b/$(basename "${LOCAL[$i]}")\" http://$MAC_IP:9073/$name/$i || { echo \"FETCH-FAILED $i rc=\$?\"; exit 3; }"
+  local out="" i n got bad=0 order names=""
+  if [ "$how" = wifi ]; then
+    lsof -nP -iTCP:9073 -sTCP:LISTEN >/dev/null 2>&1 || die "nothing serves on 9073: python3 -m http.server 9073 --bind 0.0.0.0 --directory $SERVE"
+    rm -rf "${SERVE:?}/${name:?}"; mkdir -p "$SERVE/$name"
+    SCRATCH=$(mktemp -d -t pen_batch); trap 'rm -rf "$SCRATCH"' EXIT
+    { echo "b=/tmp/pen-batch/$name; rm -rf \"\$b\"; mkdir -p \"\$b\" || exit 3"
+      for i in "${IDX[@]}"; do
+        echo "curl -4 -fsS -m 120 -o \"\$b/$(basename "${LOCAL[$i]}")\" http://$MAC_IP:9073/$name/$i || { echo \"FETCH-FAILED $i rc=\$?\"; exit 3; }"
+      done
+      for i in "${IDX[@]}"; do echo "echo \"$(basename "${LOCAL[$i]}") \$(sha256sum \"\$b/$(basename "${LOCAL[$i]}")\" | cut -c1-64)\""; done
+      echo "echo $DONE; exit"
+    } >"$SCRATCH/stage.sh"
+    for i in "${IDX[@]}"; do cp "${LOCAL[$i]}" "$SERVE/$name/$i"; done
+    out=$(sh_ "$(cat "$SCRATCH/stage.sh")")
+  else
+    sh_ "b=/tmp/pen-batch/$name; rm -rf \"\$b\"; mkdir -p \"\$b\"" >/dev/null
+    order=$(for i in "${IDX[@]}"; do echo "$(size "${LOCAL[$i]}") $i"; done | sort -n | cut -d' ' -f2)
+    for i in $order; do
+      n=$(basename "${LOCAL[$i]}")
+      bounded 60 "$ADB" -s "$SERIAL" push "${LOCAL[$i]}" "/tmp/pen-batch/$name/$n" \
+        || die "could not push $n over USB (a wedged adbd needs the cable replugged): nothing was written"
     done
-    for i in "${IDX[@]}"; do echo "echo \"$i \$(sha256sum \"\$b/$(basename "${LOCAL[$i]}")\" | cut -c1-64)\""; done
-    echo "echo $DONE; exit"
-  } >"$SCRATCH/stage.sh"
-  for i in "${IDX[@]}"; do cp "${LOCAL[$i]}" "$SERVE/$name/$i"; done
-  local out; out=$(sh_ "$(cat "$SCRATCH/stage.sh")")
-  printf '%s\n' "$out" | grep -qx "$DONE" || { printf '%s\n' "$out"; die "the pen could not fetch the batch: nothing was written"; }
-  local bad=0 i got
+    for i in "${IDX[@]}"; do names="$names $(basename "${LOCAL[$i]}")"; done
+    out=$(sh_ "b=/tmp/pen-batch/$name; for f in $names; do echo \"\$f \$(sha256sum \"\$b/\$f\" | cut -c1-64)\"; done; echo $DONE")
+  fi
+  printf '%s\n' "$out" | grep -qx "$DONE" || { printf '%s\n' "$out"; die "the batch did not arrive in the pen's RAM: nothing was written"; }
   for i in "${IDX[@]}"; do
-    got=$(printf '%s\n' "$out" | awk -v i="$i" '$1==i {print $2}')
+    n=$(basename "${LOCAL[$i]}")
+    got=$(printf '%s\n' "$out" | awk -v k="$n" '$1==k {print $2}')
     [ "$got" = "$(sha "${LOCAL[$i]}")" ] || { echo "   BAD   ${LOCAL[$i]}: $got in the pen's RAM" >&2; bad=$((bad + 1)); }
   done
   [ "$bad" -eq 0 ] || die "$bad file(s) differ in the pen's RAM: nothing was written"
 }
 
+# The Mac's copy of what is on the pen now, one file per manifest line that exists there.
+mac_backup() {
+  local i bn have sum
+  for i in "${IDX[@]}"; do
+    bn=$(backup_name "${REMOTE[$i]}")
+    if [ "$how" = wifi ]; then
+      rm -f "$PULL_DIR/$name--$bn"
+      sh_ "[ -e ${REMOTE[$i]} ] && curl -4 -s -m 60 --data-binary @${REMOTE[$i]} http://$MAC_IP:9072/$name--$bn >/dev/null; echo done" >/dev/null
+      [ -f "$PULL_DIR/$name--$bn" ] && cp "$PULL_DIR/$name--$bn" "$MAC_BACKUPS/$name/$bn"
+      continue
+    fi
+    have=$(sh_ "[ -e ${REMOTE[$i]} ] && { wc -c <${REMOTE[$i]} | tr -d ' '; sha256sum ${REMOTE[$i]} | cut -c1-64; }")
+    [ -n "$have" ] || continue
+    [ "${have%%$'\n'*}" -le "$MAX_USB_BYTES" ] \
+      || die "${REMOTE[$i]} is ${have%%$'\n'*} bytes on the pen, over the USB limit: the pen and this Mac need one network. Nothing was written"
+    rm -f "$MAC_BACKUPS/$name/$bn"
+    bounded 60 "$ADB" -s "$SERIAL" pull "${REMOTE[$i]}" "$MAC_BACKUPS/$name/$bn" \
+      || die "could not pull ${REMOTE[$i]} over USB: nothing was written"
+    sum=${have##*$'\n'}
+    [ "$(sha "$MAC_BACKUPS/$name/$bn")" = "$sum" ] || die "the backup of ${REMOTE[$i]} differs from the pen: nothing was written"
+  done
+}
+
 cmd_plan() {
   echo "Batch $name: ${#IDX[@]} file(s). Writing them needs the operator's confirmation."
+  [ "$how" = wifi ] && echo "transport: Wi-Fi (the pen reaches this Mac at $MAC_IP)" \
+    || echo "transport: USB (the pen reaches no server of this Mac; every file is under $MAX_USB_BYTES bytes)"
   local i have
   for i in "${IDX[@]}"; do
     have=$(sh_ "[ -e ${REMOTE[$i]} ] && sha256sum ${REMOTE[$i]} | cut -c1-16 || echo absent" | head -1)
@@ -116,12 +187,7 @@ cmd_apply() {
   SCRATCH=$(mktemp -d -t pen_batch); trap 'rm -rf "$SCRATCH"' EXIT
   local i bn
   mkdir -p "$MAC_BACKUPS/$name"
-  # The Mac's copy of what is on the pen now, pushed by the pen over Wi-Fi.
-  for i in "${IDX[@]}"; do
-    bn=$(backup_name "${REMOTE[$i]}")
-    sh_ "[ -e ${REMOTE[$i]} ] && curl -4 -s -m 60 --data-binary @${REMOTE[$i]} http://$MAC_IP:9072/$name--$bn >/dev/null; echo done" >/dev/null
-    [ -f "$PULL_DIR/$name--$bn" ] && cp "$PULL_DIR/$name--$bn" "$MAC_BACKUPS/$name/$bn"
-  done
+  mac_backup
   {
     # The pen's /bin/sh is busybox ash: no ERR trap, so a failure shows as the missing end line.
     echo "set -e; b=/tmp/pen-batch/$name; bak=$PEN_BAK/$name; mkdir -p \"\$bak\""
@@ -138,7 +204,11 @@ EOF
     [ -f "$dir/post.sh" ] && cat "$dir/post.sh"
     echo "sync; echo $DONE; exit"
   } >"$SCRATCH/install.sh"
-  local out; out=$(sh_ "$(cat "$SCRATCH/install.sh")")
+  # The script travels as a file: adb refuses a shell command over 4 KB ("shell
+  # command too long"), and nine manifest lines already exceed that.
+  bounded 60 "$ADB" -s "$SERIAL" push "$SCRATCH/install.sh" "/tmp/pen-batch/$name/.install.sh" \
+    || die "could not hand the install script to the pen: nothing was written"
+  local out; out=$(sh_ "sh /tmp/pen-batch/$name/.install.sh")
   printf '%s\n' "$out"
   local bad=0 got
   for i in "${IDX[@]}"; do
@@ -163,7 +233,9 @@ EOF
     [ -f "$dir/after-rollback.sh" ] && cat "$dir/after-rollback.sh"
     echo "sync; echo $DONE; exit"
   } >"$SCRATCH/rollback.sh"
-  sh_ "$(cat "$SCRATCH/rollback.sh")"
+  bounded 60 "$ADB" -s "$SERIAL" push "$SCRATCH/rollback.sh" /tmp/pen-hub-rollback.sh \
+    || die "could not hand the rollback script to the pen"
+  sh_ "sh /tmp/pen-hub-rollback.sh; rm -f /tmp/pen-hub-rollback.sh"
 }
 
 case "$cmd" in
