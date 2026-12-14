@@ -387,6 +387,30 @@ def test_every_timbre_plays_its_note_in_tune(host, args, want):
     assert cents <= tolerance, (args, cents)
 
 
+@pytest.mark.parametrize(
+    "notes,want",
+    [
+        ("A#2", [46]),
+        ("Bb3", [58]),
+        ("D#2", [39]),
+        ("c4", [60]),
+        ("A#2,D#3,G#3,C#4", [46, 51, 56, 61]),
+        ("Db4", [61]),
+        ("60,64,67", [60, 64, 67]),
+        ("60 64 67", [60, 64, 67]),
+        ("C4,E4,G4", [60, 64, 67]),
+    ],
+)
+def test_notes_are_named_by_number_with_sharps_or_with_flats(host, notes, want):
+    rc, raw = run(host, "synth", "scale", f"notes={notes}", "dur=0.2", "gap=0.1")
+    x = pcm(raw)
+    assert rc == 0 and abs(len(x) / FS - (0.3 * len(want) - 0.1 + 0.5)) < 0.1, (notes, len(x) / FS)
+    for i, m in enumerate(want):
+        note = x[int((0.05 + 0.3 * i) * FS) : int((0.2 + 0.3 * i) * FS)]
+        hz = 440 * 2 ** ((m - 69) / 12)
+        assert abs(1200 * math.log2(freq_of(note, hz * 0.94, hz * 1.06) / hz)) <= 6, (notes, i, m)
+
+
 def test_a_plucked_string_rings_and_gets_softer(host):
     rc, raw = run(host, "synth", "tone", "midi=52", "dur=0.2", "timbre=guitar")
     x = pcm(raw)

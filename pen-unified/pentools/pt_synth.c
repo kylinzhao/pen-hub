@@ -384,30 +384,52 @@ static int note_midi(const char *s)
     return 12 * (oct + 1) + pc;
 }
 
-/* A list of notes, "60,64,67" or "C4,E4,G4", into MIDI numbers. */
+/* A list of notes, "60,64,67" or "C4,E4,G4", "A#2" or "Bb3", into MIDI numbers.
+ * A note's name may carry one sharp or one flat and an octave; anything else
+ * separates one note from the next. */
 static int parse_notes(const char *s, int *midi, int max)
 {
     char tok[8];
     int n = 0, k = 0, v;
 
-    for (;;) {
+    for (; *s; s++) {
         char c = *s;
+        int digit = c >= '0' && c <= '9';
+        int letter = (c >= 'A' && c <= 'G') || (c >= 'a' && c <= 'g');
+        int keep;
 
-        if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'G') || (c >= 'a' && c <= 'g')) {
-            if (k < (int)sizeof(tok) - 1)
-                tok[k++] = c;
-        } else {
-            if (k > 0 && n < max) {
-                tok[k] = 0;
-                v = tok[0] >= '0' && tok[0] <= '9' ? arg_atoi(tok) : note_midi(tok);
-                if (v >= 0 && v <= 127)
+        if (k == 0) {
+            if (!digit && !letter)
+                continue;
+        } else if (tok[0] >= '0' && tok[0] <= '9') {
+            if (!digit) { /* the number is over: this character may start the next */
+                v = arg_atoi(tok);
+                if (v >= 0 && v <= 127 && n < max)
                     midi[n++] = v;
                 k = 0;
+                s--;
+                continue;
             }
-            if (c == 0)
-                break;
+        } else {
+            keep = digit || (k == 1 && (c == '#' || c == 'b' || c == 'B'));
+            if (!keep) {
+                tok[k] = 0;
+                v = note_midi(tok);
+                if (v >= 0 && v <= 127 && n < max)
+                    midi[n++] = v;
+                k = 0;
+                s--;
+                continue;
+            }
         }
-        s++;
+        if (k < (int)sizeof(tok) - 1)
+            tok[k++] = c;
+    }
+    if (k > 0 && n < max) {
+        tok[k] = 0;
+        v = tok[0] >= '0' && tok[0] <= '9' ? arg_atoi(tok) : note_midi(tok);
+        if (v >= 0 && v <= 127)
+            midi[n++] = v;
     }
     return n;
 }
