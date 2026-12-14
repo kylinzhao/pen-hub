@@ -15,6 +15,10 @@
  *      A request body (a question, or a WAV from the pen's microphone) is
  *      written to /tmp/vibewand-pen-cmd/<verb>.in first, so no child's words
  *      ever pass through a shell. One request at a time, off the Qt thread.
+ *      `GET /state/<name>` answers /tmp/vibewand-pen-cmd/<name>.json as it is,
+ *      without a shell: a page polls it 10 to 20 times a second while a sound
+ *      is running, and the helper that makes the sound rewrites that file whole
+ *      (a temporary name and a rename), so no reader sees half of it.
  *
  * Without these variables (or if the target file is missing), /oem/bin/dicpen
  * runs completely unchanged.
@@ -116,7 +120,7 @@ static void send_json(int fd, const char *status, const char *body, unsigned lon
 {
     char hdr[256];
     const char *p1 = "HTTP/1.1 ";
-    const char *p2 = "\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: ";
+    const char *p2 = "\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: ";
     const char *p3 = "\r\nConnection: close\r\n\r\n";
     int j = 0, i;
     for (i = 0; p1[i]; i++) hdr[j++] = p1[i];
@@ -253,6 +257,41 @@ static int verb_word(const char *verb)
     return 1;
 }
 
+/* Answers GET /state/<name> with the file, or 404 when there is none yet. */
+static void send_state(int cli, const char *name, unsigned long name_len)
+{
+    static char body[8192];
+    char path[96];
+    const char *prefix = "/tmp/vibewand-pen-cmd/";
+    const char *suffix = ".json";
+    unsigned long total = 0, i, j = 0;
+    int fd, got;
+
+    for (i = 0; prefix[i]; i++)
+        path[j++] = prefix[i];
+    for (i = 0; i < name_len && j < (int)sizeof(path) - 8; i++)
+        path[j++] = name[i];
+    for (i = 0; suffix[i]; i++)
+        path[j++] = suffix[i];
+    path[j] = 0;
+    fd = open(path, 0 /* O_RDONLY */);
+    if (fd >= 0) {
+        while (total < sizeof(body)) {
+            got = (int)read(fd, body + total, sizeof(body) - total);
+            if (got <= 0)
+                break;
+            total += (unsigned long)got;
+        }
+        close(fd);
+    }
+    if (fd >= 0 && total > 0 && body[0] == '{') {
+        send_json(cli, "200 OK", body, total);
+    } else {
+        const char *none = "{\"ok\":false,\"error\":\"no_state\"}";
+        send_json(cli, "404 Not Found", none, text_len(none));
+    }
+}
+
 static void *capture_server_loop(void *arg)
 {
     (void)arg;
@@ -304,6 +343,20 @@ static void *capture_server_loop(void *arg)
         if (starts_with(g_req, (unsigned long)total, "GET /health")) {
             const char *ok = "{\"ok\":true}";
             send_json(cli, "200 OK", ok, text_len(ok));
+            close(cli);
+            continue;
+        }
+        if (starts_with(g_req, (unsigned long)total, "GET /state/")) {
+            p = g_req + 12;
+            while (p[v] && p[v] != ' ' && p[v] != '?' && p[v] != '/' && v < sizeof(verb) - 1) {
+                verb[v] = p[v];
+                v++;
+            }
+            verb[v] = 0;
+            if (verb_word(verb))
+                send_state(cli, verb, v);
+            else
+                send_json(cli, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}", 33);
             close(cli);
             continue;
         }

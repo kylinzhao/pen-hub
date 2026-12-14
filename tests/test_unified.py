@@ -55,14 +55,39 @@ def read(name: str) -> str:
     [
         "CastleRoot.qml",
         "CastleHome.qml",
+        "CastleMusic.qml",
+        "PenKit.js",
         "CapturePage.qml",
         "ChatPage.qml",
         "MemoPage.qml",
         "ReadaloudPage.qml",
+        "CastleMusic.qml",
+        "PenKit.js",
     ],
 )
 def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
     assert not ES6.search(read(name)), name
+
+
+def test_the_castle_opens_the_music_room_and_the_room_opens_the_four_plays():
+    home = read("CastleHome.qml")
+    assert 'PenSettings.pageStack.push(Qt.resolvedUrl("CastleMusic.qml"))' in home
+    pill = 'PenSettings.pageStack.push(Qt.resolvedUrl("CastleMusic.qml"))'
+    assert home.index(pill) > home.index("Repeater {"), "the pill is declared after the tiles"
+
+    room = read("CastleMusic.qml")
+    pages = re.findall(r'\["(\w+\.qml)",\s+"([^"]+)"', room)
+    assert [page for page, _ in pages] == [
+        "TunerPage.qml",
+        "OctaveHome.qml",
+        "VoiceFxPage.qml",
+        "RadioPage.qml",
+    ]
+    assert [label for _, label in pages] == ["调音器", "音乐工具箱", "变声魔法", "城市电台"]
+    assert "PenSettings.pageStack.push(Qt.resolvedUrl(play[0]))" in room
+    assert "PenSettings.pageStack.pop()" in room
+    assert "property bool hideStockStatusBar: true" in room
+    assert "Timer" not in room, "nothing runs on its own at rest"
 
 
 def test_the_root_is_the_stock_main_with_the_castle_first():
@@ -207,6 +232,8 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
         "readaloud_once.sh",
         "CastleRoot.qml",
         "CastleHome.qml",
+        "CastleMusic.qml",
+        "PenKit.js",
         "CapturePage.qml",
         "ChatPage.qml",
         "MemoPage.qml",
@@ -227,6 +254,8 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     assert targets["/userdata/vibewand/unified/ask_once.sh"] == "755"
     assert targets["/userdata/vibewand/unified/pen_cmd.sh"] == "755"
     assert targets["/userdata/vibewand/unified/ChatPage.qml"] == "644"
+    assert targets["/userdata/vibewand/unified/CastleMusic.qml"] == "644"
+    assert targets["/userdata/vibewand/unified/PenKit.js"] == "644"
     assert targets["/userdata/system/dicpen"] == "755"
     assert targets["/userdata/vibewand/dicpen"] == "755"
     for path in targets:

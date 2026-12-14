@@ -1,6 +1,7 @@
 // CastleHome.qml: V2 城堡夜景 as the native home screen of /oem/bin/dicpen.
 // Stock functions open on PenSettings.pageStack with no mode switch; 识图朗读,
-// AI 聊天, 语音速记 and 朗读 open our own pages on the same stack.
+// AI 聊天, 语音速记 and 朗读 open our own pages on the same stack. The music
+// room (CastleMusic.qml) sits behind the small 音乐 pill at the top left.
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/AppUI"
@@ -164,6 +165,33 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    // The way into the music room. The nine tiles fill the grid, so this small
+    // pill sits in the free corner above 查词典 and is declared last, on top.
+    Rectangle {
+        x: 4
+        y: 3
+        width: 34
+        height: 15
+        radius: 7
+        color: musicArea.pressed ? "#303a72" : "#1a214a"
+        border.color: "#5b659e"
+        border.width: 1
+
+        Text {
+            anchors.centerIn: parent
+            text: "音乐"
+            font.pixelSize: 10
+            font.bold: true
+            color: "#ffe9ad"
+        }
+
+        MouseArea {
+            id: musicArea
+            anchors.fill: parent
+            onClicked: PenSettings.pageStack.push(Qt.resolvedUrl("CastleMusic.qml"))
         }
     }
 }
