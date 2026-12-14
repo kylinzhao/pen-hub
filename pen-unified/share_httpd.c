@@ -208,13 +208,19 @@ static int s_timeout(int fd, int seconds)
     return (int)sc(105, fd, SOL_SOCKET, SO_RCVTIMEO, (long)&tv, sizeof(tv), 0);
 }
 
+/* aarch64 has no poll, only ppoll: the timeout is a timespec, not a count of
+ * milliseconds. On the real pen the first build passed the count where the
+ * kernel wanted an address, poll failed at once and the parent never accepted. */
 static long s_poll(int fd, int ms)
 {
     struct pollfd_x p;
+    struct timespec_x ts;
     p.fd = fd;
     p.events = POLLIN;
     p.revents = 0;
-    return sc(73, (long)&p, 1, ms, 0, 0, 0);
+    ts.sec = ms / 1000;
+    ts.nsec = (i64)(ms % 1000) * 1000000;
+    return sc(73, (long)&p, 1, (long)&ts, 0, 0, 0);
 }
 
 static void s_sleep_ms(int ms)
@@ -1402,8 +1408,13 @@ int run(int argc, char **argv, char **envp)
                 last = s_now_ms(); /* a child still serving: the server is busy */
             if (s_now_ms() - last >= (u64)idle * 1000)
                 return 0;
-            if (s_poll(srv, POLL_MS) <= 0)
-                continue;
+            {
+                long ready = s_poll(srv, POLL_MS);
+                if (ready < 0)
+                    s_sleep_ms(POLL_MS); /* never a busy loop on a poll that fails */
+                if (ready <= 0)
+                    continue;
+            }
             cli = s_accept(srv);
             if (cli < 0)
                 continue;
