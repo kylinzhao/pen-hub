@@ -610,6 +610,13 @@ SHOWN = {
         "答对了",
         "连对",
         "最佳",
+        "旋律",
+        "节奏",
+        "四分",
+        "八八",
+        "休八",
+        "三连",
+        "填满",
     ],
     "OctaveSettingsPage.qml": [
         "设置",
@@ -1098,6 +1105,29 @@ def test_the_ear_page_holds_the_cards_and_the_opening_order_of_the_design():
     ]
     assert [c[2] for c in levels["degree"]["cards"]] == [0, 4, 7, 2, 9, 5, 11, 10, 3, 8, 6, 1]
     assert levels["degree"]["start"] == 3
+    assert levels["melody"]["cards"] == levels["degree"]["cards"], "旋律 asks the degrees"
+    assert levels["melody"]["start"] == 3
+    assert [card[0] for card in levels["rhythm"]["cards"]] == [
+        "四分",
+        "八八",
+        "休",
+        "三连",
+        "十六",
+        "附点",
+        "休八",
+        "切分",
+    ]
+    assert [card[2] for card in levels["rhythm"]["cards"]] == [
+        [0],
+        [0, 0.5],
+        [],
+        [0, 0.333, 0.667],
+        [0, 0.25, 0.5, 0.75],
+        [0, 0.75],
+        [0.5],
+        [0.5, 1],
+    ]
+    assert levels["rhythm"]["start"] == 3, "四分, 两个八分 and 四分休止 to start"
     page = page_text("OctaveEarPage.qml")
     assert "events[i][1] + 12" in page, "a question sounds an octave above its keyboard"
 
@@ -1201,3 +1231,148 @@ def test_the_settings_page_saves_each_change_and_leaves_volume_and_brightness_to
     assert "component " not in page, "inline components are Qt 5.15; the pen has Qt 5.9"
     for name in PAGES:
         assert "component " not in page_text(name), name
+
+
+def under_node(page: str, functions: tuple[str, ...], setup: str, runs: str) -> str:
+    """A page's functions run by Node over a page of the caller's making; what they print."""
+    script = "\n".join(
+        [setup, page_functions(page, functions), runs, "console.log(JSON.stringify(seen));"]
+    )
+    done = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, timeout=120, check=True
+    )
+    return done.stdout
+
+
+MELODY_RULES = """[3, 4, 6, 12].forEach(function (U) {
+    page = {level: 3, levels: LEVELS, progress: [0, 0, 0, {unlocked: U}]};
+    var open = [], i;
+    for (i = 0; i < U; i++) {
+        if (scale.indexOf(LEVELS[3].cards[i][2]) >= 0) open.push(LEVELS[3].cards[i][2]);
+    }
+    var bad = [], leaps = 0, chromas = 0;
+    for (var n = 0; n < 500; n++) {
+        var k = Math.floor(Math.random() * U);
+        var q = melody(k);
+        var notes = q.semis, c = notes.map(cls);
+        var check = function (ok, why) { if (!ok) bad.push(why + " " + JSON.stringify(notes)); };
+        check([0, 4, 7].indexOf(c[0]) >= 0 && [0, 4, 7].indexOf(c[4]) >= 0, "ends");
+        check(c.indexOf(LEVELS[3].cards[k][2]) >= 0, "card asked");
+        var chroma = 0, leap = false;
+        for (i = 0; i < 5; i++) {
+            if (i > 0 && i < 4 && scale.indexOf(c[i]) < 0) {
+                chroma++;
+                check(scale.indexOf(c[i + 1]) >= 0, "unresolved");
+            }
+            if (scale.indexOf(c[i]) >= 0) check(open.indexOf(c[i]) >= 0, "no open card");
+            if (i > 0 && Math.abs(notes[i] - notes[i - 1]) >= 3) leap = true;
+        }
+        check(scale.indexOf(c[0]) >= 0, "a chromatic first");
+        check(chroma <= 2, "chromatics");
+        chromas += chroma;
+        if (leap) leaps++;
+        check(U < 6 || leap, "no leap");
+        check(Math.abs(notes[1] - notes[0]) <= 9, "a leap over a sixth");
+        check(q.events.length === 5 && q.events[4][0] === 2.2, "events");
+    }
+    seen[U] = {broken: bad.slice(0, 3), count: bad.length, leaps: leaps, chromas: chromas};
+});"""
+
+RHYTHM_RULES = """[3, 8].forEach(function (U) {
+    page = {level: 4, levels: LEVELS, progress: [0, 0, 0, 0, {unlocked: U}]};
+    var bad = [], tempos = {}, rests = 0;
+    for (var n = 0; n < 500; n++) {
+        var k = Math.floor(Math.random() * U);
+        var q = rhythm(k);
+        var b = q.beats;
+        var check = function (ok, why) { if (!ok) bad.push(why + " " + JSON.stringify(b)); };
+        check(!isRest(cards[b[0]]), "the first beat is a rest");
+        var howMany = 0, i;
+        for (i = 0; i < 4; i++) {
+            if (isRest(cards[b[i]])) howMany++;
+            check(b[i] >= 0 && b[i] < U, "a locked card");
+        }
+        check(howMany <= 1, "two rests");
+        if (howMany) rests++;
+        check(b.indexOf(k) >= 0, "card asked");
+        var alike = (b[2] === b[1] && b[1] === b[0]) || (b[3] === b[2] && b[2] === b[1]);
+        check(!alike, "three beats alike");
+        var bpm = Math.round(60 / q.beatLen);
+        check([72, 80, 88].indexOf(bpm) >= 0, "tempo");
+        tempos[bpm] = (tempos[bpm] || 0) + 1;
+        var clicks = 0, plucks = 0, want = 0;
+        b.forEach(function (c) { want += cards[c][2].length; });
+        q.events.forEach(function (e) {
+            if (e[1] === 96) { clicks++; check(e[3] <= 0.3, "a loud click"); }
+            else { plucks++; check(e[0] >= q.barAt, "a pluck before the bar"); }
+        });
+        check(clicks === 8 && plucks === want, "clicks " + clicks + " plucks " + plucks);
+    }
+    seen[U] = {broken: bad.slice(0, 3), count: bad.length, rests: rests, tempos: tempos};
+});"""
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node to run the page's JavaScript")
+def test_every_melody_the_ear_page_makes_keeps_the_rules_of_the_design():
+    setup = (
+        "var seen = {}, page;\n"
+        "function cls(x) { return ((x % 12) + 12) % 12 }\n"
+        "var LEVELS = "
+        + json.dumps(table("OctaveEarPage.qml", "levels"), ensure_ascii=False)
+        + ";\n"
+        "var scale = [0, 2, 4, 5, 7, 9, 11];\n"
+    )
+    out = under_node(
+        "OctaveEarPage.qml",
+        (
+            "melody",
+            "cls",
+            "classes",
+            "put",
+            "resolveTo",
+            "canResolve",
+            "resolve",
+            "smoothest",
+            "walk",
+            "shuffle",
+        ),
+        setup,
+        MELODY_RULES,
+    )
+
+    broken = json.loads(out)
+    assert sorted(broken) == ["12", "3", "4", "6"]
+    assert {cards: found["count"] for cards, found in broken.items()} == {
+        "3": 0,
+        "4": 0,
+        "6": 0,
+        "12": 0,
+    }, broken
+    # The loop is not empty: with six cards or more open a step is two semitones
+    # at most, so every leap of three or more is a leap in truth, and it comes up;
+    # chromatics come up from twelve. Below six cards a step is three semitones
+    # or more, so the count there says nothing.
+    assert broken["6"]["leaps"] > 100 and broken["12"]["leaps"] > 100, broken
+    assert broken["12"]["chromas"] > 10, broken
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node to run the page's JavaScript")
+def test_every_bar_the_ear_page_makes_keeps_the_rules_of_the_design():
+    setup = (
+        "var seen = {}, page;\n"
+        "function isRest(card) { return card[2].length === 0 || card[2][0] > 0 }\n"
+        "var LEVELS = "
+        + json.dumps(table("OctaveEarPage.qml", "levels"), ensure_ascii=False)
+        + ";\n"
+        "var cards = LEVELS[4].cards;\n"
+    )
+    out = under_node("OctaveEarPage.qml", ("rhythm", "isRest"), setup, RHYTHM_RULES)
+
+    bars = json.loads(out)
+    assert sorted(bars) == ["3", "8"]
+    for cards_open, found in bars.items():
+        assert found["count"] == 0, (cards_open, found["broken"])
+        assert found["rests"] > 50 and sorted(found["tempos"]) == ["72", "80", "88"], (
+            cards_open,
+            "rests come up, and all three tempi",
+        )
