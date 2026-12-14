@@ -12,7 +12,7 @@
 #                     {"ok":true}
 #   tuner-tone        {"note":"A2","dur":2,"a4":440}          one reference tone
 #                     {"all":"std","mode":"guitar","a4":440}  every string, 6 to 1
-#                     {"notes":"60,64,67","dur":1.2,"a4":440} a chord, strummed
+#                     {"notes":"60,64,67","dur":1.5,"a4":440} a chord, strummed
 #                     Ends the meter first: the pen hears and speaks one at a
 #                     time. Answers at once; the round reports through the state.
 #   tuner-tone-stop   Ends the tone and answers when the state says so. {"ok":true}
