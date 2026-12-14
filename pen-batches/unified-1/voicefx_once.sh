@@ -141,9 +141,10 @@ stop_file() { # stop_file <pid file>: its processes end, and are waited for; the
     return 0
 }
 
-stop_sampler() { # the sampler loop, then any engine process left in it
+stop_sampler() { # the sampler loop; an engine call left in it ends by itself (a short reading of the take)
+    # No sweep of the engine by name: the radio's scope and the tuner's meter are
+    # pentools too, and they belong to their own plays.
     stop_file "$LVL_PID"
-    killall -q pentools 2>/dev/null && V_HAD=1
     return 0
 }
 

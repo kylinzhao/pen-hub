@@ -11,6 +11,7 @@ radio_hls.sh | /userdata/vibewand/unified/radio_hls.sh | 755
 readaloud_once.sh | /userdata/vibewand/unified/readaloud_once.sh | 755
 recorder_once.sh | /userdata/vibewand/unified/recorder_once.sh | 755
 speak_once.sh | /userdata/vibewand/unified/speak_once.sh | 755
+tuner_once.sh | /userdata/vibewand/unified/tuner_once.sh | 755
 voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
 voicefx_once.sh | /userdata/vibewand/unified/voicefx_once.sh | 755
 CapturePage.qml | /userdata/vibewand/unified/CapturePage.qml | 644
@@ -18,12 +19,15 @@ CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 CastleMusic.qml | /userdata/vibewand/unified/CastleMusic.qml | 644
 CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
 ChatPage.qml | /userdata/vibewand/unified/ChatPage.qml | 644
+ChordPage.qml | /userdata/vibewand/unified/ChordPage.qml | 644
 MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
 ReadaloudPage.qml | /userdata/vibewand/unified/ReadaloudPage.qml | 644
 RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
+TunerPage.qml | /userdata/vibewand/unified/TunerPage.qml | 644
 VoiceFxPage.qml | /userdata/vibewand/unified/VoiceFxPage.qml | 644
 PenKit.js | /userdata/vibewand/unified/PenKit.js | 644
 radio-stations.json | /userdata/vibewand/unified/radio-stations.json | 644
 audio.cfg | /userdata/vibewand/unified/audio.cfg | 644
+data/chords.json | /userdata/vibewand/unified/data/chords.json | 644
 dicpen | /userdata/system/dicpen | 755
 dicpen | /userdata/vibewand/dicpen | 755
