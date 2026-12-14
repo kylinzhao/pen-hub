@@ -1,0 +1,515 @@
+"""pentools: the audio engine of the music plays.
+
+The plays on `docs/research/plays/` all hear and make sound through one
+program on the pen, `pen-unified/pentools/`. The pen has no compiler and no
+Python, and the Mac has no cross toolchain, so the engine is built the way
+`libqthook.so` is: no target headers, no libc, its own arithmetic and entry
+point. Nothing of it can run here for the pen's processor, so these checks do
+two things: they build the same sources as a program of this Mac and feed it
+the signals a pen would (tones, a plucked string, a voice, silence, noise), and
+they hold the pen build to what it must be to start on an aarch64 Linux with
+nothing behind it.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import struct
+import subprocess
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "pen-unified" / "pentools"
+ENGINE = SRC / "pentools"
+USB_LIMIT = 49152  # tools/pen_batch.sh MAX_USB_BYTES
+FS = 16000
+
+
+@pytest.fixture(scope="session")
+def host(tmp_path_factory):
+    """The engine built for this Mac, from the sources the pen build uses."""
+    out = tmp_path_factory.mktemp("pentools") / "pentools-host"
+    subprocess.run(
+        [
+            "cc",
+            "-DPT_HOST",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-o",
+            str(out),
+            *sorted(SRC.glob("pt_*.c")),
+        ],
+        check=True,
+    )
+    return str(out)
+
+
+def run(host, *args, data=b"", timeout=60):
+    """(exit code, stdout) of one command; the caller passes stdin bytes."""
+    done = subprocess.run([host, *args], input=data, capture_output=True, timeout=timeout)
+    return done.returncode, done.stdout
+
+
+def pcm(raw):
+    return np.frombuffer(raw, dtype="<i2").astype(float) / 32768
+
+
+def wav(x, rate=FS):
+    x = np.clip(np.asarray(x), -1, 1)
+    if x.ndim == 1:
+        x = x[:, None]
+    frames = (x * 32767).astype("<i2")
+    head = b"RIFF" + struct.pack("<I", 36 + frames.nbytes) + b"WAVEfmt "
+    head += struct.pack(
+        "<IHHIIHH", 16, 1, frames.shape[1], rate, rate * frames.nbytes // len(frames), 2, 16
+    )
+    return head + b"data" + struct.pack("<I", frames.nbytes) + frames.tobytes()
+
+
+def wav_pcm(raw):
+    assert raw[:4] == b"RIFF" and raw[8:12] == b"WAVE" and raw[36:40] == b"data", raw[:44]
+    rate = struct.unpack("<I", raw[24:28])[0]
+    return pcm(raw[44:]), rate
+
+
+def tone(f, seconds=1.2, harmonics=(1.0,), noise=0.0, seed=1):
+    t = np.arange(int(FS * seconds)) / FS
+    x = sum(a * np.sin(2 * np.pi * f * (k + 1) * t) for k, a in enumerate(harmonics))
+    if noise:
+        x = x + np.random.default_rng(seed).normal(0, noise, len(t))
+    x = x / max(1e-9, np.abs(x).max()) * 0.5
+    return (x * 32767).astype("<i2").tobytes()
+
+
+def freq_of(x, lo=30, hi=7000):
+    """The strongest frequency of x, by a zero-padded FFT and a parabola."""
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x)), 1 << 19))
+    hz = np.fft.rfftfreq(1 << 19, 1 / FS)
+    band = (hz >= lo) & (hz <= hi)
+    k = int(np.argmax(np.where(band, spec, 0)))
+    a, b, c = np.log(spec[k - 1 : k + 2] + 1e-12)
+    return (k + 0.5 * (a - c) / (a - 2 * b + c)) * FS / (1 << 19)
+
+
+def band_power(x, centre, width=0.06):
+    spec = np.abs(np.fft.rfft(x)) ** 2
+    hz = np.fft.rfftfreq(len(x), 1 / FS)
+    return spec[(hz >= centre * (1 - width)) & (hz <= centre * (1 + width))].sum()
+
+
+def frames_of(raw):
+    return [json.loads(line) for line in raw.decode().splitlines()]
+
+
+def heard(host, data, *args):
+    """The frames that found a pitch, after the first 100 ms."""
+    rc, raw = run(host, "pitch", "echo=1", *args, data=data)
+    assert rc == 0
+    return [f for f in frames_of(raw) if f["on"] and f["t"] > 0.1], len(frames_of(raw))
+
+
+def ticks(x):
+    """Where each tick starts and how loud its first 30 ms is. The metronome
+    writes zeros between ticks; a tick is sound after at least 5 ms of zeros
+    (a sine crossing zero leaves a zero sample now and then)."""
+    sounding = np.abs(x) > 0
+    edges = np.diff(np.r_[0, sounding.astype(int), 0])
+    starts, ends = np.where(edges == 1)[0], np.where(edges == -1)[0]
+    found = [starts[0]]
+    for start, end in zip(starts[1:], ends[:-1], strict=True):
+        if start - end >= 5 * FS // 1000:
+            found.append(start)
+    loud = [np.sqrt((x[t : t + 30 * FS // 1000] ** 2).mean()) for t in found]
+    return np.array(found) / FS, np.array(loud)
+
+
+def test_the_arithmetic_is_the_system_s(host):
+    rc, raw = run(host, "selftest")
+    assert rc == 0
+    close = lambda got, want: abs(got - want) <= 1e-12 + 1e-12 * abs(want)  # noqa: E731
+    for line in frames_of(raw):
+        if "sin" in line:
+            x = line["x"]
+            assert close(line["sin"], math.sin(x)) and close(line["cos"], math.cos(x)), line
+            assert close(line["sqrt"], math.sqrt(abs(x))) and close(line["tanh"], math.tanh(x)), (
+                line
+            )
+            assert close(line["exp"], math.exp(x * 0.02 - 8)), line
+        elif "log" in line:
+            assert close(line["log"], math.log(line["x"])), line
+        else:
+            got, want = (
+                line["atan2"],
+                [
+                    math.atan2(1, 1),
+                    math.atan2(-1, 0.2),
+                    math.atan2(0.3, -2),
+                    math.atan2(-5, -0.5),
+                    math.atan2(9, 0.01),
+                ],
+            )
+            assert all(close(g, w) for g, w in zip(got, want, strict=True)), line
+            # 0.999 to one place is 1.0: the rounding, not a cut-off
+            assert line["fmt"] == [123.46, -0.004, 1.0, 7, 440.0], line
+
+
+@pytest.mark.parametrize(
+    "hz,harmonics,note",
+    [
+        (110.0, (1.0,), "A2"),
+        (82.407, (1.0, 0.8, 0.6, 0.5, 0.4), "E2"),  # a guitar's low E
+        (82.407, (0.3, 1.0, 0.9, 0.7, 0.5, 0.3), "E2"),  # its first harmonic weaker
+        (123.47, (0.2, 1.0, 0.8), "B2"),
+        (196.0, (1.0, 0.5, 0.9, 0.3), "G3"),
+        (261.63, (1.0,), "C4"),
+        (440.0, (1.0, 0.3), "A4"),
+        (659.26, (1.0, 0.2), "E5"),
+        (1318.51, (1.0,), "E6"),
+    ],
+)
+def test_pitch_names_a_note_to_within_three_cents(host, hz, harmonics, note):
+    on, total = heard(host, tone(hz, harmonics=harmonics, noise=0.002))
+    assert len(on) >= 0.9 * total
+    cents = [1200 * math.log2(f["fraw"] / hz) for f in on]
+    assert abs(float(np.median(cents))) <= 3.0, (hz, cents)
+    assert {f["note"] for f in on} == {note}
+    assert on[-1]["clar"] > 0.9 and abs(on[-1]["f"] - hz) < hz * 0.01
+
+
+@pytest.mark.parametrize("cents", [-45, -20, 20, 49])
+def test_pitch_tells_how_far_out_of_tune_a_note_is(host, cents):
+    hz = 220.0 * 2 ** (cents / 1200)
+    on, _ = heard(host, tone(hz, noise=0.002))
+    measured = [f["cents"] for f in on[len(on) // 3 :]]
+    assert abs(float(np.median(measured)) - cents) <= 2.0, measured
+    assert on[-1]["n"] == 57 and on[-1]["note"] == "A3"
+
+
+def test_pitch_stays_silent_on_silence_and_on_noise(host):
+    silence = b"\0\0" * FS
+    assert heard(host, silence)[0] == []
+    noise = (np.random.default_rng(5).normal(0, 3000, FS)).astype("<i2").tobytes()
+    assert heard(host, noise)[0] == []
+    quiet = (np.sin(2 * np.pi * 110 * np.arange(FS) / FS) * 20).astype("<i2").tobytes()
+    assert heard(host, quiet)[0] == [], "under the noise floor of -48 dBFS"
+
+
+def test_pitch_follows_a_melody(host):
+    a, c, e = (
+        np.sin(2 * np.pi * hz * np.arange(FS // 2) / FS) * 12000 for hz in (220.0, 261.63, 329.63)
+    )
+    rc, raw = run(
+        host, "pitch", "echo=1", data=b"".join(x.astype("<i2").tobytes() for x in (a, c, e))
+    )
+    notes = [f["note"] for f in frames_of(raw) if f["on"] and f["t"] > 0.25]
+    assert notes[:12] == ["A3"] * 12 and notes[-12:] == ["E4"] * 12
+
+
+def test_pitch_writes_a_whole_state_file_and_only_every_nth_frame(host, tmp_path):
+    state = tmp_path / "pitch.json"
+    rc, raw = run(host, "pitch", "echo=1", "frame=4", f"o={state}", data=tone(110.0))
+    assert rc == 0
+    lines = frames_of(raw)
+    assert [f["seq"] for f in lines] == list(range(4, 61, 4)), "every fourth of the 60 frames"
+    text = state.read_text()
+    assert text == raw.decode().splitlines()[-1] + "\n" or text == raw.decode().splitlines()[-1]
+    last = json.loads(text)
+    assert last["on"] == 1 and last["note"] == "A2" and abs(last["f"] - 110.0) < 1.0
+    assert not (tmp_path / "pitch.json.tmp").exists(), "the rename leaves no temporary behind"
+
+
+def test_scope_gives_the_wave_and_the_loudness_of_the_bands(host):
+    rc, raw = run(host, "scope", "echo=1", "bands=24", data=tone(1000.0, seconds=1.0))
+    rows = frames_of(raw)
+    assert rc == 0 and len(rows) >= 30
+    live = rows[len(rows) // 2]
+    assert len(live["w"]) == 64 and len(live["b"]) == 24
+    assert all(-127 <= v <= 127 for v in live["w"]) and max(live["w"]) > 40, live["w"]
+    centre = int(24 * math.log(1000 / 60) / math.log(7800 / 60))
+    assert max(live["b"][centre - 1 : centre + 2]) >= 85, live["b"]
+    assert sum(live["b"][: max(0, centre - 5)]) < 20 and sum(live["b"][centre + 6 :]) < 20
+    rc, raw = run(host, "scope", "echo=1", data=b"\0\0" * FS)
+    quiet = frames_of(raw)[-1]
+    assert (
+        quiet["rms"] == 0 and quiet["on"] == 0 and set(quiet["b"]) == {0} and set(quiet["w"]) == {0}
+    )
+
+
+@pytest.mark.parametrize(
+    "args,want",
+    [
+        (["note=A4", "dur=1"], 440.0),
+        (["midi=40", "dur=1"], 82.407),
+        (["midi=69", "dur=1", "a4=432"], 432.0),
+        (["midi=40", "dur=1", "a4=415"], 415.0 * 2 ** (-29 / 12)),
+        (["f=261.63", "dur=1"], 261.63),
+        (["midi=60", "dur=1", "timbre=organ"], 261.626),
+        (["midi=64", "dur=1", "timbre=string"], 329.628),
+        (["midi=52", "dur=0.5", "timbre=pluck"], 164.814),
+        (["midi=40", "dur=0.5", "timbre=pluck"], 82.407),
+        (["midi=88", "dur=0.3", "timbre=pluck"], 1318.51),
+        (["midi=45", "dur=1.5", "timbre=tanpura"], 110.0),
+    ],
+)
+def test_every_timbre_plays_its_note_in_tune(host, args, want):
+    rc, raw = run(host, "synth", "tone", "vol=0.8", *args)
+    x = pcm(raw)
+    assert rc == 0 and 0.3 < np.abs(x).max() <= 0.8, np.abs(x).max()
+    middle = x[int(0.05 * FS) : int(0.35 * FS)]
+    assert abs(1200 * math.log2(freq_of(middle, want * 0.8, want * 1.25) / want)) <= 6.0
+
+
+def test_a_plucked_string_rings_and_gets_softer(host):
+    rc, raw = run(host, "synth", "tone", "midi=52", "dur=0.2", "timbre=pluck", "ring=3")
+    x = pcm(raw)
+    assert 3.0 < len(x) / FS < 4.0
+    loud = lambda a: np.sqrt((x[int(a * FS) : int((a + 0.1) * FS)] ** 2).mean())  # noqa: E731
+    assert loud(0.05) > 2 * loud(2.5) > 0, "it decays, and is still there after 2.5 s"
+
+
+def test_a_chord_has_its_notes_and_a_strum_staggers_them(host):
+    rc, raw = run(host, "synth", "chord", "notes=C4,E4,G4", "dur=1.2")
+    x = pcm(raw)
+    spectrum = x[int(0.2 * FS) : int(1.0 * FS)]
+    for hz in (261.63, 329.63, 392.0):
+        assert band_power(spectrum, hz) > 0.1 * band_power(spectrum, 261.63)
+    assert 0.3 < np.abs(x).max() <= 0.8
+    rc, raw = run(
+        host, "synth", "chord", "notes=E2,A2,D3,G3,B3,E4", "dur=0.3", "style=strum", "timbre=pluck"
+    )
+    y = pcm(raw)
+    spectrum = y[int(0.3 * FS) : int(0.8 * FS)]
+    for hz in (82.407, 110.0, 146.83, 196.0, 246.94, 329.63):
+        assert band_power(spectrum, hz, 0.03) > 0.05 * band_power(spectrum, 196.0, 0.03), hz
+
+    # A strum: the low E is alone at first, so its share of the sound is much larger then
+    def share(part):
+        return band_power(part, 82.407, 0.2) / band_power(part, 2000, 0.9)
+
+    assert share(y[: int(0.012 * FS)]) > 2.5 * share(spectrum)
+
+
+def test_a_scale_plays_up_and_back_down(host):
+    rc, raw = run(
+        host, "synth", "scale", "notes=C4,D4,E4,F4,G4,A4,B4,C5", "dur=0.25", "gap=0.05", "updown=1"
+    )
+    x = pcm(raw)
+    assert 4.5 < len(x) / FS < 5.5
+    assert abs(freq_of(x[int(0.05 * FS) : int(0.25 * FS)]) - 261.63) < 1
+    assert abs(freq_of(x[int(4.25 * FS) : int(4.45 * FS)]) - 261.63) < 1
+    assert abs(freq_of(x[int(2.15 * FS) : int(2.35 * FS)]) - 523.25) < 1
+
+
+@pytest.mark.parametrize(
+    "bpm,beats,sub", [(120, 4, 2), (60, 3, 4), (208, 4, 1), (20, 2, 1), (300, 7, 4)]
+)
+def test_the_metronome_keeps_time(host, tmp_path, bpm, beats, sub):
+    cfg = tmp_path / "metro.cfg"
+    cfg.write_text(f"bpm={bpm}\nbeats={beats}\nsub={sub}\nstop=0\n")
+    rc, raw = run(
+        host, "metro", f"bpm={bpm}", f"beats={beats}", f"sub={sub}", "max=6", "pace=0", f"cfg={cfg}"
+    )
+    x = pcm(raw)
+    assert rc == 0 and 5.9 < len(x) / FS < 6.1
+    starts, loud = ticks(x)
+    assert len(starts) > 6 * bpm * sub / 60 - 2, (len(starts), bpm)
+    want = 60 / bpm / sub
+    assert np.abs(np.diff(starts) - want).max() < 1 / FS, np.diff(starts)
+    for bar_start in range(0, len(starts) - beats * sub, beats * sub):
+        accented = loud[bar_start]
+        rest = loud[bar_start + 1 : bar_start + beats * sub]
+        assert accented > 1.15 * rest.max(), "the first beat of the bar is the accent"
+
+
+def test_the_metronome_follows_its_control_file(host, tmp_path):
+    """A new tempo and a new bar start at the next beat; stop ends on a beat."""
+    cfg, state = tmp_path / "metro.cfg", tmp_path / "metro.json"
+    cfg.write_text("bpm=90\nbeats=3\nsub=1\nstop=0\n")
+    rc, raw = run(
+        host,
+        "metro",
+        "bpm=120",
+        "beats=4",
+        "sub=1",
+        "max=2.6",
+        "pace=0",
+        f"cfg={cfg}",
+        f"o={state}",
+    )
+    starts, _ = ticks(pcm(raw))
+    assert abs(starts[0]) < 1e-9 and abs(starts[1] - 0.5) < 1e-9, (
+        "the first beat is at the old tempo"
+    )
+    assert np.allclose(np.diff(starts)[1:], 60 / 90, atol=1e-4), starts
+    kept = json.loads(state.read_text())
+    assert kept["bpm"] == 90.0 and kept["beats"] == 3 and kept["beat"] == 1 and kept["bar"] == 2, (
+        kept
+    )
+    cfg.write_text("bpm=120\nbeats=4\nsub=1\nstop=1\n")
+    rc, raw = run(host, "metro", "bpm=120", "beats=4", "sub=1", f"cfg={cfg}")
+    x = pcm(raw)
+    assert rc == 0 and abs(len(x) / FS - 0.5) < 0.001, "one whole beat, then silence"
+
+
+def test_the_metronome_does_not_run_ahead_of_the_speaker(host):
+    started = time.monotonic()
+    rc, raw = run(host, "metro", "bpm=120", "max=1.2", "pace=0.2")
+    took = time.monotonic() - started
+    x = pcm(raw)
+    assert rc == 0 and abs(len(x) / FS - 1.2) < 0.001
+    assert took >= 0.7, f"1.2 s of sound took {took:.2f} s: it ran ahead of real time"
+
+
+@pytest.mark.parametrize("timbre", ["sine", "organ", "string", "tanpura"])
+def test_the_drone_holds_its_note_until_it_is_stopped(host, tmp_path, timbre):
+    cfg, state = tmp_path / "drone.cfg", tmp_path / "drone.json"
+    cfg.write_text("stop=0\nvol=0.5\n")
+    rc, raw = run(
+        host, "drone", f"timbre={timbre}", "midi=45", "max=2", "pace=0", f"cfg={cfg}", f"o={state}"
+    )
+    x = pcm(raw)
+    assert rc == 0 and 1.95 < len(x) / FS < 2.05
+    assert 0.05 < np.sqrt((x**2).mean()) < 0.5 and np.abs(x).max() < 0.95
+    if timbre != "tanpura":
+        assert abs(1200 * math.log2(freq_of(x, 80, 150) / 110.0)) < 6
+    else:
+        assert band_power(x, 110.0) > 0.2 * band_power(x, 165.0), (
+            "the fifth and the root are both there"
+        )
+
+
+@pytest.fixture(scope="session")
+def voices(host):
+    t = np.arange(2 * FS) / FS
+    glottal = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 220 * t))
+    voice = (
+        0.6 * np.sin(2 * np.pi * 700 * t) * glottal + 0.4 * np.sin(2 * np.pi * 1220 * t) * glottal
+    )
+    voice *= 0.5 + 0.5 * np.clip(np.sin(2 * np.pi * 3 * t) * 3, 0, 1)  # la, la, la
+    data = wav(voice / np.abs(voice).max() * 0.6)
+    rc, raw = run(host, "fx-list")
+    return {name: run(host, "fx", name, data=data)[1] for name in json.loads(raw)["effects"]}
+
+
+def test_the_twelve_voices_are_listed(voices):
+    assert list(voices) == [
+        "original",
+        "squirrel",
+        "beast",
+        "robot",
+        "phone",
+        "alien",
+        "drunk",
+        "choir",
+        "underwater",
+        "valley",
+        "ghost",
+        "reverse",
+        "duck",
+    ]
+
+
+@pytest.mark.parametrize(
+    "name,length,ratio",
+    [
+        ("original", 1.0, 1.0),
+        ("squirrel", 1 / 1.62, 1.62),  # high and quick
+        ("beast", 1 / 0.58, 0.58),  # low and long
+        ("robot", 1.0, None),  # ring modulation: the pitch is gone on purpose
+        ("phone", 1.0, 1.0),
+        ("alien", 1 / 1.22, None),  # sliding
+        ("drunk", 1.0, None),  # sliding and tripping
+        ("choir", 1.0, 1.0),
+        ("underwater", 1 / 0.86, 0.86),
+        ("valley", 1 / 1.28, 1.28),
+        ("ghost", 1 / 0.78, 0.78),
+        ("reverse", 1.0, 1.0),
+        ("duck", 1 / 1.42, None),  # squeezed through a beak
+    ],
+)
+def test_every_voice_is_as_loud_as_the_next_and_never_clips(voices, name, length, ratio):
+    y, rate = wav_pcm(voices[name])
+    assert rate == FS
+    assert abs(len(y) / (2 * FS) - length) < 0.03, len(y) / FS
+    assert 0.085 < np.sqrt((y**2).mean()) < 0.115 and np.abs(y).max() < 0.95
+    if ratio:
+        # the voice's strongest line, the 700 Hz formant of "la", has moved by the ratio
+        source, _ = wav_pcm(voices["original"])
+        line = freq_of(source[FS // 2 : FS // 2 + FS], 600, 800)
+        got = freq_of(y[len(y) // 4 : len(y) // 4 + FS], line * ratio * 0.9, line * ratio * 1.1)
+        assert abs(1200 * math.log2(got / (line * ratio))) <= 90, (got, line * ratio)
+
+
+def test_reverse_says_it_backwards(voices):
+    source, _ = wav_pcm(voices["original"])
+    y, _ = wav_pcm(voices["reverse"])
+    # the syllables come three to the second: the last third of the voice is now first
+    head = np.sqrt((source[: FS // 3] ** 2).mean())
+    tail = np.sqrt((source[-FS // 3 :] ** 2).mean())
+    y_head = np.sqrt((y[: FS // 3] ** 2).mean())
+    y_tail = np.sqrt((y[-FS // 3 :] ** 2).mean())
+    assert (head > tail) == (y_head < y_tail)
+
+
+def test_fx_reads_the_wavs_the_pen_writes(host):
+    x = np.sin(2 * np.pi * 220 * np.arange(FS) / FS) * 0.5
+    plain = wav(x)
+    listing = b"RIFF" + struct.pack("<I", 36 + len(plain) - 44 + 10) + b"WAVE"
+    listing += b"LIST" + struct.pack("<I", 5) + b"abcde\0"  # an odd chunk, padded to even
+    for data in (plain, listing + plain[12:], wav(np.stack([x, 0.5 * x], 1)), plain[44:]):
+        args = ["fx", "original"] + ([] if data is not plain[44:] else ["raw=1"])
+        rc, raw = run(host, *args, data=data)
+        assert rc == 0
+        if data is plain[44:]:
+            assert len(raw) == 2 * FS, "raw in, raw out"
+        else:
+            y, rate = wav_pcm(raw)
+            assert rate == FS and len(y) == FS
+            assert abs(freq_of(y, 200, 240) - 220) < 0.5
+    rc, raw = run(host, "fx", "nosuchvoice", data=plain)
+    assert rc == 2 and raw == b""
+    assert run(host, "fx", "original", data=wav(x[:20]))[0] == 3, "too short to be a voice"
+
+
+def test_pentools_is_a_standalone_aarch64_executable():
+    raw = ENGINE.read_bytes()
+    e_type, e_machine, _, e_entry, phoff = struct.unpack_from("<HHIQQ", raw, 16)
+    phnum = struct.unpack_from("<H", raw, 56)[0]
+    assert e_type == 2 and e_machine == 183, "an executable for aarch64"
+    assert e_entry > 0x10000
+    kinds = []
+    for i in range(phnum):
+        p_type, _, p_offset, p_vaddr, _, p_filesz, _, p_align = struct.unpack_from(
+            "<IIQQQQQQ", raw, phoff + i * 56
+        )
+        kinds.append(p_type)
+        if p_type == 1:
+            assert p_vaddr >= 0x10000 and p_vaddr % 0x10000 == p_offset % 0x10000, (
+                "maps on 64 KB pages"
+            )
+    assert kinds.count(1) >= 2 and 2 not in kinds and 3 not in kinds, (
+        "static: no dynamic section, no interpreter"
+    )
+    assert len(raw) <= USB_LIMIT, f"{len(raw)} bytes is over what USB carries in one file"
+
+
+@pytest.mark.skipif(
+    not (list((Path.home() / ".rustup").rglob("rust-lld"))),
+    reason="needs rust-lld, the linker the pen build uses",
+)
+def test_the_committed_engine_is_what_the_committed_sources_build(tmp_path):
+    for source in SRC.iterdir():
+        if source.suffix in (".c", ".h") or source.name == "build.sh":
+            (tmp_path / source.name).write_bytes(source.read_bytes())
+    built = subprocess.run(
+        ["bash", str(tmp_path / "build.sh")], capture_output=True, text=True, check=True
+    )
+    assert "ELF 64-bit LSB executable, ARM aarch64" in built.stdout
+    assert (tmp_path / "pentools").read_bytes() == ENGINE.read_bytes()
