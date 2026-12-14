@@ -1,0 +1,17 @@
+read over USB adb at 2026-12-14 12:31:34
+dcf690bd2ee4533bafc87934d4ef4e57f2a9f0690fe330c14b44b9c4ceecb108  44737  /userdata/vibewand/Main.qml
+d5a87b8e890dd66c3347806623980228517b6a6baac0c093d0dbb86c07662967  28656  /userdata/vibewand/assets/castle-bg.png
+5d7202ff9aa5af7df515bb82934ad73fb563b5a9275b03ddb102a5c706b8fe0c  991  /userdata/vibewand/assets/owl-dn.png
+833e40441d7b92f5ce659ade4255c1142417bdf1cfc944cafb9a81ef44bc357d  1114  /userdata/vibewand/assets/owl-up.png
+303ea1dde591187331e717d47284aeafecff21f6e043a8c47a80a8c65501cec7  884  /userdata/vibewand/assets/stars-1.png
+59c6816f7a63d480559b5da155428aa82cabd2c500855ab23eea95fa71295f1c  869  /userdata/vibewand/assets/stars-2.png
+e2be7db166c9ea6c6a1e0a3969684f47bb2137139a135ea366259d26414bce00  828  /userdata/vibewand/assets/stars-3.png
+49fd60185e9761159f10239d40086e850f9de925390e9e7cfef1ff677a57f0fe  5080  /userdata/vibewand/assets/thinking-bg.png
+ff86a79a6fdb3976daa2a840de98c030e97e2daeafa11110eb4c4b0e904b6d0a  426  /userdata/vibewand/assets/wifi.png
+Main.qmlc: 269564 bytes, made 12:29:09
+pen backup: 29422 userdata__vibewand__Main.qml
+880 760 10:55 /bin/sh /userdata/system/dicpen 
+10525 880 12:29 /userdata/vibewand/vibewandd  
+10528 880 12:29 /bin/sh /userdata/vibewand/capture_helper.sh 
+10566 880 12:29 /usr/bin/qmlscene --fullscreen /userdata/vibewand/Main.qml
+qmlscene.log: 3 lines, 0 warnings or errors
