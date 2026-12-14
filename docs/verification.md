@@ -89,6 +89,12 @@ the cable cannot stand in for the hub. The stock QML `ttsManager.play(text,
 "zh-cmn-Hans-CN")` made no sound and logged nothing, so the helpers speak through
 `vibewandd --tts-test`.
 
+**Live over the phone hotspot from flash (`yunlaba`, `10.148.7.137`, 20:52):**
+- Fixed `CastleHome.qml` Wi-Fi icon (`wifiManager.connectSsid !== "" || globalManager.netAvailable`: bright icon + sky-blue dot on external Wi-Fi, golden dot when home 203 portal responds 204) and `pen_cmd.sh` (`ASK_SPEAK=1` for `/ask`), applied `unified-1` (15 files verified) and restarted the wrapper PID so `/oem/bin/dicpen` runs with `PEN_HUB_CAPTURE_CMD=/userdata/vibewand/unified/pen_cmd.sh` (0 QML warnings).
+- `POST 127.0.0.1:18791/ask` (“为什么天空是蓝色的？”): **4 s**, `searched: false`, 132 chars, spoken aloud automatically.
+- `POST 127.0.0.1:18791/ask` (“今天北京天气怎么样？”): **6 s**, `searched: true` (GLM -> Tencent WSA SearchPro -> GLM), 76 chars live weather, spoken aloud automatically.
+- `POST 127.0.0.1:18791/capture` (real camera JPEG 38,687 B -> `glm-4.6v`): **5 s**, `empty` on blank desk.
+
 Not measured yet: a spoken question answered end to end, which needs the home
 hub (SenseVoice) or a GLM key that can hear; a printed line read from tap to
 speech (the hotspot dropped at 17:5x); 识图朗读, 语音速记 and 朗读 against 203,
