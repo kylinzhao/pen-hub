@@ -737,6 +737,21 @@ def test_radio_stop_leaves_no_process_of_the_radio_behind(radio: Radio):
     assert not (radio.work / "radio-vis.json").exists(), "no frame is left to draw"
     assert radio.run("radio-stop") == {"ok": True, "phase": "idle"}
     assert radio.pid("watch") is None
+    # radio_stop.sh is what voice-start calls: the same end, said nothing, and
+    # back soon enough to record after it.
+    radio.run("radio-start", "nat-02")
+    radio.playing()
+    began = time.monotonic()
+    done = subprocess.run(
+        [SH, str(UNIFIED / "radio_stop.sh")],
+        env=radio.env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", ""), done.stderr
+    assert time.monotonic() - began < 4
+    assert radio.leftovers() == [] and radio.state()["phase"] == "idle"
 
 
 def test_pause_stops_the_player_and_the_feeder_and_resume_lets_them_go_on(radio: Radio):
