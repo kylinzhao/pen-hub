@@ -347,7 +347,10 @@ static void *capture_server_loop(void *arg)
             continue;
         }
         if (starts_with(g_req, (unsigned long)total, "GET /state/")) {
-            p = g_req + 12;
+            /* The request line is "GET /state/<name> ...": the name follows the
+             * eleven characters of "GET /state/", counted, never written as a number
+             * (twelve took the name's first letter off, found on the pen). */
+            p = g_req + text_len("GET /state/");
             while (p[v] && p[v] != ' ' && p[v] != '?' && p[v] != '/' && v < sizeof(verb) - 1) {
                 verb[v] = p[v];
                 v++;

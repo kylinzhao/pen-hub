@@ -231,6 +231,17 @@ def test_the_committed_hook_is_what_the_committed_source_builds(tmp_path):
     assert (tmp_path / "libqthook.so").read_bytes() == HOOK.read_bytes()
 
 
+def test_the_hook_names_a_state_file_after_the_whole_request_prefix():
+    """GET /state/<name> reads /tmp/vibewand-pen-cmd/<name>.json. The prefix has
+    eleven letters; the first build counted twelve and answered no_state for every
+    file on the pen (2026-12-15), and nothing on this Mac runs the hook's server."""
+    source = (UNIFIED / "qt_load_hook.c").read_text(encoding="utf-8")
+    assert len("GET /state/") == 11
+    assert 'p = g_req + text_len("GET /state/");' in source
+    assert "g_req + 12" not in source
+    assert '"GET /state/"' in source and '"/tmp/vibewand-pen-cmd/"' in source
+
+
 def test_the_batch_carries_the_same_bytes_as_the_sources():
     batch = ROOT / "pen-batches" / "unified-1"
     assert (batch / "dicpen").read_bytes() == (ROOT / "pen-scripts" / "dicpen").read_bytes()
