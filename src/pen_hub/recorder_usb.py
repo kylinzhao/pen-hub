@@ -49,6 +49,7 @@ HELPER = os.environ.get("PEN_HUB_PEN_HELPER", "/userdata/vibewand/unified/record
 PAGE = 4096  # `dd` reads whole pages, so a block is a whole number of them
 BLOCK = 8 * PAGE  # 32 KB in one adb pull: under the size that wedges adbd
 ADB_TIMEOUT_S = 20.0
+REMOTE = "/tmp/pen-recorder-block"  # the pen's copy of the block being pulled
 ID = re.compile(r"[A-Za-z0-9_-]+")
 UNSATISFIABLE = -1
 
@@ -192,7 +193,10 @@ class AdbPen:
 
     def text(self, path: str) -> str:
         # Until the first recording the pen has no index at all: that is an empty one.
-        size = int(self.shell(f"wc -c < {shlex.quote(path)} 2>/dev/null || echo 0").strip() or 0)
+        said = self.shell(f"wc -c < {shlex.quote(path)} 2>/dev/null || echo 0").strip()
+        if not said.isdigit():
+            raise PenGone(f"the pen did not say how long {path} is: {said[:80]!r}")
+        size = int(said)
         if size == 0:
             return ""
         if size <= BLOCK:
@@ -229,12 +233,18 @@ class AdbPen:
         """`pages` pages of the file from page `page`, in one `dd` and one pull of its own."""
         with self._lock:
             self._scratch.mkdir(parents=True, exist_ok=True)
-            remote, local = "/tmp/pen-recorder-block", self._scratch / "block"
-            cut = f"dd if={shlex.quote(path)} of={remote} bs={PAGE} skip={page} count={pages}"
-            self.shell(f"{cut} 2>/dev/null")
+            local = self._scratch / "block"
+            cut = f"dd if={shlex.quote(path)} of={REMOTE} bs={PAGE} skip={page} count={pages}"
+            # The last block goes before this one is cut. A dd that fails, because
+            # the recording was deleted under the download, must not leave that
+            # older block standing in for the one asked for.
+            self.shell(f"rm -f {REMOTE}; {cut} 2>/dev/null")
             local.unlink(missing_ok=True)
-            self._run("pull", remote, str(local))
-            return local.read_bytes()
+            self._run("pull", REMOTE, str(local))
+            block = local.read_bytes()
+            if len(block) > pages * PAGE:
+                raise PenGone("the pen sent more than the block that was asked for")
+            return block
 
     def shell(self, command: str) -> str:
         # adb ends lines with CRLF on this pen; text is read without them.

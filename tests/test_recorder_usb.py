@@ -249,6 +249,50 @@ def test_a_file_shorter_than_its_line_says_is_not_padded(bridge):
     assert cut.value.partial == DATA * 2
 
 
+def test_a_block_is_cut_afresh_so_a_failed_cut_is_never_the_older_block(tmp_path, monkeypatch):
+    # The recording is deleted on the pen under a download: dd fails, and what is
+    # left on the pen is the block before. It must not come back as this one's.
+    pen = AdbPen("/no/such/adb", "pen-1", tmp_path)
+    asked = []
+    pulled = {}
+
+    def shell(command):
+        asked.append(command)
+        return ""
+
+    def pull(*args):
+        pulled["path"] = args[1]
+        Path(args[2]).write_bytes(b"x" * (9 * PAGE_BYTES))
+
+    monkeypatch.setattr(pen, "shell", shell)
+    monkeypatch.setattr(pen, "_run", pull)
+
+    with pytest.raises(PenGone, match="more than the block"):
+        pen.blocks("/r/a.mp3", 8, 8)
+
+    (command,) = asked
+    assert command.startswith(
+        f"rm -f {recorder_usb.REMOTE}; dd if=/r/a.mp3 of={recorder_usb.REMOTE} "
+    )
+    assert "bs=4096 skip=8 count=8" in command
+    assert pulled["path"] == recorder_usb.REMOTE
+
+    def gone(*args):
+        raise PenGone("adb pull exited with 1")
+
+    monkeypatch.setattr(pen, "_run", gone)
+    with pytest.raises(PenGone):
+        pen.blocks("/r/a.mp3", 0, 8)
+
+
+def test_a_pen_that_does_not_say_how_long_the_index_is_has_rather_gone(tmp_path, monkeypatch):
+    pen = AdbPen("/no/such/adb", "pen-1", tmp_path)
+    monkeypatch.setattr(pen, "shell", lambda command: "error: closed\n")
+
+    with pytest.raises(PenGone, match="how long"):
+        pen.listing()
+
+
 def test_delete_passes_the_id_to_the_pen_and_answers_what_it_answered(bridge):
     pen = bridge.pen
     file(pen, "a")
