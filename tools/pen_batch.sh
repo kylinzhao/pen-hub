@@ -123,7 +123,8 @@ stage() {
   printf '%s\n' "$out" | grep -qx "$DONE" || { printf '%s\n' "$out"; die "the batch did not arrive in the pen's RAM: nothing was written"; }
   for i in "${IDX[@]}"; do
     n=$(basename "${LOCAL[$i]}")
-    got=$(printf '%s\n' "$out" | awk -v k="$n" '$1==k {print $2}')
+    # head -1: one file can be named twice, to two paths (services-1 installs dicpen in two places).
+    got=$(printf '%s\n' "$out" | awk -v k="$n" '$1==k {print $2}' | head -1)
     [ "$got" = "$(sha "${LOCAL[$i]}")" ] || { echo "   BAD   ${LOCAL[$i]}: $got in the pen's RAM" >&2; bad=$((bad + 1)); }
   done
   [ "$bad" -eq 0 ] || die "$bad file(s) differ in the pen's RAM: nothing was written"
