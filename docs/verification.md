@@ -140,8 +140,10 @@ took three frames at 1.93 s intervals over Wi-Fi. With the lamp off mean luma is
 shows a bright ~35 px band across the middle. N8 (how much printed text fits in that strip) awaits real paper.
 
 **macOS Vision text recognition.** 23:15 on 2026-12-13 on macOS 15.7.7 dev Mac: `docs/evidence/2026-12-13T2315-ocr-sample.png`
-returned "小猫在花园里追蝴蝶。The quick" and "brown fox" in 586 ms. Server-side Vision probe on 203 (macOS 13.6.9)
-recorded separately once finished.
+returned "小猫在花园里追蝴蝶。The quick" and "brown fox" in 586 ms. Verified on the real home server 192.168.50.203
+(macOS 13.6.9 Intel) at 08:23 on 2026-12-14 (`docs/evidence/2026-12-14T0823-203-vision-ocr.txt`, VERIFIED 46.6 s):
+`VisionReader.read()` decoded the 460,800-byte NV12 fixture (`tests/fixtures/camera/one_line_zh_en.nv12.zlib`,
+all four 90-degree rotations) in **2,162 ms**, returning `'小猫在花园里追蝴蝶。 The quick brown tox'`.
 
 **A fixed session header and a carried history work together on the home Hermes.** 23:59–00:01, twelve runs:
 `docs/research/hermes-and-home-assistant.md`.

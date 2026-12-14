@@ -51,7 +51,8 @@ src = ["src", "."]
 # tools/ runs on the system Python 3.9, where asyncio.TimeoutError is not TimeoutError.
 # The py311 rules would rewrite it into a script that no longer catches timeouts.
 # vendor/ is a byte-for-byte copy of upstream (vendor/sogou-revival/UPSTREAM.md).
-extend-exclude = ["tools", "vendor"]
+# docs/design/ holds throwaway art prototypes (never shipped).
+extend-exclude = ["tools", "vendor", "docs/design"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
