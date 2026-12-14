@@ -48,6 +48,7 @@ case "$verb" in
         done
         printf '{"ok":true}\n'
         ;;
+    vfx-*) exec "$UNIFIED/voicefx_once.sh" "$verb" ;;
     *)
         printf '{"ok":false,"error":"unknown_verb"}\n'
         ;;
