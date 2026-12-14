@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from pen_hub import recorder_usb
 from tests.test_recorder_usb import DATA, Bridge, FakePen
 from tests.test_share_httpd import (  # noqa: F401 (host_build is a fixture here too)
     TOKEN,
@@ -60,6 +61,8 @@ def share(request, tmp_path):
         pytest.skip("pen-unified/share_httpd.c is not there yet")
     server = Server(request.getfixturevalue("host_build"), tmp_path)
     server.base, server.host = f"/{TOKEN}/", "127.0.0.1"
+    # The pen reads its page from a file at every request: give it the real one.
+    (tmp_path / "page.html").write_bytes(recorder_usb.page_bytes())
     try:
         server.wait_ready()
         yield server
