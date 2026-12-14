@@ -11,6 +11,7 @@
 set -u
 
 VW_DIR=/userdata/vibewand
+UNIFIED="$(cd "$(dirname "$0")" && pwd)"
 WORK=/tmp/vibewand-capture-once
 DEVICE=/dev/video1
 LED=/sys/class/leds/camera-led/brightness
@@ -31,7 +32,7 @@ fi
 
 stop_tts() {
     killall -q aplay 2>/dev/null || true
-    for p in $(ps -ef | awk '$8 == "/userdata/vibewand/vibewandd" && $9 == "--tts-test" {print $2}'); do
+    for p in $(ps -ef | awk '$9 == "--tts-test" || $10 ~ /speak_once[.]sh$/ {print $2}'); do
         kill "$p" 2>/dev/null || true
     done
 }
@@ -39,9 +40,9 @@ stop_tts() {
 speak_async() {
     txt="$1"
     [ -n "$txt" ] || return 0
-    [ -x "$TTS_BIN" ] || return 0
+    [ -x "$UNIFIED/speak_once.sh" ] || return 0
     stop_tts
-    "$TTS_BIN" --tts-test "$txt" >/dev/null 2>&1 </dev/null &
+    "$UNIFIED/speak_once.sh" "$txt" >/dev/null 2>&1 </dev/null &
 }
 
 emit_json() {

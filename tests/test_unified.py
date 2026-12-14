@@ -50,7 +50,17 @@ def read(name: str) -> str:
     return (UNIFIED / name).read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("name", ["CastleRoot.qml", "CastleHome.qml", "CapturePage.qml"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "CastleRoot.qml",
+        "CastleHome.qml",
+        "CapturePage.qml",
+        "ChatPage.qml",
+        "MemoPage.qml",
+        "ReadaloudPage.qml",
+    ],
+)
 def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
     assert not ES6.search(read(name)), name
 
@@ -90,28 +100,31 @@ def test_the_castle_has_the_nine_tiles_of_the_brief_in_order():
     labels = re.findall(r'\["\w+",\s+"([^"]+)"', home)
     assert labels == TILES
     assert "property bool slidePopEnabled: false" in home
-    assert "Timer {" in home and "running: true" not in home, "nothing runs on its own at rest"
+    assert "Timer" not in home, "nothing runs on its own at rest"
 
 
-def test_each_tile_opens_the_stock_page_the_brief_names():
+def test_each_tile_opens_the_stock_page_or_our_own_page():
     home = read("CastleHome.qml")
 
     tile = re.compile(
-        r'\["(\w+)",\s+"([^"]+)",[^]]*?"(stock|capture|soon)",\s*(PenSettings\.\w+|\d+)\]'
+        r'\["(\w+)",\s+"([^"]+)",[^]]*?"(stock|page)",\s*(PenSettings\.\w+|"\w+\.qml")\]'
     )
     actions = {key: (kind, target) for key, _, kind, target in tile.findall(home)}
     assert actions["dict"] == ("stock", "PenSettings.page_dictionary_main")
     assert actions["translate"] == ("stock", "PenSettings.page_dialogue_trans")
-    assert actions["chat"] == ("stock", "PenSettings.page_ask_wiki")
     assert actions["words"] == ("stock", "PenSettings.page_new_words_book")
     assert actions["history"] == ("stock", "PenSettings.page_history")
     assert actions["settings"] == ("stock", "PenSettings.page_sys_settings")
-    assert actions["capture"] == ("capture", "0")
+    assert actions["capture"] == ("page", '"CapturePage.qml"')
+    assert actions["chat"] == ("page", '"ChatPage.qml"')
+    assert actions["memo"] == ("page", '"MemoPage.qml"')
+    assert actions["read"] == ("page", '"ReadaloudPage.qml"')
     for kind, target in actions.values():
         if kind == "stock":
             assert target.removeprefix("PenSettings.") in STOCK_PAGES, target
     assert "PenSettings.pageStack.pushPage(tile[9])" in home
-    assert 'PenSettings.pageStack.push(Qt.resolvedUrl("CapturePage.qml"))' in home
+    assert "PenSettings.pageStack.push(Qt.resolvedUrl(tile[9]))" in home
+    assert "soon" not in home, "every tile does something now"
 
 
 def test_the_capture_page_asks_the_pen_and_never_the_stock_speech():
@@ -186,11 +199,18 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     batch = ROOT / "pen-batches" / "unified-1"
     for name in [
         "libqthook.so",
+        "pen_cmd.sh",
         "capture_once.sh",
         "ask_once.sh",
+        "voice_once.sh",
+        "speak_once.sh",
+        "readaloud_once.sh",
         "CastleRoot.qml",
         "CastleHome.qml",
         "CapturePage.qml",
+        "ChatPage.qml",
+        "MemoPage.qml",
+        "ReadaloudPage.qml",
     ]:
         assert (batch / name).read_bytes() == (UNIFIED / name).read_bytes(), name
     assert (batch / "dicpen").read_bytes() == (ROOT / "pen-scripts" / "dicpen").read_bytes()
@@ -205,6 +225,8 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     assert targets["/userdata/vibewand/unified/libqthook.so"] == "755"
     assert targets["/userdata/vibewand/unified/capture_once.sh"] == "755"
     assert targets["/userdata/vibewand/unified/ask_once.sh"] == "755"
+    assert targets["/userdata/vibewand/unified/pen_cmd.sh"] == "755"
+    assert targets["/userdata/vibewand/unified/ChatPage.qml"] == "644"
     assert targets["/userdata/system/dicpen"] == "755"
     assert targets["/userdata/vibewand/dicpen"] == "755"
     for path in targets:
@@ -229,7 +251,7 @@ def test_the_standalone_brain_asks_the_home_hub_first_and_glm_with_search_after(
     ]:
         assert kept in text, kept
     # It is plain POSIX for the pen's busybox sh, and every tool it calls is on the pen.
-    for tool in ["curl -4", "sqlite3 :memory:", "json_each", "readfile(", "vibewandd --tts-test"]:
+    for tool in ["curl -4", "sqlite3 :memory:", "json_each", "readfile(", "speak_once.sh"]:
         assert tool in text, tool
 
 
@@ -250,3 +272,49 @@ def test_the_capture_helper_reads_through_the_home_hub_and_alone_through_glm_vis
         '"offline"',
     ]:
         assert kept in text, kept
+
+
+def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
+    for name in ["voice_once.sh", "pen_cmd.sh", "speak_once.sh"]:
+        subprocess.run(["sh", "-n", str(UNIFIED / name)], check=True)
+
+    voice = read("voice_once.sh")
+    for kept in [
+        "arecord -q -D default -f S16_LE -r 16000 -c 1 -d 12",
+        "api/pen/voice-ask",
+        "api/pen/voice-memo",
+        "/healthz",
+        "paas/v4/audio/transcriptions",
+        '"asr_unavailable"',
+        '"offline"',
+    ]:
+        assert kept in voice, kept
+    # The dispatcher names every verb the QML pages call.
+    dispatcher = read("pen_cmd.sh")
+    for verb in [
+        "health",
+        "capture|replay|stop",
+        "ask)",
+        "voice-start|voice-ask|voice-memo",
+        "readaloud)",
+        "readaloud-read)",
+        "stop-tts",
+    ]:
+        assert verb in dispatcher, verb
+    speak = read("speak_once.sh")
+    assert "speak_once.sh" in speak and '--tts-test "$piece"' in speak
+    assert "-le 100" in speak or "-gt 100" in speak
+
+
+def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
+    for name in ["ChatPage.qml", "MemoPage.qml", "ReadaloudPage.qml"]:
+        page = read(name)
+        assert "http://127.0.0.1:18791/" in page, name
+        assert "ttsManager.play(" not in page, name
+        assert "PenSettings.pageStack.pop()" in page, name
+        assert "hideStockStatusBar: true" in page, name
+    assert '"voice-start"' in read("ChatPage.qml") and '"voice-ask"' in read("ChatPage.qml")
+    assert '"voice-start"' in read("MemoPage.qml") and '"voice-memo"' in read("MemoPage.qml")
+    assert '"readaloud"' in read("ReadaloudPage.qml") and '"readaloud-read"' in read(
+        "ReadaloudPage.qml"
+    )

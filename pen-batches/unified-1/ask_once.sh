@@ -9,10 +9,11 @@
 #      (`https://api.wsa.cloud.tencent.com/SearchPro`, when TENCENTCLOUD_WSA_APIKEY
 #      is configured). Only searches when the model asks for live info.
 #   Prints one JSON line: {"ok":true,"text":"...","searched":false,"source":"glm"|"hub"}
-#   Set ASK_SPEAK=1 to speak the answer aloud offline through `vibewandd --tts-test`.
+#   Set ASK_SPEAK=1 to speak the answer aloud on the pen (speak_once.sh).
 set -u
 
 VW_DIR=/userdata/vibewand
+UNIFIED="$(cd "$(dirname "$0")" && pwd)"
 WORK=/tmp/vibewand-ask-once
 TTS_BIN="$VW_DIR/vibewandd"
 CLOUD_ENV="${PEN_HUB_CLOUD_ENV:-$VW_DIR/cloud.env}"
@@ -41,9 +42,9 @@ printf '%s' "$question" >"$WORK/q.txt"
 speak_async() {
     [ "$SPEAK" = "1" ] || return 0
     txt="$1"
-    [ -n "$txt" ] && [ -x "$TTS_BIN" ] || return 0
+    [ -n "$txt" ] && [ -x "$UNIFIED/speak_once.sh" ] || return 0
     killall -q aplay 2>/dev/null || true
-    "$TTS_BIN" --tts-test "$txt" >/dev/null 2>&1 </dev/null &
+    "$UNIFIED/speak_once.sh" "$txt" >/dev/null 2>&1 </dev/null &
 }
 
 emit_answer() {

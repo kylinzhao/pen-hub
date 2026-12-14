@@ -10,9 +10,11 @@
  *      to file://<PEN_HUB_UNIFIED_QML> so the stock app opens our Castle home
  *      screen on its own StackView, keeping every stock page in-process.
  *   2. PEN_HUB_CAPTURE_CMD: starts one loopback-only HTTP server on
- *      127.0.0.1:18791 so CapturePage.qml can trigger a camera capture and OCR
- *      round-trip via XMLHttpRequest (`POST /capture`), running one capture at
- *      a time in a subprocess without blocking the Qt UI thread.
+ *      127.0.0.1:18791 for our QML pages. `POST /<verb>` runs
+ *      `<PEN_HUB_CAPTURE_CMD> <verb>` and answers its standard output as JSON.
+ *      A request body (a question, or a WAV from the pen's microphone) is
+ *      written to /tmp/vibewand-pen-cmd/<verb>.in first, so no child's words
+ *      ever pass through a shell. One request at a time, off the Qt thread.
  *
  * Without these variables (or if the target file is missing), /oem/bin/dicpen
  * runs completely unchanged.
@@ -21,6 +23,7 @@
 extern void *dlsym(void *handle, const char *symbol);
 extern char *getenv(const char *name);
 extern int access(const char *pathname, int mode);
+extern int open(const char *pathname, int flags, ...);
 extern long read(int fd, void *buf, unsigned long n);
 extern long write(int fd, const void *buf, unsigned long n);
 extern int close(int fd);
@@ -57,6 +60,12 @@ typedef struct {
     unsigned int sin_addr;
     unsigned char sin_zero[8];
 } sockaddr_in_t;
+
+/* One whole request, headers and body: a WAV of up to about eight seconds fits. */
+#define REQ_MAX (384 * 1024)
+static char g_req[REQ_MAX];
+static char g_cmd[512];
+static int g_server_started = 0;
 
 static unsigned long text_len(const char *s)
 {
@@ -130,25 +139,87 @@ static int starts_with(const char *buf, unsigned long len, const char *prefix)
     return 1;
 }
 
-static char g_capture_cmd[512];
-static int g_server_started = 0;
+/* Where the body starts, and how long Content-Length says it is (-1 when absent). */
+static long find_header_end(const char *buf, unsigned long len)
+{
+    unsigned long i;
+    for (i = 0; i + 3 < len; i++) {
+        if (buf[i] == '\r' && buf[i + 1] == '\n' && buf[i + 2] == '\r' && buf[i + 3] == '\n')
+            return (long)i + 4;
+    }
+    return -1;
+}
 
-static void run_helper(int cli, const char *arg)
+static long content_length(const char *buf, long header_end)
+{
+    const char *key = "\nContent-Length:";
+    long i, j;
+    long value = -1;
+    for (i = 0; i < header_end; i++) {
+        for (j = 0; key[j]; j++) {
+            char c = buf[i + j];
+            if (key[j] >= 'A' && key[j] <= 'Z' && c >= 'a' && c <= 'z')
+                c = (char)(c - 32);
+            if (i + j >= header_end || c != key[j])
+                break;
+        }
+        if (!key[j]) {
+            i += j;
+            while (i < header_end && (buf[i] == ' ' || buf[i] == '\t'))
+                i++;
+            value = 0;
+            while (i < header_end && buf[i] >= '0' && buf[i] <= '9') {
+                value = value * 10 + (buf[i] - '0');
+                i++;
+            }
+            return value;
+        }
+    }
+    return value;
+}
+
+/* Reads until the body named by Content-Length has arrived (or the buffer is
+ * full, or the peer stops for five seconds). Returns the bytes read; the
+ * header end and body length are handed back through the two out arguments. */
+static long read_request(int cli, long *header_end_out, long *body_len_out)
+{
+    long total = 0, header_end = -1, body_len = -1;
+    for (;;) {
+        long n = read(cli, g_req + total, (unsigned long)(REQ_MAX - 1 - total));
+        if (n <= 0)
+            break;
+        total += n;
+        g_req[total] = 0;
+        if (header_end < 0) {
+            header_end = find_header_end(g_req, (unsigned long)total);
+            if (header_end >= 0)
+                body_len = content_length(g_req, header_end);
+        }
+        if (header_end >= 0 && total - header_end >= body_len)
+            break;
+        if (total >= REQ_MAX - 1)
+            break;
+    }
+    *header_end_out = header_end;
+    *body_len_out = body_len;
+    return total;
+}
+
+/* Runs "<command> <verb>" and answers what it wrote as the JSON body. */
+static void run_helper(int cli, const char *verb)
 {
     char cmd[600];
+    char out[8192];
+    unsigned long total = 0;
     int i = 0, j = 0;
-    while (g_capture_cmd[i] && j < 560)
-        cmd[j++] = g_capture_cmd[i++];
-    if (arg && arg[0]) {
-        cmd[j++] = ' ';
-        i = 0;
-        while (arg[i] && j < 596)
-            cmd[j++] = arg[i++];
-    }
+    while (g_cmd[i] && j < (int)sizeof(cmd) - 32)
+        cmd[j++] = g_cmd[i++];
+    cmd[j++] = ' ';
+    i = 0;
+    while (verb[i] && j < (int)sizeof(cmd) - 2)
+        cmd[j++] = verb[i++];
     cmd[j] = 0;
 
-    char out[4096];
-    unsigned long total = 0;
     void *fp = popen(cmd, "r");
     if (fp) {
         while (total < sizeof(out) - 1) {
@@ -169,6 +240,19 @@ static void run_helper(int cli, const char *arg)
     }
 }
 
+static int verb_word(const char *verb)
+{
+    unsigned long i;
+    if (!verb[0])
+        return 0;
+    for (i = 0; verb[i]; i++) {
+        char c = verb[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'))
+            return 0;
+    }
+    return 1;
+}
+
 static void *capture_server_loop(void *arg)
 {
     (void)arg;
@@ -177,7 +261,7 @@ static void *capture_server_loop(void *arg)
 
     int srv = socket(2 /* AF_INET */, 1 /* SOCK_STREAM */, 0);
     if (srv < 0) {
-        say("capture server: socket() failed", (const char *)0);
+        say("pen server: socket() failed", (const char *)0);
         return (void *)0;
     }
     int one = 1;
@@ -187,45 +271,71 @@ static void *capture_server_loop(void *arg)
     int k;
     for (k = 0; k < 8; k++) addr.sin_zero[k] = 0;
     addr.sin_family = 2; /* AF_INET */
-    /* Port 18791 = 0x4967 in network byte order (big-endian) on little-endian aarch64. */
+    /* Port 18791 = 0x4967 in network byte order on little-endian aarch64. */
     addr.sin_port = (unsigned short)(((18791 & 0xff) << 8) | ((18791 >> 8) & 0xff));
-    /* 127.0.0.1 in network byte order on little-endian host: 0x0100007f. */
+    /* 127.0.0.1 in network byte order on little-endian host. */
     addr.sin_addr = 0x0100007fu;
 
     if (bind(srv, &addr, (unsigned int)sizeof(addr)) != 0 || listen(srv, 4) != 0) {
-        say("capture server: bind/listen on 127.0.0.1:18791 failed", (const char *)0);
+        say("pen server: bind/listen on 127.0.0.1:18791 failed", (const char *)0);
         close(srv);
         return (void *)0;
     }
-    say("capture server listening on 127.0.0.1:18791", (const char *)0);
+    say("pen server listening on 127.0.0.1:18791", (const char *)0);
 
     for (;;) {
         int cli = accept(srv, (void *)0, (unsigned int *)0);
         if (cli < 0)
             continue;
-        /* No request line within five seconds must not hold the one thread. */
+        /* A connection that says nothing for five seconds must not hold the one thread. */
         struct { long sec; long usec; } rcvtimeo = {5, 0};
         (void)setsockopt(cli, 1 /* SOL_SOCKET */, 20 /* SO_RCVTIMEO */, &rcvtimeo, sizeof(rcvtimeo));
-        char req[1024];
-        long n = read(cli, req, sizeof(req) - 1);
-        if (n <= 0) {
+        long header_end = -1, body_len = -1;
+        long total = read_request(cli, &header_end, &body_len);
+        if (total <= 0) {
             close(cli);
             continue;
         }
-        req[n] = 0;
 
-        if (starts_with(req, (unsigned long)n, "GET /health")) {
+        char verb[24];
+        unsigned long v = 0;
+        const char *p = starts_with(g_req, (unsigned long)total, "POST /") ? g_req + 6 : g_req;
+        int is_post = starts_with(g_req, (unsigned long)total, "POST /");
+        if (starts_with(g_req, (unsigned long)total, "GET /health")) {
             const char *ok = "{\"ok\":true}";
             send_json(cli, "200 OK", ok, text_len(ok));
-        } else if (starts_with(req, (unsigned long)n, "POST /capture")) {
-            run_helper(cli, "capture");
-        } else if (starts_with(req, (unsigned long)n, "POST /replay")) {
-            run_helper(cli, "replay");
-        } else if (starts_with(req, (unsigned long)n, "POST /stop-tts")) {
-            run_helper(cli, "stop");
-        } else {
-            const char *nf = "{\"error\":\"not_found\"}";
+            close(cli);
+            continue;
+        }
+        while (p[v] && p[v] != ' ' && p[v] != '?' && p[v] != '/' && v < sizeof(verb) - 1) {
+            verb[v] = p[v];
+            v++;
+        }
+        verb[v] = 0;
+
+        if (!is_post || !verb_word(verb)) {
+            const char *nf = "{\"ok\":false,\"error\":\"not_found\"}";
             send_json(cli, "404 Not Found", nf, text_len(nf));
+        } else {
+            /* The body, when there is one, goes to a file the helper reads by name. */
+            if (header_end >= 0 && body_len > 0) {
+                char path[96];
+                const char *prefix = "/tmp/vibewand-pen-cmd/";
+                int i = 0, j = 0;
+                while (prefix[i]) path[j++] = prefix[i++];
+                i = 0;
+                while (verb[i] && j < (int)sizeof(path) - 5) path[j++] = verb[i++];
+                path[j++] = '.';
+                path[j++] = 'i';
+                path[j++] = 'n';
+                path[j] = 0;
+                int fd = open(path, 577 /* O_WRONLY|O_CREAT|O_TRUNC */, 420 /* 0644 */);
+                if (fd >= 0) {
+                    write_all(fd, g_req + header_end, (unsigned long)body_len);
+                    close(fd);
+                }
+            }
+            run_helper(cli, verb);
         }
         close(cli);
     }
@@ -240,11 +350,11 @@ static void maybe_start_capture_server(void)
     if (!cmd || cmd[0] != '/' || access(cmd, 1 /* X_OK */) != 0)
         return;
     int i = 0;
-    while (cmd[i] && i < (int)sizeof(g_capture_cmd) - 1) {
-        g_capture_cmd[i] = cmd[i];
+    while (cmd[i] && i < (int)sizeof(g_cmd) - 1) {
+        g_cmd[i] = cmd[i];
         i++;
     }
-    g_capture_cmd[i] = 0;
+    g_cmd[i] = 0;
     g_server_started = 1;
     unsigned long tid = 0;
     if (pthread_create(&tid, (const void *)0, capture_server_loop, (void *)0) == 0)

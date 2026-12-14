@@ -5,7 +5,7 @@ Every entry below carries its time on the dev Mac's clock (CST), what was measur
 that reproduces it. An entry exists only after the check ran. Evidence files are in `docs/evidence/`, named
 with the time they were taken.
 
-## State at 2026-12-14 16:40
+## State at 2026-12-14 18:15
 
 | # | Requirement | State | What holds now / what is still needed by hand |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ with the time they were taken.
 | R9 | The brain is down | NOT VERIFIED (e2e verified) | 28 s turn budget in hub and failure sentences in gateway proven in automated tests. Needs live test: stop Hermes on 203, ask once on the pen, confirm graceful failure and recovery after Hermes returns. |
 | R10 | Read a line through the camera | PARTIAL (every link measured on its own; the whole path with printed text not yet) | On the pen, from RAM: `CapturePage.qml` asked `127.0.0.1:18791`, the helper took four NV12 frames with the lamp on in about 3.5 s, and with no hub reachable it said so and spoke the notice (speaker `RUNNING` from +18.0 s). On the development Mac with the real Vision recogniser, `POST /api/pen/read-photo` with the pen's own camera fixture answered `{"ok": true, "text": "小猫在花园里追蝴蝶。The quick brown fox"}` in 0.88 s. Still needed, at home: the hub with that route on 203, printed Chinese and English under the pen, the time from tap to speech, and how much of a line one frame holds (N8).
 
-`uv run pytest`: **527 passed** (0 deselected, 0 failed) on `poteto/integration` at 16:29: 487 before, plus 12 for the unified system, 3 for `POST /api/pen/read-photo` and 25 for the Hermes-first fallback to GLM's Anthropic API. `uv run ruff check` and `ruff format --check`: clean.
+`uv run pytest`: **539 passed** (0 deselected, 0 failed) on `poteto/integration` at 18:04: 527 before, plus 4 for the hub's voice routes and 8 for the pen's pages and helpers. `uv run ruff check` and `ruff format --check`: clean.
 
 ## One system on the pen: the castle inside the stock app (2026-12-14 afternoon)
 
@@ -55,6 +55,44 @@ in `sogou-wand/.audit/203/glm-direct.env` (mode 600) and now in `.audit/203/env`
 **Batch `unified-1` is filled and checked, not applied.** Seven files (the hook, the helper, three QML files,
 and the wrapper in two places), 53.6 KB in all, every one under the USB limit. `check` passed on the pen in RAM at
 16:17. It waits for the owner's confirmation.
+
+## The rest of the single system (2026-12-14, 17:25 to 18:10)
+
+The owner pre-authorized writes at about 17:25 (“后续所有的修改，你测试通过后都可以直接写入，不需要跟我确认”).
+`unified-1` went to flash at 17:26:27 with eight files, and again at 18:07:53 with
+fifteen: the hook, seven helpers, six QML files and the wrapper in two places. From
+flash, 18:08: `pen server listening on 127.0.0.1:18791`, `load ->
+file:///userdata/vibewand/unified/CastleRoot.qml`, 0 QML warnings, `/health`
+`{"ok":true}`, stack at depth 1, all under the wrapper's supervision.
+
+| What | Time | Result |
+| --- | --- | --- |
+| Pen on the owner's phone hotspot (`yunlaba`, pen 10.148.7.137) | 16:5x | Strict TLS to open.bigmodel.cn and api.wsa.cloud.tencent.com with the factory CA bundle |
+| `capture_once.sh read-file` on the pen's own OCR sample, GLM-4.6V | 17:05 | 4 s, `小猫在花园里追蝴蝶。The quick brown fox` |
+| `capture_once.sh capture`, real camera to JPEG to GLM-4.6V, desk with no text | 17:06 | 6 s, `empty`, as it should be |
+| `ask_once.sh "恐龙为什么会灭绝？"` on the pen | 17:06 | 8 s, no search |
+| `ask_once.sh "今天北京天气怎么样？"` on the pen | 17:06 | 7 s, one WSA SearchPro call, the day's weather (sunny, −1 °C, −9 °C) |
+| Hub `POST /api/pen/read-photo` on the dev Mac, real Vision | 16:29 | 0.88 s |
+| `FallbackAgent` with Hermes unreachable, dev Mac | 16:4x | Two answers in 2.00 s and 2.14 s; translation in 0.83 to 2.72 s |
+| GLM-4.5-Air with the `web_search` tool, dev Mac | 17:0x | Dinosaur: no search, 4.20 s. Beijing weather: one search, 3.04 s |
+| The pen's ear: `arecord` two seconds through the hold-to-talk helper | 17:58 | 16 kHz mono, 2.00 s, peak 32401, RMS 1174 |
+| Offline TTS speed on the pen (`vibewandd --tts-test`, synthesise and play) | 18:03 | 6 characters 1 s (1 s of sound); 20 characters 6 s (4 s); 30 characters 7 s (5 s); 54 characters 14 s (11 s) |
+| `speak_once.sh`, 143 characters, first sound | 18:01 | After 1 s |
+| Our pages opened on the stock stack from RAM: chat (with a question asked), memo, 朗读 | 17:55 | `2026-12-14T1755-unified-{chat,memo,readaloud}-page.png`, 0 QML warnings. The chat shot shows 没有听清 because the hotspot had dropped by then |
+| Hold-to-talk, memo and 朗读 with no network | 17:58 | Each answers `offline` and says so |
+
+Three things did not go as planned. GLM's transcriptions model (`glm-asr`,
+`glm-asr-2512`) and `glm-4-voice` answer 429 “余额不足或无可用资源包” with the owner's
+key, so away from home the pen has no ear; the page says so and offers its ready
+questions. `adb reverse` is refused by this pen's adbd (`adb: error: closed`), so
+the cable cannot stand in for the hub. The stock QML `ttsManager.play(text,
+"zh-cmn-Hans-CN")` made no sound and logged nothing, so the helpers speak through
+`vibewandd --tts-test`.
+
+Not measured yet: a spoken question answered end to end, which needs the home
+hub (SenseVoice) or a GLM key that can hear; a printed line read from tap to
+speech (the hotspot dropped at 17:5x); 识图朗读, 语音速记 and 朗读 against 203,
+which still runs `60906e5796b9` without these routes.
 
 ## The server (R8, server half + live checks)
 
