@@ -238,9 +238,12 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     assert len(shipped) >= 14, "the hook, the engine, the helpers and the pages"
     for local, path in shipped:
         name = path.removeprefix("/userdata/vibewand/unified/")
-        source = UNIFIED / ("pentools/pentools" if name == "pentools" else name)
-        assert source.is_file(), f"{name} is in the batch but not in pen-unified/"
-        assert (batch / local).read_bytes() == source.read_bytes(), name
+        origin = {
+            "pentools": UNIFIED / "pentools/pentools",
+            "share-index.html": ROOT / "src/pen_hub/share/index.html",
+        }.get(name, UNIFIED / name)
+        assert origin.is_file(), f"{name} is in the batch but has no source: {origin}"
+        assert (batch / local).read_bytes() == origin.read_bytes(), name
     # and the other way: nothing shippable is left out (the rules of make.sh)
     for source in UNIFIED.iterdir():
         shippable = source.suffix in (".qml", ".js", ".json", ".cfg") or source.name in (
@@ -266,13 +269,6 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     assert (batch / "share-index.html").read_bytes() == (
         ROOT / "src/pen_hub/share/index.html"
     ).read_bytes()
-    # and the pre-flight runs the recorder's helper and the share server from RAM too
-    for probe in [
-        'sh "$b/recorder_once.sh"',
-        '"$b/sharehttpd" 127.0.0.1 18799',
-        "rec-share-on",
-    ]:
-        assert probe in check, probe
     assert targets["/userdata/vibewand/unified/libqthook.so"] == "755"
     assert targets["/userdata/vibewand/unified/pentools"] == "755"
     assert targets["/userdata/vibewand/unified/pen_cmd.sh"] == "755"
@@ -295,6 +291,10 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
         '"$b/pentools" fx 2',
         "aplay -q -D default -f S16_LE -r 16000 -c 1 -t raw",
         "arecord -q -D default -f S16_LE -r 16000 -c 1 -t raw -d 1",
+        # ... and the recorder's helper and the share server from RAM too
+        'sh "$b/recorder_once.sh"',
+        '"$b/sharehttpd" 127.0.0.1 18799',
+        "rec-share-on",
     ]:
         assert probe in check, probe
 
