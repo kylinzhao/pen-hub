@@ -139,7 +139,14 @@ elif role == "pentools":
     elif cmd[:2] == ["synth", "seq"]:
         seq = json.loads(stdin.read())
         end = max(s + d for s, _, d, _ in seq["events"])
-        stdout.write(bytes(2 * int(end * seq["rate"])))
+        left = int(end * seq["rate"])
+        while left > 0:
+            piece = min(left, seq["rate"] // 10)
+            stdout.write(bytes(2 * piece))
+            stdout.flush()
+            left -= piece
+            if os.environ.get("OCTAVE_STUB_PACE") == "1":
+                time.sleep(0.1)
     else:
         sys.exit(2)
 """
@@ -441,3 +448,217 @@ def test_the_helper_is_posix_shell_and_the_dispatcher_hands_it_its_verbs():
     line = 'octave-*) exec "$UNIFIED/octave_once.sh" "$verb" ;;'
     assert line in dispatcher
     assert dispatcher.index(line) < dispatcher.index("*)\n"), "the default case comes last"
+
+
+def page_text(name: str) -> str:
+    return (UNIFIED / name).read_text(encoding="utf-8")
+
+
+def table(page: str, name: str):
+    """A table a page declares as `property var <name>: [ ... ]`, which it writes as JSON."""
+    text = page_text(page)
+    marker = f"property var {name}: "
+    return json.JSONDecoder().raw_decode(text[text.index(marker) + len(marker) :])[0]
+
+
+# The pages built so far; the home lists all twelve, and a step adds the ones it builds.
+PAGES = sorted(path.name for path in UNIFIED.glob("Octave*.qml"))
+SHOWN = {
+    "OctaveHome.qml": [
+        "音乐工具箱 OCTAVE",
+        "十一合一",
+        "口袋里的音乐工具箱",
+        "调音",
+        "长音",
+        "音阶",
+        "和弦",
+        "指法",
+        "节拍",
+        "敲击",
+        "音域",
+        "频谱",
+        "练耳",
+        "持续音",
+        "设置",
+    ],
+    "OctaveScalePage.qml": [
+        "音阶与调式",
+        "主音",
+        "级数",
+        "播放",
+        "停止",
+        "大调五声",
+        "弗里几亚",
+        "Chromatic",
+    ],
+    "OctaveChordPage.qml": [
+        "和弦与进行",
+        "和弦",
+        "进行",
+        "根音",
+        "柱式",
+        "扫弦",
+        "琶音",
+        "播放进行",
+        "五十年代",
+        "半减七",
+        "Imaj7",
+    ],
+}
+
+
+def test_every_octave_page_is_javascript_5_on_the_page_skeleton():
+    assert PAGES, "the toolbox has pages"
+    for name in PAGES:
+        text = page_text(name)
+        assert not ES6.search(text), name
+        assert len(text.encode()) < USB_LIMIT, name
+        assert not set("♯♭♪♫●") & set(text), f"{name}: the pen's font is not known to have these"
+        for kept in [
+            "import QtQuick 2.9",
+            'import "qrc:/sogou/qmls/AppUI"',
+            'import "qrc:/sogou/qmls/settings"',
+            'import "PenKit.js" as Kit',
+            "width: AppTheme.currentTheme.var_screen_width",
+            "height: AppTheme.currentTheme.var_screen_height",
+            "property bool slidePopEnabled: true",
+            "property bool hideStockStatusBar: true",
+            "PenSettings.pageStack.pop()",
+        ]:
+            assert kept in text, (name, kept)
+        assert "ttsManager.play(" not in text, name
+    assert "Timer" not in page_text("OctaveHome.qml"), "nothing runs on its own at rest"
+    for shown in SHOWN["OctaveHome.qml"]:
+        assert shown in page_text("OctaveHome.qml"), shown
+
+
+@pytest.mark.parametrize("name", ["OctaveScalePage.qml", "OctaveChordPage.qml"])
+def test_the_pages_show_what_the_design_shows(name):
+    for shown in SHOWN[name]:
+        assert shown in page_text(name), (name, shown)
+
+
+def test_the_home_has_a_tile_for_every_page_built_so_far():
+    home = page_text("OctaveHome.qml")
+    for name in PAGES:
+        if name != "OctaveHome.qml":
+            assert f'["{name}"' in home, f"{name} has no tile on the toolbox home"
+
+
+def test_the_toolbox_opens_each_tool_and_the_tuner_with_its_ring():
+    home = page_text("OctaveHome.qml")
+    tools = re.findall(r'\["(\w+\.qml)",\s+"([^"]+)",\s+"(\w+)"', home)
+
+    assert [label for _, label, _ in tools] == [
+        "调音",
+        "长音",
+        "音阶",
+        "和弦",
+        "指法",
+        "节拍",
+        "敲击",
+        "音域",
+        "频谱",
+        "练耳",
+        "持续音",
+        "设置",
+    ]
+    assert [tool for _, _, tool in tools] == [
+        "tune",
+        "hold",
+        "scale",
+        "chord",
+        "fret",
+        "beat",
+        "tap",
+        "range",
+        "scope",
+        "ear",
+        "drone",
+        "settings",
+    ]
+    assert (
+        'PenSettings.pageStack.push(Qt.resolvedUrl("TunerPage.qml"), {"readout": "ring"})' in home
+    )
+    assert "PenSettings.pageStack.push(Qt.resolvedUrl(tile[0]))" in home
+    for page, _, tool in tools[1:]:
+        assert page == f"Octave{tool.capitalize()}Page.qml", (page, tool)
+        if page in PAGES:
+            assert (UNIFIED / page).is_file(), page
+
+
+def test_every_verb_a_page_calls_is_one_the_helper_answers():
+    dispatcher = page_text("pen_cmd.sh")
+    for name in PAGES:
+        for verb in set(re.findall(r'Kit\.post\("([\w-]+)"', page_text(name))):
+            assert verb in {"octave-start", "octave-stop", "octave-play", "octave-db"}, (name, verb)
+            assert 'exec "$UNIFIED/octave_once.sh" "$verb"' in dispatcher
+        for state in set(re.findall(r'Kit\.readState\("([\w.-]+)"', page_text(name))):
+            assert re.fullmatch(r"octave-[a-z]+", state), (name, state)
+
+
+def test_the_scale_page_holds_the_fourteen_scales_of_the_design():
+    assert table("OctaveScalePage.qml", "scales") == [
+        ["major", "大调", "Major", [0, 2, 4, 5, 7, 9, 11]],
+        ["natmin", "自然小调", "Natural minor", [0, 2, 3, 5, 7, 8, 10]],
+        ["harmin", "和声小调", "Harmonic minor", [0, 2, 3, 5, 7, 8, 11]],
+        ["melmin", "旋律小调", "Melodic minor", [0, 2, 3, 5, 7, 9, 11]],
+        ["dorian", "多利亚", "Dorian", [0, 2, 3, 5, 7, 9, 10]],
+        ["phrygian", "弗里几亚", "Phrygian", [0, 1, 3, 5, 7, 8, 10]],
+        ["lydian", "利底亚", "Lydian", [0, 2, 4, 6, 7, 9, 11]],
+        ["mixolydian", "混合利底亚", "Mixolydian", [0, 2, 4, 5, 7, 9, 10]],
+        ["locrian", "洛克里亚", "Locrian", [0, 1, 3, 5, 6, 8, 10]],
+        ["majpent", "大调五声", "Major pentatonic", [0, 2, 4, 7, 9]],
+        ["minpent", "小调五声", "Minor pentatonic", [0, 3, 5, 7, 10]],
+        ["blues", "布鲁斯", "Blues", [0, 3, 5, 6, 7, 10]],
+        ["wholetone", "全音阶", "Whole tone", [0, 2, 4, 6, 8, 10]],
+        ["chromatic", "半音阶", "Chromatic", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]],
+    ]
+
+
+def test_the_chord_page_holds_the_fifteen_chords_and_the_six_progressions_of_the_design():
+    assert table("OctaveChordPage.qml", "chords") == [
+        ["maj", "大三", "", [0, 4, 7]],
+        ["m", "小三", "m", [0, 3, 7]],
+        ["dim", "减三", "dim", [0, 3, 6]],
+        ["aug", "增三", "+", [0, 4, 8]],
+        ["sus2", "挂二", "sus2", [0, 2, 7]],
+        ["sus4", "挂四", "sus4", [0, 5, 7]],
+        ["six", "大六", "6", [0, 4, 7, 9]],
+        ["m6", "小六", "m6", [0, 3, 7, 9]],
+        ["dom7", "属七", "7", [0, 4, 7, 10]],
+        ["maj7", "大七", "maj7", [0, 4, 7, 11]],
+        ["m7", "小七", "m7", [0, 3, 7, 10]],
+        ["m7b5", "半减七", "m7b5", [0, 3, 6, 10]],
+        ["dim7", "减七", "dim7", [0, 3, 6, 9]],
+        ["add9", "加九", "add9", [0, 4, 7, 14]],
+        ["nine", "属九", "9", [0, 4, 7, 10, 14]],
+    ]
+
+    progressions = table("OctaveChordPage.qml", "progressions")
+
+    assert [
+        (p["id"], p["zh"], p["deg"], p["inC"], p["bpm"], p["pattern"]) for p in progressions
+    ] == [
+        ("canon", "卡农", "I V vi iii IV I IV V", "C G Am Em F C F G", 80, "arp"),
+        ("pop", "流行", "I V vi IV", "C G Am F", 96, "block"),
+        ("jazz", "爵士", "ii7 V7 Imaj7", "Dm7 G7 Cmaj7", 110, "swing"),
+        ("fifties", "五十年代", "I vi IV V", "C Am F G", 100, "block"),
+        (
+            "blues",
+            "布鲁斯",
+            "I7 I7 I7 I7 IV7 IV7 I7 I7 V7 IV7 I7 V7",
+            "C7 C7 C7 C7 F7 F7 C7 C7 G7 F7 C7 G7",
+            100,
+            "swing",
+        ),
+        ("sensitive", "感人", "vi IV I V", "Am F C G", 88, "block"),
+    ]
+    suffix = {kind: sfx for kind, _, sfx, _ in table("OctaveChordPage.qml", "chords")}
+    names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+    for p in progressions:
+        built = [
+            names[root] + suffix[kind] for root, kind in zip(p["roots"], p["kinds"], strict=True)
+        ]
+        assert " ".join(built) == p["inC"], p["id"]
+        assert len(p["roots"]) == len(p["deg"].split()), p["id"]
