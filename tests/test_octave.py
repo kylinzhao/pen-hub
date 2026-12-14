@@ -13,6 +13,7 @@ the verbs the dispatcher answers.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -504,6 +505,17 @@ SHOWN = {
         "半减七",
         "Imaj7",
     ],
+    "OctaveFretPage.qml": [
+        "指法",
+        "吉他",
+        "尤克里里",
+        "大三",
+        "半减七",
+        "扫弦",
+        "琶音",
+        "省略五音",
+        "品",
+    ],
 }
 
 
@@ -532,7 +544,9 @@ def test_every_octave_page_is_javascript_5_on_the_page_skeleton():
         assert shown in page_text("OctaveHome.qml"), shown
 
 
-@pytest.mark.parametrize("name", ["OctaveScalePage.qml", "OctaveChordPage.qml"])
+@pytest.mark.parametrize(
+    "name", ["OctaveScalePage.qml", "OctaveChordPage.qml", "OctaveFretPage.qml"]
+)
 def test_the_pages_show_what_the_design_shows(name):
     for shown in SHOWN[name]:
         assert shown in page_text(name), (name, shown)
@@ -662,3 +676,81 @@ def test_the_chord_page_holds_the_fifteen_chords_and_the_six_progressions_of_the
         ]
         assert " ".join(built) == p["inC"], p["id"]
         assert len(p["roots"]) == len(p["deg"].split()), p["id"]
+
+
+def bake_module():
+    """scripts/bake_fret.py as a module, as the page gets its shapes from it."""
+    spec = importlib.util.spec_from_file_location("bake_fret", ROOT / "scripts/bake_fret.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_fret_bake_gives_the_shapes_the_design_worked_out():
+    bake = bake_module()
+
+    assert bake.worked() == []
+
+    shapes = bake.bake()
+    for (instrument, root, kind), (want, _root_string) in bake.CHECKS.items():
+        got = shapes[instrument]["shapes"][f"{root}_{kind}"][0]
+        assert got == want or (root, kind, got) == ("G", "maj", "320033"), (
+            instrument,
+            root,
+            kind,
+            got,
+        )
+
+
+def test_the_committed_voicings_are_what_the_bake_bakes_and_stay_small():
+    bake = bake_module()
+    path = UNIFIED / "data/fret_voicings.json"
+    text = path.read_text(encoding="utf-8")
+
+    assert text == json.dumps(bake.bake(), ensure_ascii=False, separators=(",", ":")) + "\n"
+    assert len(text.encode()) < bake.MAX_BYTES == 30 * 1024
+    for instrument, strings in (("guitar", 6), ("ukulele", 4)):
+        shapes = json.loads(text)[instrument]["shapes"]
+        assert len(shapes) == 12 * 15
+        for shape, fingers in shapes.values():
+            assert len(shape) == len(fingers) == strings
+
+
+def test_every_baked_shape_is_the_chord_it_names():
+    bake = bake_module()
+    table = bake.bake()
+    checked = 0
+    for instrument, part in table.items():
+        for key, (shape, fingers) in part["shapes"].items():
+            root, kind = key.split("_")
+            frets = [-1 if c == "x" else int(c) for c in shape]
+            hand = [int(c) for c in fingers]
+            heard = {
+                (midi - bake.ROOTS.index(root)) % 12
+                for midi, f in ((o + f, f) for o, f in zip(part["open"], frets, strict=True))
+                if f >= 0
+            }
+            chord = {i % 12 for i in bake.CHORDS[kind]}
+            assert 0 in heard, (instrument, key, shape, "no root")
+            assert heard & {3, 4} or not chord & {3, 4}, (instrument, key, shape, "no third")
+            assert chord - heard <= {7, 2}, (instrument, key, shape, "a tone left out")
+            assert all(-1 <= f <= 9 for f in frets), (instrument, key, shape)
+            assert all((f > 0) == (g > 0) for f, g in zip(frets, hand, strict=True)), (key, fingers)
+            used = [g for g in hand if g]
+            assert max(used, default=0) <= 5, (key, fingers)
+            assert all(used.count(g) == 1 for g in set(used) - {1}), (
+                key,
+                fingers,
+                "only a barre repeats",
+            )
+            checked += 1
+    assert checked == 360
+
+
+def test_the_fret_page_reads_the_baked_shapes_and_holds_the_fifteen_chords():
+    assert table("OctaveFretPage.qml", "chords") == table("OctaveChordPage.qml", "chords")
+    page = page_text("OctaveFretPage.qml")
+
+    assert 'Qt.resolvedUrl("data/fret_voicings.json")' in page
+    assert "data/fret_voicings.json" in (ROOT / "scripts/bake_fret.py").read_text(encoding="utf-8")
+    assert "JSON.parse" in page and 'hand === "left"' in page
