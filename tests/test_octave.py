@@ -103,6 +103,8 @@ elif role == "pentools":
                 if t >= 2.0:
                     st["score"], st["stars"] = 93, 3
                 st["track"] = [[round(t - j * 0.05, 2), 3] for j in range(min(120, k // 5))]
+                if cmd[1] == "range":
+                    st.update(lo=45, hi=72, span=27, cur=57, hold=0.6, voice="男高音")
                 put(path, st)
         st["phase"] = "done"
         put(path, st)
@@ -554,6 +556,30 @@ SHOWN = {
         "颤音",
         "没有听到声音，再试一次",
     ],
+    "OctaveHoldPage.qml": [
+        "长音稳定度",
+        "目标",
+        "自动",
+        "偏差",
+        "抖动",
+        "漂移",
+        "颤音",
+        "轨迹",
+        "仪表",
+        "历史",
+        "开始",
+        "停止",
+    ],
+    "OctaveRangePage.qml": [
+        "音域测试",
+        "最高",
+        "最低",
+        "正在唱",
+        "跨度",
+        "声部",
+        "清空重测",
+        "7 个半音",
+    ],
 }
 
 
@@ -591,6 +617,8 @@ def test_every_octave_page_is_javascript_5_on_the_page_skeleton():
         "OctaveBeatPage.qml",
         "OctaveTapPage.qml",
         "OctaveDronePage.qml",
+        "OctaveHoldPage.qml",
+        "OctaveRangePage.qml",
     ],
 )
 def test_the_pages_show_what_the_design_shows(name):
@@ -907,3 +935,25 @@ def test_the_drone_page_holds_the_four_timbres_and_starts_the_engine_with_them()
     ) in page
     assert 'JSON.stringify({tool: "hold", a4: page.a4})' in page, "跟唱 listens the way 长音 does"
     assert "readonly property int listenMs: 4000" in page
+
+
+def test_the_hold_and_range_pages_listen_and_keep_what_the_design_says():
+    hold = page_text("OctaveHoldPage.qml")
+    span = page_text("OctaveRangePage.qml")
+
+    assert 'JSON.stringify({tool: "hold", a4: page.a4})' in hold
+    assert 'Kit.readState("octave-hold"' in hold and "interval: 83" in hold
+    assert "set: {hold_target: page.target, hold_hist: page.hist}" in hold
+    assert "page.hist.slice(-11)" in hold, "twelve takes at most"
+    assert "s >= 90 ? 3 : (s >= 75 ? 2 : (s >= 60 ? 1 : 0))" in hold, "the stars of 3.2"
+    assert hold.index("readonly property int centre") < hold.index("readonly property int semitone")
+    assert "Math.abs(p[1]) <= 5" in hold, "green within five cents"
+
+    assert 'JSON.stringify({tool: "range", a4: page.a4})' in span
+    assert 'Kit.readState("octave-range"' in span
+    assert "range_last: {lo: f.lo, hi: f.hi, span: f.span, voice: f.voice}" in span
+    assert "readonly property int low: 36" in span and "readonly property int high: 84" in span
+    assert "page.frame.span >= 7" in span, "a voice only from seven semitones"
+    assert "aplay" not in span and "octave-play" not in span, (
+        "no playback: the speaker cannot reach below C4"
+    )
