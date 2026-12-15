@@ -24,7 +24,7 @@ OUT="${3:?an output png}"
 LIT="${4:-}"
 
 sh_() { "$ADB" -s "$SERIAL" shell "$@" </dev/null 2>&1 | tr -d '\r'; }
-quiet() { while pgrep -f 'platform-tools/adb' >/dev/null; do sleep 2; done; }
+quiet() { while pgrep -f '[p]latform-tools/adb -s' >/dev/null; do sleep 2; done; }
 push() { # push <local> <remote>
     quiet
     "$ADB" -s "$SERIAL" push "$1" "$2" </dev/null >/dev/null 2>&1 || { echo "push failed: $1" >&2; exit 3; }

@@ -18,7 +18,7 @@ R=/tmp/ui-chime
 LOOK="${1:-$(sed -n 's/^    property string look: "\([a-z]*\)".*/\1/p' "$ROOT/pen-unified/CastleHome.qml" | head -1)}"
 
 sh_() { "$ADB" -s "$SERIAL" shell "$@" </dev/null 2>&1 | tr -d '\r'; }
-quiet() { while pgrep -f 'platform-tools/adb' >/dev/null; do sleep 2; done; }
+quiet() { while pgrep -f '[p]latform-tools/adb -s' >/dev/null; do sleep 2; done; }
 push() {
     quiet
     "$ADB" -s "$SERIAL" push "$1" "$2" </dev/null >/dev/null 2>&1 || { echo "push failed: $1" >&2; exit 3; }
