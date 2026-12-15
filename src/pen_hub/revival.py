@@ -165,7 +165,7 @@ async def translate_zhiyin_text(text: str, source_lang: str, target_lang: str) -
     agent = build_agent(
         settings,
         system_prompt=INTERPRETER_PROMPT.format(
-            source=_named(source_lang), target=_named(target_lang)
+            source=named_language(source_lang), target=named_language(target_lang)
         ),
         timeout_s=settings.translate_timeout_s,
         # Stateless on purpose: sharing the chat session made Hermes answer the
@@ -177,7 +177,7 @@ async def translate_zhiyin_text(text: str, source_lang: str, target_lang: str) -
     return (translated or "").strip().strip('"') or failure_text(target_lang)
 
 
-def _named(language_code: str) -> str:
+def named_language(language_code: str) -> str:
     """A language as upstream's prompt named it (698-699): its name and its code."""
     return f"{upstream.SOGOU_LANG_TO_NAME.get(language_code, language_code)} ({language_code})"
 
