@@ -649,6 +649,33 @@ its three parts, the melody of 38,661 bytes), the five pages of the second page 
 **Not verified.** The owner's eye. A tap by a finger. The melody heard (the pen's volume
 stayed at 0 all afternoon).
 
+## The home on four pages, a card says no more than its name (2026-12-15 17:14 to 17:53): approved in style, laid out again; nothing on flash
+
+**The owner's words.** 17:14: “这版本可以，但是很多文字截断了，允许排列宽松点，不一定一个界面一大堆按钮”;
+17:30: “不需要加说明，没啥需要说明的”. What was cut: in the two-page gilt home the names of the bottom
+row lay on the frame's corner scroll and its bottom rule, the battery read against the top-right scroll, and
+音乐工具箱 filled its 98-pixel card to the rule on both sides (read at six times on the pen's render).
+
+**Four pages, three or four cards on each** (58d8670): 学习 (查词典, 对话翻译, 识图朗读 as tall cards of
+96×124), 说与听 (AI 聊天, 语音速记, 朗读, 录音 as wide cards of 148×58), 记录与设置 (生词本, 历史记录, 设置)
+and 音乐 (the four plays). A card is a plate of dark glass in a double gold rule with a medallion and its
+name, in twenty or sixteen pixels, and nothing else. The name of the page stands at the left of the header;
+the pager with four diamonds sits at the foot. `tests/test_unified.py` states the fourteen hit boxes: each at
+least 95×44, inside the screen, clear of the frame's scrolls, over no other card of its page; that no name is
+wider than the room its card gives it; and the taps and drags of all four pages under Node (38 passed).
+
+**Drawn by the pen's own Qt from RAM** (`tools/ui_preview/render_pen.sh`, no QML error):
+`docs/evidence/2026-12-15T1741-pen-home-p1.png` to `-p4.png`, and `-pressed.png` (a finger on 查词典: its
+plate lights and a breath of gold rounds the medallion). Sheets of three times the size, stacked, are under
+`docs/design/home/` (ignored by git).
+
+**Pre-flight from the pen's RAM, 17:52:** `tools/pen_batch.sh check home-1` passed: 63 files arrived flat
+with their hashes (59 pictures, the home and its two parts, the melody of 38,661 bytes); the five pages our
+own cards open are on flash. **Nothing of it is on the pen: the owner has not seen the four pages yet.**
+
+**Not verified.** The owner's eye on these pages. A tap by a finger on any of them. The melody heard (the
+pen's volume was 0 all afternoon).
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x
