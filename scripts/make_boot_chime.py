@@ -86,7 +86,7 @@ PARTIALS: list[tuple[float, float, float]] = [
     (8.988, 0.06, 0.015),
 ]
 RING_SECONDS = 3.2  # of the fundamental at E5; higher bars ring a little shorter
-FADE_SECONDS = 1.0  # the damper on the last note
+FADE_SECONDS = 1.0  # the fade out at the end of the file
 SEMITONES = {name: step for step, name in enumerate("C C# D D# E F F# G G# A A# B".split())}
 
 
@@ -103,7 +103,7 @@ def strike(f0: float, seconds: float, level: float) -> np.ndarray:
     for ratio, amplitude, decay in PARTIALS:
         tau = ring * decay / math.log(1000)  # the slow term falls 60 dB in that time
         envelope = 0.62 * np.exp(-t / tau) + 0.38 * np.exp(-6 * t / tau)
-        attack = 0.006 if ratio == 1.0 else 0.0015  # the resonator blooms, the modes do not
+        attack = 0.006 if ratio == 1.0 else 0.0015  # the resonator takes 6 ms to sound
         ramp = 0.5 * (1 - np.cos(np.pi * np.minimum(t / attack, 1)))
         tone += amplitude * envelope * ramp * np.sin(2 * np.pi * f0 * ratio * t)
     return level * tone
