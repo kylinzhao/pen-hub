@@ -889,6 +889,31 @@ own cards open are on flash. **Nothing of it is on the pen: the owner has not se
 **Not verified.** The owner's eye on these pages. A tap by a finger on any of them. The melody heard (the
 pen's volume was 0 all afternoon).
 
+## R2's home on the pen's flash (2026-12-15 18:14): four pages of gilt cards, the melody heard; everything merged, 1118 tests green before the last two small merges
+
+**The owner said 可以 at 17:46 and asked for the other branches and the trunk to come in and be
+pushed as one.** `poteto/next` (f0385ad) and `poteto/capture-aim` (which holds `poteto/translate` and
+`poteto/buttons`) were merged into `poteto/ui-spells`: the side keys on every own page, 对话翻译 as
+our own page, the capture page that waits for the exposure, the hook whose sockets close on exec.
+Two things met and were set: the home keeps its four pages and 对话翻译 opens `TranslatePage.qml`;
+`tests/test_recorder.py` had lost, on the branches' side, the review's whole-second assertion (on
+capture-aim's own tree the state test failed three times in five) and has it back. The full suite on
+the merge: 1118 passed and those two, then green (103 in the three home, chime and recorder files,
+six runs of the recorder's; the full run after the last small merge is recorded below it in this log).
+
+**The pen's flash had everything else already** (capture-aim's session: `hook-1`, `keys-1`,
+`translate-1` and the wrapper between 17:52 and 17:59; the pen's hook and wrapper are this branch's
+bytes), so `home-1` alone brought it to the merged state: 63 files, `check` in RAM at 18:13, applied
+at 18:14:29 and verified one by one. `tools/pen_restart.sh` restarted the app through its wrapper in
+7 s: `CastleRoot.qml` loaded, no QML problem, the panel on; the speaker read `RUNNING` from 112837 to
+112848 of the pen's uptime, 10.7 s for the 9.665 s file, with the volume at 30. On flash, read back:
+`CastleHome.qml` 60faf7dee5e8, `HomeTile.qml` 805661024099, `SpellLook.js` db29000fec69,
+`boot-chime.mp3` dfdb83bc2390, 59 pictures. `docs/evidence/2026-12-15T1814-home-on-flash.txt`.
+Rollback: `tools/pen_batch.sh rollback home-1`.
+
+**Not verified.** A finger on the pen: the swipe between the four pages, a diamond of the pager, a
+tap on each of the fourteen cards, and an ear on the melody. The owner has the pen for that.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x

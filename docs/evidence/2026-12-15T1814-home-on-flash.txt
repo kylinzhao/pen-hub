@@ -1,0 +1,45 @@
+TR205 pen, the gilt home on four pages goes to the pen's flash, 2026-12-15 18:14 to 18:16.
+Batch home-1 (the home, HomeTile.qml, SpellLook.js, 59 pictures and the melody: 63 files) over the
+pen's flash, where the other sessions' batches of the afternoon already were (hook-1, keys-1,
+translate-1, the wrapper of 17:59), whose files are the same bytes as this branch's.
+Times are the Mac's clock or the pen's uptime in seconds.
+
+== 18:14:29  tools/pen_batch.sh apply home-1 (after `check` passed in RAM at 18:13) ==
+[18:14:29] applied home-1: 63 file(s) verified on the pen
+Backup: /userdata/vibewand/pen-hub-bak/home-1 on the pen and sogou-wand/pen-backups/home-1 on the
+Mac (the first backup of that name, 12:32: the two-page home before the recorder's card).
+Rollback, one command: tools/pen_batch.sh rollback home-1
+
+== 18:15  tools/pen_restart.sh: the app ended, the wrapper started it again ==
+restarted through the wrapper in 7 s: app x1 (3195 3193), hook {"ok":true}
+preload: d -> file:///userdata/vibewand/unified/CastleRoot.qml; server listening on 127.0.0.1:18791;
+qml problems: 0
+panel: bl_power=1 dpms=On enabled=enabled vop=ACTIVE
+
+== the speaker, read twice a second from the moment the hook answered ==
+112835.26 closed
+112837.38 state:RUNNING
+112848.10 closed
+(The stock app had set the volume to 30 at its start: the melody was heard. It ran for 10.7 s
+by this clock, for a file of 9.665 s; nobody was in the room to listen on purpose.)
+
+== 18:16:27  the pen's flash, read back ==
+pen clock: 2026-12-15 18:16:27, up 112876.86 s
+--- the home on flash
+60faf7dee5e8b5d5  /userdata/vibewand/unified/CastleHome.qml
+80566102409964f9  /userdata/vibewand/unified/HomeTile.qml
+db29000fec691b71  /userdata/vibewand/unified/SpellLook.js
+dfdb83bc23902deb  /userdata/vibewand/assets/boot-chime.mp3
+pictures: 59
+3
+--- the app
+root      3193 19169  0 18:15 ?        00:00:00 /bin/sh /userdata/system/dicpen
+root      3195  3193 39 18:15 ?        00:00:18 /oem/bin/dicpen
+root     19169   760  0 17:59 ?        00:00:05 /bin/sh /userdata/system/dicpen
+{"ok":true}
+--- the home as the app loaded it
+[pen-hub preload] pen server listening on 127.0.0.1:18791
+--- last volume the app set
+setvolumn:30
+--- speaker now
+closed
