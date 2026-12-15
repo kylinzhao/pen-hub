@@ -87,19 +87,23 @@ Item {
         chat.ask(chat.quickQuestions[chat.selected])
     }
 
+    // The helper that starts the recording stops the speech first (measured in
+    // the real app, 2026-12-15 17:38: arecord ran 0.92 s after the key went
+    // down, 0.48 of them the long press); the page says it listens only then.
     function startRecording() {
         if (chat.busy && !chat.recording)
             return
-        chat.call("stop-tts", "", function() {})
         chat.busy = true
         chat.recording = true
-        chat.status = "正在听，松开就回答..."
+        chat.status = "正在打开麦克风..."
         chat.answer = ""
         chat.call("voice-start", "", function(status, data) {
             if (status !== 200) {
                 chat.busy = false
                 chat.recording = false
                 chat.status = "录音没有开始，请再试一次"
+            } else if (chat.recording) {
+                chat.status = "正在听，松开就回答..."
             }
         })
     }

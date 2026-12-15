@@ -47,18 +47,21 @@ Item {
         PenSettings.pageStack.pop()
     }
 
+    // The helper that starts the recording stops the speech first; the page
+    // says it listens once arecord really runs.
     function startRecording() {
         if (memo.busy && !memo.recording)
             return
-        memo.call("stop-tts", "", function() {})
         memo.busy = true
         memo.recording = true
-        memo.status = "正在听，松开就记下..."
+        memo.status = "正在打开麦克风..."
         memo.call("voice-start", "", function(status) {
             if (status !== 200) {
                 memo.busy = false
                 memo.recording = false
                 memo.status = "录音没有开始，请再试一次"
+            } else if (memo.recording) {
+                memo.status = "正在听，松开就记下..."
             }
         })
     }

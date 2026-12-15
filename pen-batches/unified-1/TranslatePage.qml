@@ -79,12 +79,14 @@ Item {
         tr.dir = which === "zh" ? "zh>" + tr.otherCode() : tr.otherCode() + ">zh"
         tr.busy = true
         tr.recording = true
-        tr.status = which === "zh" ? "正在听中文，松开就翻译..." : "正在听" + tr.otherName() + "，松开就翻译..."
+        tr.status = "正在打开麦克风..."
         tr.call("tr-start", tr.dir, function(status, data) {
             if (status !== 200 || !data || !data.ok) {
                 tr.busy = false
                 tr.recording = false
                 tr.status = "录音没有开始，请再试一次"
+            } else if (tr.recording) {
+                tr.status = which === "zh" ? "正在听中文，松开就翻译..." : "正在听" + tr.otherName() + "，松开就翻译..."
             }
         })
     }
