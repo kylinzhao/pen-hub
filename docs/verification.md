@@ -895,6 +895,8 @@ pen's volume was 0 all afternoon).
 pushed as one.** `poteto/next` (f0385ad) and `poteto/capture-aim` (which holds `poteto/translate` and
 `poteto/buttons`) were merged into `poteto/ui-spells`: the side keys on every own page, 对话翻译 as
 our own page, the capture page that waits for the exposure, the hook whose sockets close on exec.
+After the last two small merges (capture-aim's narrow batches and restart tool, the batches
+refilled) the whole suite passed: 1121 in 8 min 32 s on this Mac at 18:17.
 Two things met and were set: the home keeps its four pages and 对话翻译 opens `TranslatePage.qml`;
 `tests/test_recorder.py` had lost, on the branches' side, the review's whole-second assertion (on
 capture-aim's own tree the state test failed three times in five) and has it back. The full suite on
