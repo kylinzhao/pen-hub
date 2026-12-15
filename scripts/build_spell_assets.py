@@ -274,7 +274,7 @@ def _(s: Sigil) -> None:
     s.dot(16, 9.5, 1.8, "accent")
 
 
-@sigil("recorder")
+@sigil("record")
 def _(s: Sigil) -> None:
     # A seal with a drop of wax: the recorder.
     s.line(circle(16, 16, 10.5))
@@ -316,9 +316,13 @@ class Look:
         self.glow = glow
         self.accents = accents
 
+    def accent(self, name: str) -> str:
+        """The colour of a tile's star and glass: the look's, or the tile's own."""
+        return self.accents.get(name) or ACCENTS.get(name) or self.ink
+
     def svg_icon(self, name: str, size: int, stroke: float) -> str:
         sigil = SIGILS[name]
-        accent = self.accents.get(name) or ACCENTS.get(name) or self.ink
+        accent = self.accent(name)
         body = "".join(f'<path d="{d}"/>' for d in sigil.strokes)
         dots = "".join(
             f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}" '
@@ -370,11 +374,11 @@ look(
         "octave": "#2f4f8f",
         "voicefx": "#6d3f7a",
         "radio": "#a03a52",
-        "recorder": "#8a1f2b",
+        "record": "#8a1f2b",
     },
 )
-LOOKS["glass"].accents = {**ACCENTS, "recorder": "#c8384a"}
-LOOKS["night"].accents = {**ACCENTS, "recorder": "#e04a5e"}
+LOOKS["glass"].accents = {**ACCENTS, "record": "#c8384a"}
+LOOKS["night"].accents = {**ACCENTS, "record": "#e04a5e"}
 
 
 def stars(seed: int, count: int) -> str:
@@ -577,7 +581,7 @@ def glow(d: int, hue: str) -> str:
 
 
 TILE_KEYS = ("dict", "translate", "capture", "chat", "memo", "read", "words", "history", "settings")
-PLAY_KEYS = ("tuner", "octave", "voicefx", "radio")
+PLAY_KEYS = ("record", "tuner", "octave", "voicefx", "radio")
 # The plate of 查词典 is FRAME wide; the two beside it are PLATE wide; both are y 20 to 80.
 FRAME, PLATE, FRAME_H = 124, 89, 60
 CELL_H = 40  # the frame a press gives a flat tile
@@ -620,7 +624,7 @@ SIGIL_SIZES = (
     ("octave", 28, 1.7),
     ("voicefx", 28, 1.7),
     ("radio", 28, 1.7),
-    ("recorder", 14, 2.4),
+    ("record", 14, 2.4),
     ("wifi", 14, 2.2),
 )
 
@@ -637,15 +641,17 @@ def layers(lk: Look) -> dict[str, tuple[str, tuple[int, int, bool]]]:
         out[f"{name}-lit"] = (framed(w, CELL_H, lit_edge, lit_fill, 4, light), (w, CELL_H, True))
     out["card"] = (framed(150, 64, edge, fill, 5), (150, 64, True))
     out["card-lit"] = (framed(150, 64, lit_edge, lit_fill, 5, light), (150, 64, True))
+    out["card-narrow"] = (framed(98, 64, edge, fill, 5), (98, 64, True))
+    out["card-narrow-lit"] = (framed(98, 64, lit_edge, lit_fill, 5, light), (98, 64, True))
     if lk.name == "glass":
         for key, w in (("dict", FRAME), ("translate", PLATE), ("capture", PLATE)):
             for lit in (False, True):
                 name = f"arch-{key}{'-lit' if lit else ''}"
-                out[name] = (arch(w, FRAME_H, ACCENTS[key], lit), (w, FRAME_H, True))
+                out[name] = (arch(w, FRAME_H, lk.accent(key), lit), (w, FRAME_H, True))
         for key in TILE_KEYS + PLAY_KEYS:
-            out[f"glow-{key}"] = (glow(44, ACCENTS[key]), (44, 44, True))
+            out[f"glow-{key}"] = (glow(44, lk.accent(key)), (44, 44, True))
             if key in TILE_KEYS:
-                out[f"haze-{key}"] = (glow(30, ACCENTS[key]), (30, 30, True))
+                out[f"haze-{key}"] = (glow(30, lk.accent(key)), (30, 30, True))
     for key, size, stroke in SIGIL_SIZES:
         out[f"sigil-{key}"] = (lk.svg_icon(key, size, stroke), (size, size, True))
     return out

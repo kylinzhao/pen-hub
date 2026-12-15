@@ -587,7 +587,7 @@ def test_an_unknown_verb_and_a_lost_disk_are_answered(pen, tmp_path):
     assert lost == {"ok": False, "error": "no_disk"}
 
 
-def test_the_page_asks_the_pen_only_and_opens_from_a_pill_on_the_castle():
+def test_the_page_asks_the_pen_only_and_opens_from_a_card_of_the_home():
     page = (UNIFIED / "RecorderPage.qml").read_text(encoding="utf-8")
 
     assert not ES6.search(page)
@@ -604,13 +604,17 @@ def test_the_page_asks_the_pen_only_and_opens_from_a_pill_on_the_castle():
     assert 'rec-*)\n        exec "$UNIFIED/recorder_once.sh" "$verb"\n' in dispatcher
 
     home = (UNIFIED / "CastleHome.qml").read_text(encoding="utf-8")
-    pill = home.index('Qt.resolvedUrl("RecorderPage.qml")')
-    assert 0 < pill < home.index("    Repeater {"), "the pill is declared before the tiles"
-    assert re.search(
-        r"Rectangle \{\n        x: 42\n        y: 3\n        z: 1\n"
-        r"        width: 34\n        height: 15\n",
+    # The recorder is the first card of the home's second page, the size of a
+    # tile: the owner rejected its 34×15 pill on 2026-12-15 (“点也点不到”).
+    card = re.search(
+        r'\["RecorderPage\.qml",\s+"录音",\s+"",\s+\d+,\s+\d+,\s+(\d+),\s+(\d+),\s+"record",\s+(\d+)\]',
         home,
-    ), "beside the music pill (x: 4, 34 wide), and lifted: it sits inside the 查词典 tile"
+    )
+    assert card, "a card of the second page"
+    w, h, size = (int(group) for group in card.groups())
+    assert w >= 95 and h >= 44 and size >= 16, (w, h, size)
+    assert "PenSettings.pageStack.push(Qt.resolvedUrl(home.cards[i][0]))" in home
+    assert not re.search(r"Rectangle \{\n        x: 42\n        y: 3\n", home), "no pill"
 
 
 def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narrow():

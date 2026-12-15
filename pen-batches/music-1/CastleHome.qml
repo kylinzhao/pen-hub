@@ -2,14 +2,16 @@
 // Two pages under one header. The first holds the nine tiles of the brief,
 // each with its sigil: stock functions open on PenSettings.pageStack with no
 // mode switch; 识图朗读, AI 聊天, 语音速记 and 朗读 open our own pages on the same
-// stack. The second holds the four music plays of docs/research/plays/. A
+// stack. The second holds five cards: the recorder first, then the four music
+// plays of docs/research/plays/, each opened on the same stack. Every function
+// is a tile or a card the size of the others (AGENTS.md, Product rules). A
 // finger dragged along the tiles turns the page, and so does the pager in the
 // header; a tap on a tile opens it.
 //
 // The art is one of three looks (SpellLook.js), drawn into
 // pen-ui/assets/spells/<look>/ by scripts/build_spell_assets.py and shipped to
-// /userdata/vibewand/assets/spells/<look>/. The header carries the way into the
-// recorder, the pager, and the clock, the Wi-Fi mark and the battery.
+// /userdata/vibewand/assets/spells/<look>/. The header carries the pager, the
+// clock, the Wi-Fi mark and the battery.
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/AppUI"
@@ -42,22 +44,27 @@ Item {
         ["dict",      "查词典",   0,   0,   130, 82, 17, 69, "stock", PenSettings.page_dictionary_main],
         ["translate", "对话翻译", 130, 0,   95,  82, 17, 69, "stock", PenSettings.page_dialogue_trans],
         ["capture",   "识图朗读", 225, 0,   95,  82, 17, 69, "page",  "CapturePage.qml"],
-        ["chat",      "AI 聊天",  0,   82,  130, 44, 15, 33, "page",  "ChatPage.qml"],
-        ["memo",      "语音速记", 130, 82,  95,  44, 15, 33, "page",  "MemoPage.qml"],
-        ["read",      "朗读",     225, 82,  95,  44, 15, 33, "page",  "ReadaloudPage.qml"],
-        ["words",     "生词本",   0,   126, 130, 44, 15, 33, "stock", PenSettings.page_new_words_book],
-        ["history",   "历史记录", 130, 126, 95,  44, 15, 33, "stock", PenSettings.page_history],
-        ["settings",  "设置",     225, 126, 95,  44, 15, 33, "stock", PenSettings.page_sys_settings]
+        ["chat",      "AI 聊天",  0,   82,  130, 44, 16, 33, "page",  "ChatPage.qml"],
+        ["memo",      "语音速记", 130, 82,  95,  44, 16, 33, "page",  "MemoPage.qml"],
+        ["read",      "朗读",     225, 82,  95,  44, 16, 33, "page",  "ReadaloudPage.qml"],
+        ["words",     "生词本",   0,   126, 130, 44, 16, 33, "stock", PenSettings.page_new_words_book],
+        ["history",   "历史记录", 130, 126, 95,  44, 16, 33, "stock", PenSettings.page_history],
+        ["settings",  "设置",     225, 126, 95,  44, 16, 33, "stock", PenSettings.page_sys_settings]
     ]
 
-    // The second page: the four music plays, each opened on the same stack, and
-    // each with a back pill of its own that returns here.
-    // page, label, line under the label, x, y, kind of sigil
-    readonly property var plays: [
-        ["TunerPage.qml",   "调音器",     "吉他·尤克里里·小提琴", 8,   34,  "tuner"],
-        ["OctaveHome.qml",  "音乐工具箱", "节拍·和弦·练耳·音域", 162, 34,  "octave"],
-        ["VoiceFxPage.qml", "变声魔法",   "十三个角色替你说话",       8,   102, "voicefx"],
-        ["RadioPage.qml",   "城市电台",   "北京·上海·广州·深圳", 162, 102, "radio"]
+    // The second page: five cards, the recorder first, then the four music
+    // plays, each opened on the same stack, and each with a back pill of its
+    // own that returns here. Three narrow cards stand over two wide ones: at
+    // the height of a tile the screen has no room for five of one width, and
+    // a card is never made smaller than the smallest tile, 95×44. A narrow
+    // card has no room for a line under its name.
+    // page, label, line under the label, x, y, w, h, kind of sigil, size of the label
+    readonly property var cards: [
+        ["RecorderPage.qml", "录音",       "",           8,   34,  98,  64, "record",    20],
+        ["TunerPage.qml",    "调音器",     "",           111, 34,  98,  64, "tuner",    17],
+        ["OctaveHome.qml",   "音乐工具箱", "",           214, 34,  98,  64, "octave",   16],
+        ["VoiceFxPage.qml",  "变声魔法",   "十三种嗓音", 8,   102, 150, 64, "voicefx",  17],
+        ["RadioPage.qml",    "城市电台",   "四座城市",   162, 102, 150, 64, "radio",    17]
     ]
 
     // The page shown; where a finger went down and how far it has carried the
@@ -80,9 +87,9 @@ Item {
                     return tile[0]
             }
         } else {
-            for (i = 0; i < home.plays.length; i++) {
-                tile = home.plays[i]
-                if (px >= tile[3] && px < tile[3] + 150 && py >= tile[4] && py < tile[4] + 64)
+            for (i = 0; i < home.cards.length; i++) {
+                tile = home.cards[i]
+                if (px >= tile[3] && px < tile[3] + tile[5] && py >= tile[4] && py < tile[4] + tile[6])
                     return tile[0]
             }
         }
@@ -150,9 +157,9 @@ Item {
                 return
             }
         }
-        for (i = 0; i < home.plays.length; i++) {
-            if (home.plays[i][0] === key) {
-                PenSettings.pageStack.push(Qt.resolvedUrl(home.plays[i][0]))
+        for (i = 0; i < home.cards.length; i++) {
+            if (home.cards[i][0] === key) {
+                PenSettings.pageStack.push(Qt.resolvedUrl(home.cards[i][0]))
                 return
             }
         }
@@ -165,55 +172,20 @@ Item {
         cache: false
     }
 
-    // The header, over the rule the ground draws at y 17.
-    // The way into the recorder: a seal with its name. It is declared before the
-    // area that takes a drag on the tiles, and a later sibling would take the
-    // tap first: z lifts it.
-    Item {
-        z: 1
-        x: 6
-        y: 0
-        width: 44
-        height: 18
-
-        Image {
-            x: 0
-            y: 2
-            width: 14
-            height: 14
-            source: Qt.resolvedUrl(home.art + "sigil-recorder.png")
-        }
-
-        Text {
-            x: 19
-            anchors.verticalCenter: parent.verticalCenter
-            text: "录音"
-            font.family: home.pal.sans
-            font.pixelSize: 11
-            font.letterSpacing: 1
-            color: recorderArea.pressed ? home.pal.lit : home.pal.label
-        }
-
-        MouseArea {
-            id: recorderArea
-            anchors.fill: parent
-            onClicked: PenSettings.pageStack.push(Qt.resolvedUrl("RecorderPage.qml"))
-        }
-    }
-
     // The pager in the middle of the header: back, the pages as diamonds (the
-    // one shown is bright, and a tap on a diamond shows it), forward. z lifts it
-    // above the area that takes a drag on the tiles.
+    // one shown is bright, and a tap on a diamond shows it), forward. The strip
+    // is eighteen pixels high, so the buttons are made wide, 24 and not 12. z
+    // lifts it above the area that takes a drag on the tiles.
     Row {
         z: 1
         anchors.horizontalCenter: parent.horizontalCenter
         y: 1
         height: 16
-        spacing: 6
+        spacing: 2
 
-        // The chevrons are small; the thing tapped is the whole strip they sit in.
+        // The chevron is small; the thing tapped is the whole strip it sits in.
         Item {
-            width: 10
+            width: 24
             height: 16
 
             Text {
@@ -222,7 +194,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 text: "<"
                 font.family: home.pal.sans
-                font.pixelSize: 12
+                font.pixelSize: 14
                 color: backArea.pressed || home.page === 0 ? home.pal.dim : home.pal.label
             }
 
@@ -240,13 +212,13 @@ Item {
             Item {
                 // The diamond is small; the thing tapped is this taller strip around it.
                 property int which: index
-                width: 10
+                width: 16
                 height: 16
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 6
-                    height: 6
+                    width: 7
+                    height: 7
                     rotation: 45
                     color: home.page === which ? home.pal.lit : home.pal.dim
                 }
@@ -259,7 +231,7 @@ Item {
         }
 
         Item {
-            width: 10
+            width: 24
             height: 16
 
             Text {
@@ -268,7 +240,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 text: ">"
                 font.family: home.pal.sans
-                font.pixelSize: 12
+                font.pixelSize: 14
                 color: forwardArea.pressed || home.page === home.pageCount - 1 ? home.pal.dim : home.pal.label
             }
 
@@ -401,26 +373,26 @@ Item {
             }
         }
 
-        // The second page: the four plays, in cards.
+        // The second page: the recorder and the four plays, in cards.
         Repeater {
-            model: home.plays
+            model: home.cards
 
             SpellCard {
-                play: modelData
+                card: modelData
                 pal: home.pal
                 look: home.look
-                lit: home.lit === play[0]
-                x: home.width + play[3]
-                y: play[4]
-                width: 150
-                height: 64
+                lit: home.lit === card[0]
+                x: home.width + card[3]
+                y: card[4]
+                width: card[5]
+                height: card[6]
             }
         }
     }
 
     // One area takes every touch that reaches the tiles: a drag turns the page,
-    // a tap opens the tile under it. The pager, the recorder and the status
-    // strip lie above it (z: 1) and take their own.
+    // a tap opens the tile under it. The pager and the status strip lie above it
+    // (z: 1) and take their own.
     MouseArea {
         anchors.fill: parent
         onPressed: home.press(mouse.x, mouse.y)

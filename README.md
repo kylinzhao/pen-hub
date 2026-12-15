@@ -280,7 +280,7 @@ so no child's words pass through a shell.
 | AI 聊天 | `ChatPage.qml`. Hold the button and talk: `arecord` on the pen, the WAV to `POST /api/pen/voice-ask` at home. Away from home the WAV is heard by the Ark Agent Plan's recogniser (`arkasr.so`) and the words go to `ask_once.sh`: GLM with a `web_search` tool on Tencent WSA SearchPro, used only when the model asks. Four ready questions work on any network |
 | 语音速记 | `MemoPage.qml`. Hold and talk; the WAV goes to `POST /api/pen/voice-memo` and is filed. Needs the home hub |
 | 朗读 | `ReadaloudPage.qml`. The texts pushed on the owner's 推送朗读 page, newest first; a tap reads one whole on the pen. Needs the home hub |
-| 录音 (the small pill at the top left) | `RecorderPage.qml`. Tap once to start, talk, tap again to stop. An MP3 on the pen, with the page's address for a phone under 传到手机. See the recorder section below |
+| 录音 (the first card of the home's second page) | `RecorderPage.qml`. Tap once to start, talk, tap again to stop. An MP3 on the pen, with the page's address for a phone under 传到手机. See the recorder section below |
 
 What the pen says comes through `speak_once.sh`. With `ARK_PLAN_API_KEY` in
 `cloud.env` the text goes in one request to the plan's voice
@@ -322,8 +322,8 @@ Measured on the real pen on 2026-12-14, from RAM and then from flash: `docs/veri
 
 ## The recorder: the recordings off the pen
 
-The 录音 pill at the top left of the castle opens `RecorderPage.qml`. Tap once
-to start, talk, tap again to stop. The sound is an MP3 on the pen (16 kHz mono,
+录音 is the first card of the home's second page (a drag or the pager turns
+the page) and opens `RecorderPage.qml`. Tap once to start, talk, tap again to stop. The sound is an MP3 on the pen (16 kHz mono,
 32 kbps, about 4 KB a second) in `/userdata/vibewand/recordings/`, one line per
 recording in its `index.tsv`. Leaving the page does not end a recording.
 Nothing else is on the pen for it yet: no transcript, no summary.
@@ -365,9 +365,13 @@ Four plays of the FoloToy “AI Passport” community, re-implemented for the pe
 with original names and art: a tuner, a city radio, a voice changer and the
 OCTAVE music toolbox. `docs/research/plays/` holds a design for each, the
 station directory, and `contract.md`, which fixes what they share. The castle
-home has two pages: the first holds the castle's nine tiles, the second the
-four plays, each opened as a page on the same stack. A drag along the tiles
-turns the page, and so does the pager at the top (back, two dots, forward).
+home has two pages: the first holds the castle's nine tiles, the second five
+cards, the recorder first and then the four plays, each opened as a page on
+the same stack. A drag along the tiles turns the page, and so does the pager
+at the top (back, two dots, forward). Nothing on the home is smaller than a
+tile of the first page (`AGENTS.md`, Product rules); a picture of either page
+comes from the pen's own Qt with `tools/pen_home_shot.sh`, and on a pen that
+carries other sessions' files the home travels alone as batch `home-1`.
 
 `pen-unified/pentools/` is their engine: one program, built for the pen like
 the hook is (Apple clang with no target headers, rust-lld, `-Oz`, stripped, 43.5
