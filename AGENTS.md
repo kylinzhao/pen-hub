@@ -35,6 +35,20 @@ with a time: a screenshot, a video time point, or real command output.
   in state `T` and an app that is not its child mean another session is testing
   by hand; leave both alone (2026-12-15, 12:34: an app another session had started
   was killed, and the screen stayed off until the wrapper was resumed).
+  A dark screen with adb alive is read before anything is restarted:
+  `/sys/class/backlight/backlight/bl_power` (0 is on) says what the stock app
+  did, `/sys/class/drm/card0-DPI-1/dpms` and `enabled` say what weston did with
+  the panel, and `/sys/kernel/debug/dri/0/summary` (`VOP ... ACTIVE`) whether
+  it is drawing. On 2026-12-15 the panel was off from 12:41 on (weston's output
+  disabled, a DRM commit warning in the kernel log) while the app, restarted by
+  three sessions, kept logging `SCREEN_ON` on a backlight alone: the owner found
+  the pen dead at 14:12 and again at 14:32. `kill $(pidof weston)` brings weston
+  back through `/oem/bin/sg_weston.sh` (14:37:31, the panel on again), and the
+  stock app has to be restarted after it, because the old one goes on drawing
+  to the display service that is gone (17:02). A script that stops the wrapper
+  and runs the app by hand (the keys' session did so ten times that afternoon)
+  or that opens a window on the pen's real screen ends with the wrapper resumed
+  and these three files read.
 - The key for Hermes lives in a file and is read into an environment variable.
   It never goes into the repository, a memory, or a chat message.
 
