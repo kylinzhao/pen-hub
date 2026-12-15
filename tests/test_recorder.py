@@ -282,9 +282,9 @@ def test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed(pen):
     time.sleep(2.1)
     running = pen.state()
     assert running["rec"] is True
-    # It counts from the start: a second has passed on any Mac, and never more
-    # seconds than the clock did.
-    assert 1 <= running["sec"] <= time.monotonic() - began, running
+    # It counts whole seconds of the clock from the start: at least one has
+    # passed, and never more than the time that went by, round to round.
+    assert 1 <= running["sec"] <= time.monotonic() - began + 1, running
     assert (running["count"], running["bytes"]) == (0, 0), "the running one is not filed yet"
 
     pen.stop()

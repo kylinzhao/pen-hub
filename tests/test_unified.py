@@ -292,7 +292,7 @@ home.press(56, 60); home.release(56, 60)
 same(opened, ["page_dictionary_main"], "a tap on 查词典")
 same(chime.stops, 1, "opening a card silences the melody")
 home.press(160, 60); home.release(160, 60)
-same(opened.slice(1), ["page_dialogue_trans"], "a tap on 对话翻译")
+same(opened.slice(1), ["TranslatePage.qml"], "a tap on 对话翻译, our own page")
 home.press(264, 60); home.release(264, 60)
 same(opened.slice(2), ["CapturePage.qml"], "a tap on 识图朗读")
 // Between two cards, above them and in the corner of the frame there is nothing.
