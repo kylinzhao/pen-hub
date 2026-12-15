@@ -26,6 +26,12 @@ Item {
         xhr.send("")
     }
 
+    function goBack() {
+        capPage.postControl("/stop-tts")
+        ttsManager.stop()
+        PenSettings.pageStack.pop()
+    }
+
     function takePhoto() {
         if (capPage.busy)
             return
@@ -107,11 +113,7 @@ Item {
             MouseArea {
                 id: backArea
                 anchors.fill: parent
-                onClicked: {
-                    capPage.postControl("/stop-tts")
-                    ttsManager.stop()
-                    PenSettings.pageStack.pop()
-                }
+                onClicked: capPage.goBack()
             }
         }
 
@@ -171,7 +173,7 @@ Item {
             anchors.fill: parent
             anchors.margins: 8
             text: capPage.resultText !== "" ? capPage.resultText
-                  : (capPage.busy ? "笔尖亮灯拍照识别中..." : "把笔尖贴近一行印刷字，然后点下面按钮")
+                  : (capPage.busy ? "笔尖亮灯拍照识别中..." : "把笔尖贴近一行印刷字，按音量键或下面的按钮")
             font.pixelSize: 14
             color: capPage.resultText !== "" ? "#fff7df" : "#8b94c8"
             wrapMode: Text.Wrap
@@ -193,7 +195,7 @@ Item {
 
             Text {
                 anchors.centerIn: parent
-                text: capPage.busy ? "正在识别..." : (capPage.resultText !== "" ? "再拍一张" : "拍一张，读给我听")
+                text: capPage.busy ? "正在识别..." : (capPage.resultText !== "" ? "再拍一张（音量键）" : "拍一张，读给我听（音量键）")
                 font.pixelSize: 15
                 font.bold: true
                 color: "#0a0d22"
@@ -230,5 +232,12 @@ Item {
                 onClicked: capPage.postControl("/replay")
             }
         }
+    }
+
+    VolumeKeys {
+        page: capPage
+        onTalkPressed: capPage.takePhoto()
+        onTapped: capPage.takePhoto()
+        onBack: capPage.goBack()
     }
 }

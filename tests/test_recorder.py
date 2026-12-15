@@ -626,9 +626,10 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
         if line and not line.startswith("#")
     ]
     assert (mine / "manifest").read_bytes() == (whole / "manifest").read_bytes()
-    # 21 since the plan's ear and voice joined the batch (2026-12-15): the
-    # single system's files, the recorder's four and the plan's two.
-    assert len(lines) == 21
+    # 23 since the plan's ear and voice (2026-12-15) and the side keys' two files
+    # joined the batch: the single system's files, the recorder's four, the plan's
+    # two and VolumeKeys' two.
+    assert len(lines) == 23
     for name, *_ in lines:
         assert (mine / name.strip()).read_bytes() == (whole / name.strip()).read_bytes(), name
     for name in ["recorder_once.sh", "sharehttpd", "RecorderPage.qml", "share-index.html"]:

@@ -1,6 +1,6 @@
-// RecorderPage.qml: 录音笔 inside /oem/bin/dicpen. Tap once to start, talk, tap
-// again to stop: the sound is an MP3 on the pen, listed for the phone and the
-// computer. Under 传到手机 the page shows the address a phone opens in its browser
+// RecorderPage.qml: 录音笔 inside /oem/bin/dicpen. Tap a volume key (or the
+// big button) once to start, talk, tap again to stop: the sound is an MP3 on
+// the pen, listed for the phone and the computer. Under 传到手机 the page shows the address a phone opens in its browser
 // once it shares the pen's Wi-Fi. Leaving the page does not end a recording.
 import QtQuick 2.9
 
@@ -74,6 +74,31 @@ Item {
         recorder.shareError = data.share && data.share.error ? data.share.error : ""
     }
 
+    function goBack() {
+        PenSettings.pageStack.pop()
+    }
+
+    function toggle() {
+        if (recorder.busy)
+            return
+        recorder.busy = true
+        recorder.notice = ""
+        recorder.stopping = recorder.recording
+        recorder.call(recorder.recording ? "rec-stop" : "rec-start", function(status, data) {
+            recorder.busy = false
+            recorder.stopping = false
+            if (data && data.error === "low_space")
+                recorder.notice = "笔快满了，先把录音传到手机或电脑，再删掉几条"
+            else if (data && data.error === "no_mic")
+                recorder.notice = "麦克风正被别的功能用着，关掉它再按一次"
+            else if (status !== 200 || !data || !data.ok)
+                recorder.notice = "没有成功，请再按一次"
+            else
+                recorder.showState(data)
+            recorder.refresh()
+        })
+    }
+
     function refresh() {
         recorder.call("rec-state", function(status, data) {
             if (status === 200)
@@ -114,7 +139,7 @@ Item {
             MouseArea {
                 id: backArea
                 anchors.fill: parent
-                onClicked: PenSettings.pageStack.pop()
+                onClicked: recorder.goBack()
             }
         }
 
@@ -164,7 +189,7 @@ Item {
 
         Text {
             anchors.centerIn: parent
-            text: recorder.recording ? "停止录音" : "开始录音"
+            text: recorder.recording ? "停止录音" : "开始录音（也可按音量键）"
             font.pixelSize: 17
             font.bold: true
             color: "#0a0d22"
@@ -186,24 +211,7 @@ Item {
             id: recordArea
             anchors.fill: parent
             enabled: !recorder.busy
-            onClicked: {
-                recorder.busy = true
-                recorder.notice = ""
-                recorder.stopping = recorder.recording
-                recorder.call(recorder.recording ? "rec-stop" : "rec-start", function(status, data) {
-                    recorder.busy = false
-                    recorder.stopping = false
-                    if (data && data.error === "low_space")
-                        recorder.notice = "笔快满了，先把录音传到手机或电脑，再删掉几条"
-                    else if (data && data.error === "no_mic")
-                        recorder.notice = "麦克风正被别的功能用着，关掉它再按一次"
-                    else if (status !== 200 || !data || !data.ok)
-                        recorder.notice = "没有成功，请再按一次"
-                    else
-                        recorder.showState(data)
-                    recorder.refresh()
-                })
-            }
+            onClicked: recorder.toggle()
         }
     }
 
@@ -309,4 +317,11 @@ Item {
     }
 
     Component.onCompleted: refresh()
+
+    VolumeKeys {
+        page: recorder
+        onTalkPressed: recorder.toggle()
+        onTapped: recorder.toggle()
+        onBack: recorder.goBack()
+    }
 }

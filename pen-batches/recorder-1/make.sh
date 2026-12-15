@@ -11,6 +11,6 @@ bash "$ONE/make.sh" >/dev/null
 for f in $(grep -vE '^(#|$)' "$HERE/manifest" | cut -d'|' -f1 | tr -d ' '); do
   cp "$ONE/$f" "$HERE/$f"
 done
-chmod 755 "$HERE"/*.sh "$HERE/libqthook.so" "$HERE/sharehttpd" "$HERE/dicpen"
+chmod 755 "$HERE"/*.sh "$HERE"/*.so "$HERE/sharehttpd" "$HERE/dicpen"
 chmod 644 "$HERE"/*.qml "$HERE/share-index.html"
 echo "recorder-1 filled: $(ls "$HERE" | grep -vcE '^(make|check|post|after-rollback)\.sh$|^manifest$') files, the same bytes as unified-1"

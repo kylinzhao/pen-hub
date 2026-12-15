@@ -273,6 +273,28 @@ The hook also serves `127.0.0.1:18791` for our pages: `POST /<verb>` runs
 body (a question, or a WAV from the pen's microphone) is written to a file first,
 so no child's words pass through a shell.
 
+**The keys come first** (the owner's word, 2026-12-15). The pen has the tip switch
+(`KEY_CAMERA`), 音量+ and 音量− (`KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`), 返回 (`KEY_ESC`) and
+电源, read by the factory app's `DevManager`, which turns the two volume keys into
+signals (`volUp`, `volDown`, `longVolUpPressed`, `longVolUpReleased`, `longVolDownPressed`,
+`longVolDownReleased`; its symbols in the factory binary). `pen-unified/VolumeKeys.qml`
+binds them for each of our pages: a volume key held down talks (press, speak, release),
+a tap steps to the next or the previous thing, and the back key, when it reaches the
+page, goes back. While one of our pages is shown the factory volume change and its
+slider stay out of the way. With the castle the wrapper no longer runs the upstream
+return-gesture watcher, which read a volume key held three seconds (or four taps) as
+"back to the old launcher": the pen tip still opens 查词典 on the castle, as the factory
+home page does. Not measured on the pen yet: how long the factory app takes to call a
+press a long one, and whether the back key reaches a page.
+
+| Page | A volume key held down | A tap on 音量− / 音量+ |
+| --- | --- | --- |
+| AI 聊天 | talk; releasing asks | the next / the previous ready question, asked at once |
+| 语音速记 | talk; releasing files it | nothing |
+| 录音笔 | starts or stops the recording | starts or stops the recording |
+| 识图朗读 | takes the photo | takes the photo |
+| 朗读 | reads the next / the previous text | the next / the previous text |
+
 | Tile | What happens |
 | --- | --- |
 | 查词典, 对话翻译, 生词本, 历史记录, 设置 | `PenSettings.pageStack.pushPage(...)`: the stock page opens on the same stack, and its back button returns to the castle. No second process |

@@ -14,7 +14,7 @@ Item {
     property bool slidePopEnabled: true
     property bool hideStockStatusBar: true
 
-    property string status: "按住按钮说一句话，松开就记下"
+    property string status: "按住音量键说一句话，松开就记下"
     property string lastText: ""
     property bool busy: false
     property bool recording: false
@@ -42,9 +42,15 @@ Item {
         xhr.send(body)
     }
 
+    function goBack() {
+        memo.call("stop-tts", "", function() {})
+        PenSettings.pageStack.pop()
+    }
+
     function startRecording() {
-        if (memo.busy)
+        if (memo.busy && !memo.recording)
             return
+        memo.call("stop-tts", "", function() {})
         memo.busy = true
         memo.recording = true
         memo.status = "正在听，松开就记下..."
@@ -108,10 +114,7 @@ Item {
             MouseArea {
                 id: backArea
                 anchors.fill: parent
-                onClicked: {
-                    memo.call("stop-tts", "", function() {})
-                    PenSettings.pageStack.pop()
-                }
+                onClicked: memo.goBack()
             }
         }
 
@@ -177,7 +180,7 @@ Item {
 
         Text {
             anchors.centerIn: parent
-            text: memo.recording ? "松开，记下这句话" : (memo.busy ? "请稍等..." : "按住说话")
+            text: memo.recording ? "松开，记下这句话" : (memo.busy ? "请稍等..." : "按住说话（音量键也行）")
             font.pixelSize: 15
             font.bold: true
             color: "#0a0d22"
@@ -191,5 +194,12 @@ Item {
             onReleased: memo.stopRecording()
             onCanceled: memo.stopRecording()
         }
+    }
+
+    VolumeKeys {
+        page: memo
+        onTalkPressed: memo.startRecording()
+        onTalkReleased: memo.stopRecording()
+        onBack: memo.goBack()
     }
 }

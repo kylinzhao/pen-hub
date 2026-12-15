@@ -334,6 +334,29 @@ removed the test recording and left the owner's `20261215T010246.mp3`. The music
 music session's three shared files and its thirty-two others. The backups are the first ones, from
 06:44 and 07:50; as no byte changed, there is nothing to roll back to.
 
+## The pen's keys (2026-12-15, from 10:59)
+
+The owner's word at 10:5x: “刚才试了 AI 聊天功能，里面居然不支持物理按键直接问问题，需要点一个非常小的虚拟按钮，这个逻辑不对，应该优先物理按钮。不止是这个功能，所有的功能都应该优先采用物理按钮”.
+
+**What the pen has** (`evtest` on the pen, 11:0x, read over USB; the pen was unplugged at about 11:10 and is in the owner's hand since):
+
+| Device | Keys |
+| --- | --- |
+| `gpio-keys`, event3 | `KEY_CAMERA` (212): the tip switch, closed when the tip is pressed on paper |
+| `adc-keys`, event2 | `KEY_ESC` (1), `KEY_VOLUMEDOWN` (114), `KEY_VOLUMEUP` (115), `KEY_NEXT` (407), `KEY_PREVIOUS` (412) |
+| `rk8xx_pwrkey`, event0 | `KEY_POWER` (116) |
+| `cst3xx`, event1 | the touch screen |
+
+**How the factory app routes them.** Not in QML: no factory page has a `Keys` handler. `DevManager` installs an event filter, reads `QKeyEvent::nativeScanCode`, and emits what its symbols name: `volUp()`, `volDown()`, `longVolUpPressed()`, `longVolUpReleased()`, `longVolDownPressed()`, `longVolDownReleased()`, with `setVolumeEnabled(bool)`; the factory main page shows its volume slider on `volUp` and `volDown` unless `PenSettings.showVolumeSlider` is false, and opens the dictionary page on `cameraOpened` when the page shown says `textScanEnabled`. The factory translation page talks through them: 音量加 speaks the target language and 音量减 the source, each held down, with the volume change switched off meanwhile (`0018c219.qml`, extracted with `scripts/extract_official.py`).
+
+**One thing had to go first.** In the castle mode the wrapper still ran the upstream `--watch-return` watcher, which reads a volume key held three seconds, four taps, or the tip with 音量加 as “back to the old launcher”: a child holding 音量减 to ask a five-second question would have landed in the old function list. It runs now only on a pen without the castle.
+
+**What was built** (branch `poteto/buttons`, worktree `.worktrees/pen-hub-buttons`; 789 passed there with the speech model linked in). `pen-unified/VolumeKeys.qml` with `VolumeKeys.js` gives each of our pages the two keys: held down, talk; tapped, step; the back key, should it reach the page as `Keys.onEscapePressed`, goes back. The keys act only while their page is the page shown, and meanwhile `setVolumeEnabled(false)` and `showVolumeSlider = false` hold, given back when the page goes. A tap is not announced at once but after `holdMs` (800), because the factory app may announce a key at the press and again when a long one ends; a long press inside that time cancels the tap, and what comes within 700 ms after a talk is never a tap. Pages: AI 聊天 (hold to talk, release to ask; a tap asks the next or the previous ready question and lights it), 语音速记 (hold, release to file), 录音笔 (hold or tap starts and stops), 识图朗读 (hold or tap takes the photo), 朗读 (a tap or a release reads the next or the previous text); every page's back pill and the back key share one `goBack()`. The chat page's talk button is 138 by 44 now and its ready questions 80 by 20 with the one asked last lit. The batch carries the two new files (23 lines in `unified-1` and in the recorder's `recorder-1`).
+
+A new check parses every own QML file with the tree-sitter parser that `scripts/qml_syntax_check.sh` builds on this Mac, and it earned its place at once: the chat page had one brace too many after the edit, which the string checks did not see and the pen would have shown as a page that never loads.
+
+**Not measured, because the pen is not on the cable:** how long the factory app takes to call a press a long one; whether `volDown` comes at the press or at the end of a short press (the 800 and the 700 above are set for either, to be tightened once it is known); whether the back key reaches a page or is swallowed by the factory event filter; what the tip does on our pages (on the castle it is the factory's own 查词典 scan and is left alone); and every line of the table in the README. Nothing of this is on the pen: the branch is not merged, and `tools/pen_batch.sh check unified-1` has not run.
+
 ## The server (R8, server half + live checks)
 
 All deploys and remote checks ran on 192.168.50.203 through Hermes with `scripts/hermes_run.py`. A run is

@@ -11,6 +11,8 @@ readaloud_once.sh | /userdata/vibewand/unified/readaloud_once.sh | 755
 recorder_once.sh | /userdata/vibewand/unified/recorder_once.sh | 755
 sharehttpd | /userdata/vibewand/unified/sharehttpd | 755
 CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
+VolumeKeys.qml | /userdata/vibewand/unified/VolumeKeys.qml | 644
+VolumeKeys.js | /userdata/vibewand/unified/VolumeKeys.js | 644
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 CapturePage.qml | /userdata/vibewand/unified/CapturePage.qml | 644
 ChatPage.qml | /userdata/vibewand/unified/ChatPage.qml | 644

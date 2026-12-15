@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import codecs
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -66,6 +67,7 @@ def c_string_define(source: str, name: str) -> str:
     [
         "CastleRoot.qml",
         "CastleHome.qml",
+        "VolumeKeys.qml",
         "CapturePage.qml",
         "ChatPage.qml",
         "MemoPage.qml",
@@ -75,6 +77,45 @@ def c_string_define(source: str, name: str) -> str:
 )
 def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
     assert not ES6.search(read(name)), name
+
+
+# The tree-sitter QML parser that scripts/qml_syntax_check.sh builds on this Mac
+# (a scratch directory; absent elsewhere, and then these checks are skipped).
+TREE_SITTER = Path(os.environ.get("PEN_UI_TREE_SITTER_DIR", "/tmp/pen-ui-tree-sitter"))
+OUR_QML = [
+    "CastleRoot.qml",
+    "CastleHome.qml",
+    "VolumeKeys.qml",
+    "CapturePage.qml",
+    "ChatPage.qml",
+    "MemoPage.qml",
+    "ReadaloudPage.qml",
+    "RecorderPage.qml",
+]
+
+
+@pytest.mark.skipif(
+    not (TREE_SITTER / "qmljs.dylib").exists(), reason="no tree-sitter QML parser on this Mac"
+)
+@pytest.mark.parametrize("name", OUR_QML)
+def test_the_qml_parses(name):
+    # A string check cannot see one brace too many; this one did (ChatPage.qml,
+    # 2026-12-15) before the pen would have shown a page that never loads.
+    run = subprocess.run(
+        [
+            str(TREE_SITTER / "node_modules/tree-sitter-cli/tree-sitter"),
+            "parse",
+            "-l",
+            str(TREE_SITTER / "qmljs.dylib"),
+            "--lang-name",
+            "qmljs",
+            str(UNIFIED / name),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert run.stdout.startswith("(program"), run.stderr
+    assert not re.search(r"\((ERROR|MISSING|UNEXPECTED)", run.stdout), run.stdout
 
 
 def test_the_root_is_the_stock_main_with_the_castle_first():
@@ -187,6 +228,72 @@ def test_the_wrapper_boots_into_the_stock_app_with_the_hook_and_falls_back_witho
         assert f'{variable}"${{VW_DIR}}/unified/' in wrapper, variable
 
 
+def test_the_return_gesture_watcher_runs_only_when_there_is_no_castle():
+    # The owner's word (2026-12-15): the physical keys come first in every
+    # feature, and a volume key held down is how the pen is talked to. The
+    # upstream watcher reads that very gesture (a volume key held three seconds,
+    # or four taps) as "back to the old launcher", so it has no place beside
+    # the castle.
+    wrapper = (ROOT / "pen-scripts" / "dicpen").read_text(encoding="utf-8")
+
+    launches = [m.start() for m in re.finditer(r'"\$\{DAEMON_BIN\}" --watch-return', wrapper)]
+    assert launches, "the wrapper still starts the watcher for the launcher-only pen"
+    for at in launches:
+        before = wrapper[:at]
+        last_if = list(re.finditer(r"\n[ \t]*if ", before))[-1].start()
+        assert '[ "${UNIFIED}" = "0" ]; then' in before[last_if : last_if + 60], wrapper[
+            last_if : last_if + 120
+        ]
+    assert 'UNIFIED="1"' in wrapper and 'UNIFIED="0"' in wrapper
+
+
+def test_every_own_page_puts_the_pen_s_side_keys_first():
+    # The keys reach QML as DevManager's signals (its symbols in the factory
+    # binary), never as key events; the factory translation page talks this way.
+    keys = read("VolumeKeys.qml")
+    for kept in [
+        "Connections {",
+        "target: devManager",
+        "onLongVolDownPressed:",
+        "onLongVolUpPressed:",
+        "onLongVolDownReleased:",
+        "onLongVolUpReleased:",
+        "onVolDown:",
+        "onVolUp:",
+        "devManager.setVolumeEnabled(false)",
+        "PenSettings.showVolumeSlider = false",
+        "devManager.setVolumeEnabled(true)",
+        "signal talkPressed(string key)",
+        "signal talkReleased(string key)",
+        "signal tapped(string key)",
+        "signal back()",
+        "Keys.onEscapePressed:",
+    ]:
+        assert kept in keys, kept
+    # The keys act only on the page shown, and a tap waits for the long press.
+    assert "PenSettings.pageStack.currentItem === page" in keys
+    assert "if (!keys.active)" in keys and "property int holdMs:" in keys
+    assert ".pragma library" in read("VolumeKeys.js")
+
+    # (page, its id, what the keys do there: "press" acts when a key is held
+    # down, "release" when it is let go, "tap" on a tap)
+    for name, root, does in [
+        ("ChatPage.qml", "chat", {"press", "release", "tap"}),
+        ("MemoPage.qml", "memo", {"press", "release"}),
+        ("RecorderPage.qml", "recorder", {"press", "tap"}),
+        ("CapturePage.qml", "capPage", {"press", "tap"}),
+        ("ReadaloudPage.qml", "read", {"release", "tap"}),
+    ]:
+        page = read(name)
+        assert f"VolumeKeys {{\n        page: {root}\n" in page, name
+        assert "onBack:" in page, name
+        handlers = {"press": "onTalkPressed:", "release": "onTalkReleased:", "tap": "onTapped:"}
+        for what, handler in handlers.items():
+            assert (handler in page) == (what in does), (name, handler)
+        # every page tells the child which key does what
+        assert "音量" in page, name
+
+
 def test_the_hook_is_an_aarch64_linux_library():
     magic = HOOK.read_bytes()[:20]
     assert magic[:4] == b"\x7fELF" and magic[4] == 2, "64-bit ELF"
@@ -223,6 +330,8 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
         "recorder_once.sh",
         "sharehttpd",
         "CastleRoot.qml",
+        "VolumeKeys.qml",
+        "VolumeKeys.js",
         "CastleHome.qml",
         "CapturePage.qml",
         "ChatPage.qml",

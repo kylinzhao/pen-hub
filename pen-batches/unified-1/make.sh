@@ -3,7 +3,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-for f in libqthook.so arkasr.so pen_cmd.sh stop_speech.sh capture_once.sh ask_once.sh voice_once.sh speak_once.sh readaloud_once.sh recorder_once.sh sharehttpd CastleRoot.qml CastleHome.qml CapturePage.qml ChatPage.qml MemoPage.qml ReadaloudPage.qml RecorderPage.qml; do
+for f in libqthook.so arkasr.so pen_cmd.sh stop_speech.sh capture_once.sh ask_once.sh voice_once.sh speak_once.sh readaloud_once.sh recorder_once.sh sharehttpd CastleRoot.qml CastleHome.qml VolumeKeys.qml VolumeKeys.js CapturePage.qml ChatPage.qml MemoPage.qml ReadaloudPage.qml RecorderPage.qml; do
   [ -f "$ROOT/pen-unified/$f" ] || { echo "missing pen-unified/$f (run pen-unified/build.sh, build_arkasr.sh or share_build.sh first)" >&2; exit 1; }
   cp "$ROOT/pen-unified/$f" "$HERE/$f"
 done

@@ -35,12 +35,33 @@ Item {
         xhr.send(body)
     }
 
+    function goBack() {
+        read.call("stop-tts", "", function() {})
+        PenSettings.pageStack.pop()
+    }
+
+    // Reads the text "steps" places away from the one being read; the key
+    // nearer the tip goes forward, and the list goes round.
+    function stepBy(steps) {
+        var count = read.items.length
+        if (count === 0)
+            return
+        var at = 0
+        for (var i = 0; i < count; i++) {
+            if (read.items[i].id === read.readingId)
+                at = i
+        }
+        var next = read.items[(at + steps + count) % count]
+        read.readingId = next.id
+        read.call("readaloud-read", next.id, function() {})
+    }
+
     function load() {
         read.status = "正在取推送的文字..."
         read.call("readaloud", "", function(status, data) {
             if (status === 200 && data && data.ok) {
                 read.items = data.items
-                read.status = data.items.length > 0 ? "点一条，笔就读给你听" : "还没有推送的文字，请家长在后台贴一段"
+                read.status = data.items.length > 0 ? "按音量键换一条，笔就读；也可以点" : "还没有推送的文字，请家长在后台贴一段"
             } else {
                 read.items = []
                 read.status = "没有连上家里服务器，朗读要用家里的网络"
@@ -83,10 +104,7 @@ Item {
             MouseArea {
                 id: backArea
                 anchors.fill: parent
-                onClicked: {
-                    read.call("stop-tts", "", function() {})
-                    PenSettings.pageStack.pop()
-                }
+                onClicked: read.goBack()
             }
         }
 
@@ -181,5 +199,12 @@ Item {
                 }
             }
         }
+    }
+
+    VolumeKeys {
+        page: read
+        onTapped: read.stepBy(key === "down" ? 1 : -1)
+        onTalkReleased: read.stepBy(key === "down" ? 1 : -1)
+        onBack: read.goBack()
     }
 }

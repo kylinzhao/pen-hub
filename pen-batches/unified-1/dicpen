@@ -133,8 +133,10 @@ while [ ! -e "${XDG_RUNTIME_DIR}/wayland-0" ]; do
     sleep 0.1
 done
 
+UNIFIED="0"
 if [ -r "${VW_DIR}/unified/libqthook.so" ] && [ -r "${VW_DIR}/unified/CastleRoot.qml" ]; then
     MODE="stock"
+    UNIFIED="1"
 else
     MODE="wand"
 fi
@@ -225,7 +227,11 @@ while :; do
             kill "${MOUSE_PID}" 2>/dev/null || true
         fi
     else
-        echo "[vibewand] Entering Stock Sogou Dicpen mode (4x Vol+/Vol- or Hold Vol- 3s or Tip+Vol+ 1.5s to return)..."
+        if [ "${UNIFIED}" = "1" ]; then
+            echo "[vibewand] Entering Stock Sogou Dicpen mode with the castle; the side keys belong to the pages"
+        else
+            echo "[vibewand] Entering Stock Sogou Dicpen mode (4x Vol+/Vol- or Hold Vol- 3s or Tip+Vol+ 1.5s to return)..."
+        fi
         cleanup_vibewand_procs
         rm -f /tmp/vibewand_cmd_wand
 
@@ -244,9 +250,14 @@ while :; do
         launch_stock_dicpen >"${LOG_DIR}/stock_dicpen.log" 2>&1 &
         STOCK_PID=$!
 
-        # Launch ultra-lightweight evdev watcher (4x Vol+/Vol- | Hold Vol- 3s | Tip+Vol+ 1.5s)
-        "${DAEMON_BIN}" --watch-return >"${LOG_DIR}/watch_return.log" 2>&1 &
-        WATCH_PID=$!
+        # Launch ultra-lightweight evdev watcher (4x Vol+/Vol- | Hold Vol- 3s | Tip+Vol+ 1.5s).
+        # Not with the castle: there is no launcher to return to, and a volume
+        # key held down is how the pages are talked to (VolumeKeys.qml).
+        WATCH_PID=""
+        if [ "${UNIFIED}" = "0" ]; then
+            "${DAEMON_BIN}" --watch-return >"${LOG_DIR}/watch_return.log" 2>&1 &
+            WATCH_PID=$!
+        fi
 
         while :; do
             if [ -f /tmp/vibewand_cmd_wand ]; then
@@ -255,7 +266,7 @@ while :; do
                 break
             fi
 
-            if ! kill -0 "${WATCH_PID}" 2>/dev/null; then
+            if [ "${UNIFIED}" = "0" ] && ! kill -0 "${WATCH_PID}" 2>/dev/null; then
                 wait "${WATCH_PID}" 2>/dev/null
                 WRC=$?
                 if [ "${WRC}" = "0" ]; then
@@ -264,8 +275,10 @@ while :; do
                     break
                 fi
                 sleep 1
-                "${DAEMON_BIN}" --watch-return >>"${LOG_DIR}/watch_return.log" 2>&1 &
-                WATCH_PID=$!
+                if [ "${UNIFIED}" = "0" ]; then
+                    "${DAEMON_BIN}" --watch-return >>"${LOG_DIR}/watch_return.log" 2>&1 &
+                    WATCH_PID=$!
+                fi
             fi
 
             if ! kill -0 "${STOCK_PID}" 2>/dev/null; then

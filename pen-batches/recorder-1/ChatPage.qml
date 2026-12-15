@@ -1,9 +1,11 @@
-// ChatPage.qml: AI 聊天 inside /oem/bin/dicpen. Hold the big button and talk:
-// the pen records (arecord), the helper sends the WAV to the home hub, which
-// hears it and answers with Hermes or the GLM fallback; the answer is shown and
-// spoken. Away from home the same recording is heard by the Ark Agent Plan's
-// recogniser (arkasr.so), and the four ready questions work wherever the pen
-// has a network (ask_once.sh).
+// ChatPage.qml: AI 聊天 inside /oem/bin/dicpen. The pen's side keys come first:
+// hold a volume key and talk, release to ask; tap one to ask the next or the
+// previous ready question; the back key returns. The screen's buttons do the
+// same for a finger. The pen records (arecord), the helper sends the WAV to the
+// home hub, which hears it and answers with Hermes or the GLM fallback; the
+// answer is shown and spoken. Away from home the same recording is heard by the
+// Ark Agent Plan's recogniser (arkasr.so), and the four ready questions work
+// wherever the pen has a network (ask_once.sh). Keys: VolumeKeys.qml.
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/AppUI"
@@ -17,11 +19,12 @@ Item {
     property bool slidePopEnabled: true
     property bool hideStockStatusBar: true
 
-    property string status: "按住下面的按钮说话，或者点一个问题"
+    property string status: "按住音量键说话，松开就问；轻按换一个问题"
     property string answer: ""
     property bool busy: false
     property bool recording: false
     property bool searched: false
+    property int selected: 0
 
     readonly property var quickQuestions: ["今天天气怎么样？", "为什么天空是蓝色的？", "恐龙为什么会灭绝？", "讲一个笑话"]
 
@@ -69,9 +72,25 @@ Item {
         }
     }
 
-    function startRecording() {
-        if (chat.busy)
+    function goBack() {
+        chat.call("stop-tts", "", function() {})
+        PenSettings.pageStack.pop()
+    }
+
+    // The ready question "steps" places away from the one asked last; a tap on
+    // the key nearer the tip goes forward.
+    function stepBy(steps) {
+        if (chat.busy || chat.recording)
             return
+        var count = chat.quickQuestions.length
+        chat.selected = (chat.selected + steps + count) % count
+        chat.ask(chat.quickQuestions[chat.selected])
+    }
+
+    function startRecording() {
+        if (chat.busy && !chat.recording)
+            return
+        chat.call("stop-tts", "", function() {})
         chat.busy = true
         chat.recording = true
         chat.status = "正在听，松开就回答..."
@@ -143,10 +162,7 @@ Item {
             MouseArea {
                 id: backArea
                 anchors.fill: parent
-                onClicked: {
-                    chat.call("stop-tts", "", function() {})
-                    PenSettings.pageStack.pop()
-                }
+                onClicked: chat.goBack()
             }
         }
 
@@ -202,13 +218,13 @@ Item {
         }
     }
 
-    // Hold-to-talk button
+    // Hold-to-talk button (the same as holding a volume key)
     Rectangle {
         id: talkButton
         x: 8
         y: 120
-        width: 130
-        height: 38
+        width: 138
+        height: 44
         radius: 19
         color: chat.recording ? "#e5a92e" : (talkArea.pressed ? "#e5a92e" : "#ffd35e")
         border.color: chat.recording ? "#fff7df" : "#ffd35e"
@@ -217,7 +233,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: chat.recording ? "松开，我来回答" : (chat.busy ? "请稍等..." : "按住说话")
-            font.pixelSize: 15
+            font.pixelSize: 16
             font.bold: true
             color: "#0a0d22"
         }
@@ -232,11 +248,11 @@ Item {
         }
     }
 
-    // Ready questions, one each in the space beside the talk button and below.
+    // Ready questions, the same as tapping a volume key: the one asked last is lit.
     Grid {
-        x: 144
+        x: 150
         y: 120
-        width: 168
+        width: 164
         columns: 2
         spacing: 4
 
@@ -244,11 +260,11 @@ Item {
             model: chat.quickQuestions
 
             Rectangle {
-                width: 82
-                height: 18
-                radius: 9
-                color: chipArea.pressed ? "#303a72" : "#1f2756"
-                border.color: "#5b659e"
+                width: 80
+                height: 20
+                radius: 10
+                color: chat.selected === index ? "#3a2f14" : (chipArea.pressed ? "#303a72" : "#1f2756")
+                border.color: chat.selected === index ? "#ffd35e" : "#5b659e"
                 border.width: 1
 
                 Text {
@@ -263,13 +279,25 @@ Item {
                     anchors.margins: 4
                 }
 
+                // The chip asked last stays lit.
                 MouseArea {
                     id: chipArea
                     anchors.fill: parent
                     enabled: !chat.busy
-                    onClicked: chat.ask(modelData)
+                    onClicked: {
+                        chat.selected = index
+                        chat.ask(modelData)
+                    }
                 }
             }
         }
+    }
+
+    VolumeKeys {
+        page: chat
+        onTalkPressed: chat.startRecording()
+        onTalkReleased: chat.stopRecording()
+        onTapped: chat.stepBy(key === "down" ? 1 : -1)
+        onBack: chat.goBack()
     }
 }
