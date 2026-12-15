@@ -78,3 +78,7 @@ watchers running: 0; vibewandd: 0
 app env: LD_PRELOAD=…/unified/libqthook.so PEN_HUB_CAPTURE_CMD=…/unified/pen_cmd.sh PEN_HUB_UNIFIED_QML=…/unified/CastleRoot.qml
 qml problems: 0; panel: bl_power=0 dpms=On enabled=enabled vop=ACTIVE
 18:0x tools/pen_restart.sh twice: 6 to 7 s, app x1, health {"ok":true}, server listening
+
+== 18:16  ask_once.sh tries a passing refusal once more ==
+[18:16:29] applied ask-1: 1 file(s) verified on the pen (6030a78af51e, -rwxr-xr-x)
+ask -> {"ok":true,"text":"科学家认为，大约六千六百万年前，一颗巨大的小行星撞上了地球，…

@@ -552,8 +552,9 @@ while a page of ours was shown it was false on every look.
 on, at 17:34:41 and again from flash at 17:57. `tr-start zh>en`: `arecord` and 76,044 bytes after
 2.5 s; `tr-stop`: `no_speech`. `voice-ask`: `no_speech`. `ask` with 恐龙为什么会灭绝？: answered
 three times, and `glm_failed` twice (17:43, 17:45) while the same question got HTTP 200 from the pen
-a minute later, with and without the helper's tools: a refusal that passes, and `ask_once.sh` does
-not try again.
+a minute later, with and without the helper's tools: a refusal that passes. `ask_once.sh` tries once
+more since (18:16:29, batch `ask-1`, one file; a test with a GLM that answers as told: one call when
+it answers, two after a passing refusal, one after the key's own 401).
 
 **A hook bug, found by a teardown and fixed.** 17:39:24, the app killed while a sentence was being
 played: the next app logged `pen server: bind/listen on 127.0.0.1:18791 failed`, and until 17:41 the
@@ -584,7 +585,7 @@ castle put it back to 30 at 17:33:44, and every later tap on a page of ours put 
 **Not measured:** a finger on any page; a back key (none of `KEY_ESC`, `KEY_NEXT`, `KEY_PREVIOUS`
 reaches a page); a translation of real speech (the room was silent: `no_speech` each time); a frame
 of real printed text under the tip (N8); the home hub's paths (away from home, and the routes are not
-on 203 yet). `glm_failed` once in five asks has no retry.
+on 203 yet).
 
 ## The server (R8, server half + live checks)
 
