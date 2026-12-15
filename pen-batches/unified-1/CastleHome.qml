@@ -2,8 +2,12 @@
 // Two pages under one status strip. The first holds the castle's nine tiles:
 // stock functions open on PenSettings.pageStack with no mode switch; 识图朗读,
 // AI 聊天, 语音速记 and 朗读 open our own pages on the same stack. The second
-// holds the four music plays of docs/research/plays/. A finger dragged along the
-// tiles turns the page, and so does the pager at the top; a tap on a tile opens it.
+// holds five cards: the recorder first, then the four music plays of
+// docs/research/plays/, each opened on the same stack. Every function is a tile
+// or a card the size of the others (AGENTS.md, Product rules): a child taps
+// this screen with a finger, and the recorder's 34×15 pill was rejected on
+// 2026-12-15. A finger dragged along the tiles turns the page, and so does the
+// pager at the top; a tap on a tile opens it.
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/AppUI"
@@ -37,14 +41,18 @@ Item {
         ["settings",  "设置",     225, 126, 95,  44, 16, 33, "stock", PenSettings.page_sys_settings]
     ]
 
-    // The second page: the four music plays, each opened on the same stack, and
-    // each with a back pill of its own that returns here.
-    // page, label, line under the label, x, y, kind of icon
-    readonly property var plays: [
-        ["TunerPage.qml",   "调音器",     "吉他 · 尤克里里 · 小提琴", 8,   34,  "needle"],
-        ["OctaveHome.qml",  "音乐工具箱", "节拍 · 和弦 · 练耳 · 音域", 162, 34,  "dots"],
-        ["VoiceFxPage.qml", "变声魔法",   "十三个角色替你说话",       8,   102, "rings"],
-        ["RadioPage.qml",   "城市电台",   "北京 · 上海 · 广州 · 深圳", 162, 102, "tower"]
+    // The second page: five cards, the recorder first, then the four music
+    // plays, each opened on the same stack, and each with a back pill of its
+    // own that returns here. Three narrow cards stand over two wide ones: at
+    // the height of a tile the screen has no room for five of one width, and
+    // a card is never made smaller than the smallest tile, 95×44.
+    // page, label, line under the label, x, y, w, h, kind of icon, size of the label
+    readonly property var cards: [
+        ["RecorderPage.qml", "录音",     "",                          8,   34,  98,  64, "record", 20],
+        ["TunerPage.qml",    "调音器",   "",                          111, 34,  98,  64, "needle", 17],
+        ["OctaveHome.qml",   "音乐工具箱", "",                         214, 34,  98,  64, "dots",   16],
+        ["VoiceFxPage.qml",  "变声魔法", "十三个角色替你说话",        8,   102, 150, 64, "rings",  17],
+        ["RadioPage.qml",    "城市电台", "北京 · 上海 · 广州 · 深圳", 162, 102, 150, 64, "tower",  17]
     ]
 
     // The page shown; where a finger went down and how far it has carried the
@@ -67,9 +75,9 @@ Item {
                     return tile[0]
             }
         } else {
-            for (i = 0; i < home.plays.length; i++) {
-                tile = home.plays[i]
-                if (px >= tile[3] && px < tile[3] + 150 && py >= tile[4] && py < tile[4] + 64)
+            for (i = 0; i < home.cards.length; i++) {
+                tile = home.cards[i]
+                if (px >= tile[3] && px < tile[3] + tile[5] && py >= tile[4] && py < tile[4] + tile[6])
                     return tile[0]
             }
         }
@@ -137,9 +145,9 @@ Item {
                 return
             }
         }
-        for (i = 0; i < home.plays.length; i++) {
-            if (home.plays[i][0] === key) {
-                PenSettings.pageStack.push(Qt.resolvedUrl(home.plays[i][0]))
+        for (i = 0; i < home.cards.length; i++) {
+            if (home.cards[i][0] === key) {
+                PenSettings.pageStack.push(Qt.resolvedUrl(home.cards[i][0]))
                 return
             }
         }
@@ -237,52 +245,24 @@ Item {
         }
     }
 
-    // The way into the recorder. The nine tiles fill the grid, so this small
-    // pill sits in the free strip at the top left, inside the 查词典 tile's
-    // area. It is declared before the tiles so both branches that add a pill
-    // merge cleanly, and a later sibling would take the tap first: z lifts it.
-    Rectangle {
-        x: 42
-        y: 3
-        z: 1
-        width: 34
-        height: 15
-        radius: 7
-        color: recorderArea.pressed ? "#303a72" : "#1a214a"
-        border.color: "#5b659e"
-        border.width: 1
-
-        Text {
-            anchors.centerIn: parent
-            text: "录音"
-            font.pixelSize: 10
-            font.bold: true
-            color: "#ffe9ad"
-        }
-
-        MouseArea {
-            id: recorderArea
-            anchors.fill: parent
-            onClicked: PenSettings.pageStack.push(Qt.resolvedUrl("RecorderPage.qml"))
-        }
-    }
-
     // The pager at the top: back, the pages as dots (the one shown is golden,
     // and a tap on a dot shows it), forward. z lifts it above the area that
     // takes a drag on the tiles.
     Row {
         z: 1
-        // In the free part of the top strip, between the recorder's pill and the
-        // clock, clear of the 查词典 label under it.
-        x: 116
+        // In the free part of the top strip, right of the 查词典 label and left
+        // of the moon and the clock, as wide as that leaves it: the strip is
+        // fifteen pixels high above the label, so the buttons were made wide,
+        // 24 and not 16.
+        x: 106
         y: 3
         height: 15
         spacing: 3
 
         Rectangle {
-            width: 16
+            width: 24
             height: 15
-            radius: 7
+            radius: 8
             color: backArea.pressed ? "#303a72" : "#1a214a"
             border.color: "#5b659e"
             border.width: 1
@@ -291,7 +271,7 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "<"
-                font.pixelSize: 12
+                font.pixelSize: 14
                 font.bold: true
                 color: "#ffe9ad"
             }
@@ -310,13 +290,13 @@ Item {
             Item {
                 // The dot is small; the thing tapped is this taller strip around it.
                 property int which: index
-                width: 12
+                width: 16
                 height: 15
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 7
-                    height: 7
+                    width: 8
+                    height: 8
                     radius: 4
                     color: home.page === which ? "#ffd35e" : "#5b659e"
                 }
@@ -329,9 +309,9 @@ Item {
         }
 
         Rectangle {
-            width: 16
+            width: 24
             height: 15
-            radius: 7
+            radius: 8
             color: forwardArea.pressed ? "#303a72" : "#1a214a"
             border.color: "#5b659e"
             border.width: 1
@@ -340,7 +320,7 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: ">"
-                font.pixelSize: 12
+                font.pixelSize: 14
                 font.bold: true
                 color: "#ffe9ad"
             }
@@ -407,22 +387,25 @@ Item {
             }
         }
 
-        // The second page: the four plays, in cards.
+        // The second page: the recorder and the four plays, in cards.
         Repeater {
-            model: home.plays
+            model: home.cards
 
             Item {
-                readonly property var play: modelData
-                x: home.width + play[3]
-                y: play[4]
-                width: 150
-                height: 64
+                readonly property var card: modelData
+                // A narrow card, under 120 wide, has no room beside its icon:
+                // the icon stands over the label, and there is no line under it.
+                readonly property bool narrow: card[5] < 120
+                x: home.width + card[3]
+                y: card[4]
+                width: card[5]
+                height: card[6]
 
                 Rectangle {
                     anchors.fill: parent
                     radius: 8
-                    color: home.lit === play[0] ? "#1f2756" : "#111638"
-                    border.color: home.lit === play[0] ? "#ffd35e" : "#3f4882"
+                    color: home.lit === card[0] ? "#1f2756" : "#111638"
+                    border.color: home.lit === card[0] ? "#ffd35e" : "#3f4882"
                     border.width: 1
                     opacity: 0.82
                 }
@@ -430,14 +413,27 @@ Item {
                 // Original little icons from basic shapes: no art is copied.
                 Item {
                     id: icon
-                    x: 10
-                    y: 14
+                    x: narrow ? Math.round((card[5] - 34) / 2) : 10
+                    y: narrow ? 5 : 14
                     width: 34
                     height: 36
 
+                    // recorder: a red disc, the sign of a recording
+                    Rectangle {
+                        visible: card[7] === "record"
+                        x: 3
+                        y: 4
+                        width: 28
+                        height: 28
+                        radius: 14
+                        color: "#ff5f5f"
+                        border.color: "#ffd9d9"
+                        border.width: 2
+                    }
+
                     // tuner: a dial and its needle
                     Rectangle {
-                        visible: play[5] === "needle"
+                        visible: card[7] === "needle"
                         width: 30
                         height: 30
                         radius: 15
@@ -446,7 +442,7 @@ Item {
                         border.width: 2
                     }
                     Rectangle {
-                        visible: play[5] === "needle"
+                        visible: card[7] === "needle"
                         x: 13
                         y: 15
                         width: 2
@@ -458,7 +454,7 @@ Item {
 
                     // toolbox: nine dots in a grid
                     Grid {
-                        visible: play[5] === "dots"
+                        visible: card[7] === "dots"
                         columns: 3
                         spacing: 5
                         Repeater {
@@ -474,7 +470,7 @@ Item {
 
                     // voices: three rings around one dot
                     Repeater {
-                        model: play[5] === "rings" ? 3 : 0
+                        model: card[7] === "rings" ? 3 : 0
                         Rectangle {
                             property int k: index
                             x: 16 - k * 6
@@ -491,7 +487,7 @@ Item {
 
                     // radio: a mast with two waves on each side
                     Rectangle {
-                        visible: play[5] === "tower"
+                        visible: card[7] === "tower"
                         x: 16
                         y: 8
                         width: 2
@@ -499,7 +495,7 @@ Item {
                         color: "#ffd35e"
                     }
                     Repeater {
-                        model: play[5] === "tower" ? 4 : 0
+                        model: card[7] === "tower" ? 4 : 0
                         Rectangle {
                             property int k: index % 2
                             property int side: index < 2 ? -1 : 1
@@ -516,11 +512,12 @@ Item {
                 }
 
                 Text {
-                    x: 50
-                    y: 13
-                    width: 92
-                    text: play[1]
-                    font.pixelSize: 17
+                    x: narrow ? 0 : 50
+                    y: narrow ? 38 : 13
+                    width: narrow ? card[5] : 92
+                    horizontalAlignment: narrow ? Text.AlignHCenter : Text.AlignLeft
+                    text: card[1]
+                    font.pixelSize: card[8]
                     font.bold: true
                     color: "#ffe9ad"
                     style: Text.Outline
@@ -528,10 +525,11 @@ Item {
                 }
 
                 Text {
+                    visible: !narrow
                     x: 50
                     y: 38
                     width: 94
-                    text: play[2]
+                    text: card[2]
                     font.pixelSize: 10
                     color: "#8b94c8"
                     elide: Text.ElideRight
@@ -541,8 +539,8 @@ Item {
     }
 
     // One area takes every touch that reaches the tiles: a drag turns the page,
-    // a tap opens the tile under it. The pager, the recorder's pill and the
-    // status strip lie above it (z: 1) and take their own.
+    // a tap opens the tile under it. The pager lies above it (z: 1) and takes
+    // its own.
     MouseArea {
         anchors.fill: parent
         onPressed: home.press(mouse.x, mouse.y)

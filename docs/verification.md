@@ -334,6 +334,44 @@ removed the test recording and left the owner's `20261215T010246.mp3`. The music
 music session's three shared files and its thirty-two others. The backups are the first ones, from
 06:44 and 07:50; as no byte changed, there is nothing to roll back to.
 
+**The recorder as a card of the home, and the rule for a child's screen (12:05 to 12:37 on
+2026-12-15).** The owner: “把你的功能加到首页正常入口里，不要搞一个小按钮，点也点不到 … 这个笔是给孩子用
+的，字按钮都要尽量大 … 以后新的功能不要搞个一丁点儿按钮”. The rule is in `AGENTS.md`, Product rules:
+every word and every tappable thing as large as the screen allows; a new function is a regular tile
+of the home, the size of the others, never a pill or a strip over a tile; where the grid is full,
+the home gets a page; 16 px or more on the home and 14 in a page for words that name a thing or an
+action, 44 px or more for anything tapped; nobody here has a finger, so a layout is verified only
+after a person has tapped it. Three places for the recorder were offered (the first card of the
+second page; a 2×3 grid of six on it; a tile of the first page in place of 朗读) and none was
+chosen: the first was built. `CastleHome.qml`: the 34×15 pill is gone; the second page holds five
+cards, 录音 first (98×64 at (8, 34), a red disc, the label 20 px), then 调音器 and 音乐工具箱 in cards
+as narrow, and 变声魔法 and 城市电台 below at 150×64 as before, since at the height of a tile the
+screen has no room for five of one width and no card is smaller than the first page's smallest
+tile; the pager's buttons went from 16 to 24 wide, its arrows from 12 to 14 px, and it moved to x
+106 to clear the moon. `tests/test_unified.py` holds the five cards to those floors, to the screen
+and to each other, and runs the home's JavaScript under Node (a tap at (57, 66) opens
+`RecorderPage.qml`, the gaps open nothing); `tests/test_recorder.py` holds the recorder's card to
+the same floors and the home to no pill. `tools/pen_home_shot.sh` is new: the home drawn by the
+pen's own Qt 5.9.4 off screen over the cable, beside stubs for the stock app's singletons, the
+pictures back in 32 KB pieces. It printed nothing of its own, and its two pages are
+`docs/evidence/2026-12-15T1236-home-recorder-card-page1.png` and `-page2.png` (the second: the red
+disc and 录音 under it in the first card, three narrow cards in a row, the two wide ones below; the
+first: no pill, the pager between 查词典 and the moon).
+
+On the pen: 12:31:51 `check home-1` in RAM (the staged file `15b71791ccb4`, the five pages of the
+second page on flash, the pager lifted); 12:32:52 `apply home-1`, one file verified, every other
+file under `unified/` as it was (the two QML caches cleared); the home that was there,
+`d980455abd52`, is backed up under `pen-hub-bak/home-1/`, and `tools/pen_batch.sh rollback home-1`
+puts it back. Then a mistake: at 12:34:37 the restart step killed pid 17808, which was not the
+wrapper's app. Another session had stopped the wrapper `/userdata/system/dicpen` (pid 25597, state
+`T`) at about 12:33 and started the stock app by hand; the quiet checks see no such thing. Nothing
+relaunches an app while the wrapper is stopped, so the screen stayed off until 12:36:00, when the
+wrapper was resumed (`kill -CONT 25597`): it started the app (18250), which compiled the new home
+(`CastleRoot.qmlc` and `CastleHome.qmlc` 12:36:07), logged `[pen-hub preload] load ->
+…/CastleRoot.qml` and no QML error. `AGENTS.md`'s rule for the pen now says to look at who runs the
+app first. Not done: a finger on the 录音 card and on the pager.
+`uv run pytest` on `poteto/recorder-entry` with the trunk `4b50ba1` merged in: 1072 passed in
+518 s; `ruff check` and `ruff format --check` clean.
 ## The pen's keys (2026-12-15, from 10:59)
 
 The owner's word at 10:5x: “刚才试了 AI 聊天功能，里面居然不支持物理按键直接问问题，需要点一个非常小的虚拟按钮，这个逻辑不对，应该优先物理按钮。不止是这个功能，所有的功能都应该优先采用物理按钮”.
@@ -361,16 +399,15 @@ The owner's word at 10:5x: “刚才试了 AI 聊天功能，里面居然不支�
 
 So a long press begins 0.48 s after the key goes down; a short press is announced, and steps the volume, only when it ends; a long press is never announced as a tap. In the 12:37 run the chat page asked a ready question on each tap and started and stopped its recording on each hold. `devManager.setVolumeEnabled(false)` does not keep the factory app from stepping the volume (two taps moved it from 30 to 0 and back), so the component puts the level back with `devManager.setVolume(level)` instead.
 
-**Three things found on the way.** (1) `PenSettings` is not in scope in a component that does not import the factory settings directory: `VolumeKeys.qml` logged `ReferenceError: PenSettings is not defined` and neither took the keys nor acted on them until `import "qrc:/sogou/qmls/settings"` was added. (2) A page cannot be pushed while the pen is off Wi-Fi: see the next paragraph. (3) A touch written to `/dev/input/event1` (type B slots, `BTN_TOUCH`) was not taken as a touch by Weston, so the pen could not be driven by touch from here.
+**Three things found on the way.** (1) `PenSettings` is not in scope in a component that does not import the factory settings directory: `VolumeKeys.qml` logged `ReferenceError: PenSettings is not defined` and neither took the keys nor acted on them until `import "qrc:/sogou/qmls/settings"` was added. (2) A page push stopped every app that had been started by hand while the panel was off: see the next paragraph. (3) A touch written to `/dev/input/event1` (type B slots, `BTN_TOUCH`) was not taken as a touch by Weston, so the pen could not be driven by touch from here.
 
-**A page push stops the factory app while the pen is not on Wi-Fi.** From 12:42 every page push in the RAM copy stopped the app's main thread in a futex wait: AI 聊天, 录音笔, and a blank `Item` with one `Rectangle`; with the key component in the page or without; launched by hand or by the wrapper itself through a bind mount of a RAM directory over `/userdata/vibewand/unified`; and last with a copy of the pen's own installed files (52 files, no `VolumeKeys.qml`), which only got a timer in the castle to open a page: `SCREEN_ON` 13:24:40, the push at 13:24:49.199, `depth 2` at 13:24:284, then no QML line, no key press and no `Timer` until the instance was killed. The same pushes worked at 12:33 and 12:37. What changed in between is the pen's network: the factory log has `RK_WIFI_State_DISCONNECTED` at 12:54:11 and no connection after it, `wpa_cli status` says `SCANNING` with an empty scan list since, and from about 12:40 the Wi-Fi manager scans every six seconds. `ttsManager.stop()`, which the factory stack calls on every depth change, returns at once on its own (13:26), so it is not that call. The castle is shown while the pen is disconnected, a state the factory app never reaches on its own (it opens its Wi-Fi page instead), and the hang is in the stock stack's push; which part of it was not found from outside (no debugger on the pen). **For the owner: as long as the pen is not connected to Wi-Fi, opening any page from the castle is expected to stop the app** (a real tap could not be tried from here; the push is what a tap does). The pen came off the bind mount and the flash set again at 13:25 (55 files, no `VolumeKeys.qml`), and its app answers a key press on the castle.
+**Every page push stopped the app that afternoon; Wi-Fi was not the cause.** From 12:42 every page push in the RAM copy stopped the app's main thread in a futex wait: AI 聊天, 录音笔, and a blank `Item` with one `Rectangle`; with the key component in the page or without; last with a copy of the pen's own installed files (52 files, no `VolumeKeys.qml`), which only got a timer in the castle to open a page: `SCREEN_ON` 13:24:40, the push at 13:24:49.199, `depth 2` at 13:24:284, then no QML line, no key press and no `Timer` until the instance was killed. The same pushes had worked at 12:33 and 12:37. At the time the pen's network was blamed for it (`RK_WIFI_State_DISCONNECTED` at 12:54:11, `SCANNING` since, a scan every six seconds from about 12:40) and the owner was told that opening a page off Wi-Fi was expected to stop the app. That was wrong, twice over. (1) The pen's panel was off from 12:41 on (weston's output disabled; see the recorder paragraph above), and every hung instance was one that had been started by hand with the wrapper stopped; one of the two is the cause, and which one was not separated, for no app is started by hand any more. (2) At 17:06, weston back since 14:37:31 and the pen still off Wi-Fi, the same blank page was pushed eight seconds after a start with the wrapper as the launcher and a RAM directory bind-mounted over `/userdata/vibewand/unified`: the probe's own line says `net=false`, the push took 40 ms (`PROBE push begin at 8.186`, `BLANK completed`, `PROBE push end at 8.226`), its heartbeat logged every second for half a minute, and the main thread sat in `poll`, where an idle app's does. `ttsManager.stop()`, which the factory stack calls on every depth change, returns at once on its own (13:26). The rule for a test on the pen, now in `AGENTS.md`: the wrapper stays the launcher (stop it, bind-mount, kill the app, resume it, read the panel's three files at the end); no app is started by hand. The pen came off the bind mount and the flash set again at 13:25 (55 files, no `VolumeKeys.qml`).
 
 **What was built** (branch `poteto/buttons`, worktree `.worktrees/pen-hub-buttons`; the suite passes there with the speech model linked in). `pen-unified/VolumeKeys.qml` with `VolumeKeys.js` gives each of our pages the two keys: held down, talk; tapped, step; the volume the factory app stepped is put back at once; the factory volume slider stays away while the page is shown; the focus is requested after the stack has put the page in place, for a back key should one come as a key event. Pages: AI 聊天 (hold to talk, release to ask; a tap asks the next or the previous ready question and lights it), 语音速记 (hold, release to file), 录音笔 (hold or tap starts and stops), 识图朗读 (hold or tap takes the photo), 朗读 (a tap or a release reads the next or the previous text); every page's back pill and the back key share one `goBack()`. The chat page's talk button is 138 by 44 and its ready questions 80 by 20 with the one asked last lit. The wrapper no longer starts the upstream `--watch-return` watcher beside the castle: it reads a volume key held three seconds, four taps, or the tip with 音量加 as “back to the old launcher”, and a child holding 音量减 to ask a five-second question would have landed there. The batch carries the two new files by itself (the music session's `make.sh` ships everything `pen-unified/` holds).
 
 A new check parses every own QML file with the tree-sitter parser that `scripts/qml_syntax_check.sh` builds on this Mac, and it earned its place at once: the chat page had one brace too many after the edit, which the string checks did not see and the pen would have shown as a page that never loads.
 
-**Not measured, and nothing of this is on the pen:** the volume put back after a tap, the slider kept away, the focus after the push, and every line of the README's table, all because no page can be pushed until the pen is on Wi-Fi again. The branch is not merged.
-
+**Not measured while the panel was off:** the volume put back after a tap, the slider kept away, the focus after the push, and every line of the README's table. What was measured in the real app afterwards is in the section "The three units in the real app" below. The branch is not merged.
 ## The server (R8, server half + live checks)
 
 All deploys and remote checks ran on 192.168.50.203 through Hermes with `scripts/hermes_run.py`. A run is

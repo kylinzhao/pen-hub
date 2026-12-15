@@ -24,8 +24,8 @@
 // The keys act only while "page" is the page shown. The factory app steps the
 // volume as a short press ends, so the level it had is put back at once, and
 // the factory volume slider stays away. (DevManager's setVolumeEnabled is not
-// used: it does not stop that step, and calling it from a page that is being
-// pushed stopped the whole page: measured on the pen, 2026-12-15.)
+// used: measured on the pen on 2026-12-15, it does not stop that step: two
+// taps moved the volume from 30 to 0 and back with it set to false.)
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/settings"
