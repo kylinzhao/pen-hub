@@ -379,13 +379,17 @@ resistance at both ends, the gap between two cards opens nothing) and checks tha
 and the recorder's pill lie above the area of the drag. On this Mac the three states rendered
 off screen with Qt 6 and its own fonts: page one, page two, and a drag 80 pixels along.
 
-**Not on the pen yet.** At 11:09 the pen was off the cable (no USB device on adb; the home
-network not reachable from this Mac), so the new home was not applied, not rendered by the
-pen's Qt 5.9.4, and not touched. The pen's flash still carries the 音乐 pill and
-`CastleMusic.qml` from the 08:13 apply. When the pen is back: `tools/pen_batch.sh check
-music-1`, `apply music-1` (35 files now; the old `CastleMusic.qml` on the pen is nobody's
-then and goes), kill `/oem/bin/dicpen` so the home is loaded again, and the off-screen
-harness on the home's two pages.
+**On the pen since 11:40:07.** Before the apply: the pen had been off the cable from about 08:30
+to 11:38, the newest directory under `/userdata/vibewand/pen-hub-bak/` was still `music-1` of
+07:57, and the three shared files had the hashes the branch had applied at 08:13. The pre-flight
+passed at 11:39 (the microphone heard the speaker's tone at 0.002 of full scale this time, 0.021
+at 07:08; the radio took 3.7 s and 7.1 s to play, 1.9 and 2.0 at 07:39). `music-1` was applied
+with 35 files, each verified; `CastleMusic.qml`, left by the 07:50 apply and nobody's now, was
+removed by hand; the stock app was restarted (pid 10363 to 25844) and its hook answers. The
+pen's own Qt 5.9.4 rendered the two pages and a drag 80 pixels along off screen without one
+message (`docs/evidence/2026-12-15T1145-home-two-pages.png`: page one with the pager between the
+recorder's pill and the clock, page two, and the drag). Not done by a human: a swipe on the real
+screen, a tap on the pager or a dot, the stock page stack coming back to the page shown.
 
 **What the other sessions should know.** The trunk (73056dd) does not hold the music room: an
 `unified-1` applied from a branch without `poteto/music-tools` merged in would take the 音乐
@@ -410,8 +414,10 @@ evidence about the pen's microphone, speaker or clock.
 | The long tone and the range | MEASURED ON THE MAC | A steady tone scores 100 from two seconds on; a vibrato of 5, 6.5 or 7 Hz is reported to a quarter of a Hz and leaves 99; a slide of 30 cents over four seconds reads 450 cents a minute and scores 49; a wander at 1 Hz is 26 cents of wobble and 62; under two seconds is not judged; breath is not a note. A chromatic climb from A2 registers each semitone held 0.45 s, none held 0.12 s, and names 男高音 |
 | The scope | MEASURED ON THE MAC | 25 frames a second; a sine of 0.5 reads −9.4 dBFS; onsets are counted at the start and after a pause and not inside a steady tone; ten major and minor triads are named right; the bands fall away in 180 ms |
 
-`uv run pytest` on this branch at the end (08:23): 1,058 passed, ruff and its formatter
-clean. One of the recorder's tests, `test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed`,
+`uv run pytest` on this branch at 08:23: 1,058 passed, ruff and its formatter clean; at
+11:36 with the two-page home: 1,057 passed and one flake under a load of 7 to 12 (a voice
+changer test that waits five seconds for the helper; it passes alone three times in three and
+with its file's other 53). One of the recorder's tests, `test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed`,
 failed once in a full run under load (07:49) and passed alone, with its file (21 of 21) and in the
 last two full runs: it measures seconds against the clock.
 
