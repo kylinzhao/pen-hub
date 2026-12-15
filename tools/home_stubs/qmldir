@@ -1,0 +1,4 @@
+singleton AppTheme 1.0 AppTheme.qml
+singleton PenSettings 1.0 PenSettings.qml
+singleton GlobalManager 1.0 GlobalManager.qml
+singleton WifiManager 1.0 WifiManager.qml

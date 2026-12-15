@@ -162,7 +162,7 @@ a pre-flight runs them from RAM.
 
 | Owner | Files |
 | --- | --- |
-| The recorder on the pen | `pen-unified/recorder_once.sh`, `RecorderPage.qml`, the `rec-*` line of `pen_cmd.sh`, the 录音 pill of `CastleHome.qml`, `tests/test_recorder.py` |
+| The recorder on the pen | `pen-unified/recorder_once.sh`, `RecorderPage.qml`, the `rec-*` line of `pen_cmd.sh`, the 录音 card of `CastleHome.qml`, `tests/test_recorder.py` |
 | The page and the bridge | `src/pen_hub/share/index.html`, `src/pen_hub/recorder_usb.py`, `tests/test_recorder_usb.py`, `tests/test_share_api.py` |
 | The pen's server | `pen-unified/share_httpd.c`, `share_build.sh`, `sharehttpd`, `tests/test_share_httpd.py` |
 | The integrator, after the three merge | `pen-batches/unified-1/` (`make.sh`, `manifest`, `check.sh`), the lists of `tests/test_unified.py`, `README.md`, `docs/verification.md` |
@@ -170,9 +170,11 @@ a pre-flight runs them from RAM.
 The page rules are those of the other pages (`tests/test_unified.py`): QtQuick
 2.9 with JavaScript 5, the look of `ChatPage.qml`, it talks to the pen through
 `http://127.0.0.1:18791/` and returns with `PenSettings.pageStack.pop()`. The
-录音 pill sits beside the 音乐 pill of `poteto/music-tools` (`x: 4`, 34 wide),
-at `x: 42`, and is declared before the tile `Repeater` so the two branches
-merge without a conflict.
+录音 entry is the first card of the home's second page (the `cards` table of
+`CastleHome.qml`: 98×64 at (8, 34), a red disc, the label 20 px). It took the
+place of a 34×15 pill in the top strip, which the owner rejected on 2026-12-15
+(“不要搞一个小按钮，点也点不到”); the page is turned by a drag or by the pager
+at the top, and the sizes a child can tap are `AGENTS.md`, Product rules.
 
 ## 6. Bluetooth: can it carry the recordings?
 
@@ -233,7 +235,7 @@ Nothing of this ran on the pen's flash yet. In this order:
    `curl -4` on the pen.
 2. Ten seconds recorded through the helper from RAM, pulled in pieces, read
    by `afinfo` on the Mac.
-3. The batch applied and the stock app restarted; the 录音 pill opens the
+3. The batch applied and the stock app restarted; the 录音 card opens the
    page; a recording made by touch; a photograph of the page (there is no
    framebuffer screenshot).
 4. `rec-share-on` on the hotspot `10.148.7.137`, `curl -4` from the pen

@@ -90,53 +90,76 @@ def home_functions(wanted):
 
 
 def home_tables():
-    """The home's two tables as JavaScript text: its tiles and its plays."""
+    """The home's two tables as JavaScript text: its tiles and its cards."""
     text = read("CastleHome.qml")
     out = []
-    for name in ("tiles", "plays"):
+    for name in ("tiles", "cards"):
         found = re.search(rf"readonly property var {name}: (\[.*?\n    \])", text, re.S)
         assert found, name
         out.append(found.group(1))
     return out
 
 
-def test_the_castle_home_has_two_pages_and_the_second_one_opens_the_four_plays():
+def test_the_castle_home_has_two_pages_and_the_second_one_opens_the_recorder_and_the_plays():
     """No room behind a pill: the owner asked for the plays on the home itself,
-    a page the fingers turn (2026-12-15)."""
+    a page the fingers turn (2026-12-15), and the same day for the recorder as a
+    regular entry (“不要搞一个小按钮，点也点不到”)."""
     home = read("CastleHome.qml")
     assert not (UNIFIED / "CastleMusic.qml").exists()
     assert 'text: "音乐"\n' not in home, "the 音乐 pill is gone"
     pages = re.findall(r'\["(\w+\.qml)",\s+"([^"]+)"', home)
     assert [page for page, _ in pages] == [
+        "RecorderPage.qml",
         "TunerPage.qml",
         "OctaveHome.qml",
         "VoiceFxPage.qml",
         "RadioPage.qml",
     ]
-    assert [label for _, label in pages] == ["调音器", "音乐工具箱", "变声魔法", "城市电台"]
+    assert [label for _, label in pages] == ["录音", "调音器", "音乐工具箱", "变声魔法", "城市电台"]
+    # Every card is at least the smallest tile of the first page (95×44) and its
+    # label at least as large as that page's (16): AGENTS.md, Product rules.
+    # None leaves the screen or lies over another.
+    cards = re.search(r"readonly property var cards: (\[.*?\n    \])", home, re.S).group(1)
+    boxes = []
+    for x, y, w, h, size in re.findall(
+        r'(\d+),\s+(\d+),\s+(\d+),\s+(\d+),\s+"\w+",\s+(\d+)', cards
+    ):
+        assert int(w) >= 95 and int(h) >= 44, (x, y, w, h)
+        assert int(size) >= 16, size
+        assert int(x) + int(w) <= 320 and int(y) + int(h) <= 170, (x, y, w, h)
+        boxes.append((int(x), int(y), int(w), int(h)))
+    assert len(boxes) == 5, boxes
+    for a in boxes:
+        for b in boxes:
+            if a is not b:
+                assert (
+                    a[0] + a[2] <= b[0]
+                    or b[0] + b[2] <= a[0]
+                    or a[1] + a[3] <= b[1]
+                    or b[1] + b[3] <= a[1]
+                ), (a, b)
     assert "readonly property int pageCount: 2" in home
-    assert "PenSettings.pageStack.push(Qt.resolvedUrl(home.plays[i][0]))" in home
+    assert "PenSettings.pageStack.push(Qt.resolvedUrl(home.cards[i][0]))" in home
     # The second page's cards start one screen to the right of the first page.
-    assert "x: home.width + play[3]" in home
+    assert "x: home.width + card[3]" in home
     assert "x: -home.page * home.width + home.dragX" in home
     assert "property bool hideStockStatusBar: true" in home
     assert "Timer" not in home, "nothing runs on its own at rest"
-    # The pager and the recorder's pill take their own touches: they are declared
-    # with z: 1, and the area that takes a drag on the tiles is the last thing.
+    # The recorder has no pill of its own any more: it is a card, opened like the plays.
+    assert home.count("RecorderPage.qml") == 1
+    assert not re.search(r"Rectangle \{\n        x: 42\n        y: 3\n", home), "no pill"
+    # The pager takes its own touches: it is declared with z: 1, and the area
+    # that takes a drag on the tiles is the last thing.
     gesture = home.index("onPressed: home.press(mouse.x, mouse.y)")
     assert home.rindex("z: 1") < gesture
     assert home.index("onClicked: home.goTo(home.page + 1)") < gesture
-    assert (
-        home.index('onClicked: PenSettings.pageStack.push(Qt.resolvedUrl("RecorderPage.qml"))')
-        < gesture
-    )
     # The drag's area is the last MouseArea of the file: nothing above it but z: 1.
     assert home.rindex("MouseArea {") < gesture
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node to run the page's JavaScript")
 def test_a_tap_opens_a_tile_and_a_drag_turns_the_home_page():
-    tiles, plays = home_tables()
+    tiles, cards = home_tables()
     script = """
 var opened = []
 var Qt = { resolvedUrl: function(url) { return url } }
@@ -150,7 +173,7 @@ var PenSettings = {
     page_sys_settings: "page_sys_settings" }
 var home = { pageCount: 2, page: 0, pressX: 0, dragX: 0, dragging: false, lit: "" }
 home.tiles = %s
-home.plays = %s
+home.cards = %s
 %s
 home.tileAt = tileAt; home.press = press; home.move = move; home.release = release
 home.cancel = cancel; home.goTo = goTo; home.open = open
@@ -175,11 +198,15 @@ same([home.page, home.dragging, home.dragX, opened.length], [1, false, 0, 2],
 // A drag too short to turn springs back.
 home.press(80, 60); home.move(50, 60); home.release(52, 60)
 same(home.page, 1, "28 pixels back does not turn")
-// A tap on the second page opens a play.
-home.press(80, 60); home.release(80, 60)
-same(opened.slice(2), ["TunerPage.qml"], "a tap on 调音器")
+// A tap on the second page opens the card under it: the recorder is the first.
+home.press(57, 66); home.release(57, 66)
+same(opened.slice(2), ["RecorderPage.qml"], "a tap on 录音")
+home.press(160, 60); home.release(160, 60)
+same(opened.slice(3), ["TunerPage.qml"], "a tap on 调音器")
 home.press(240, 60); home.release(240, 60)
-same(opened.slice(3), ["OctaveHome.qml"], "a tap on 音乐工具箱")
+same(opened.slice(4), ["OctaveHome.qml"], "a tap on 音乐工具箱")
+home.press(80, 134); home.release(80, 134)
+same(opened.slice(5), ["VoiceFxPage.qml"], "a tap on 变声魔法")
 // Past the last page a drag meets resistance: a third of its way.
 home.press(200, 100); home.move(140, 100)
 same([home.dragging, Math.round(home.dragX)], [true, -20], "resistance at the end")
@@ -195,10 +222,12 @@ same([home.dragging, home.dragX, home.lit], [false, 0, ""], "a cancelled touch l
 // A dot can only name a page there is.
 same([home.goTo(5), home.page], [undefined, 1], "the fifth page is the second")
 same([home.goTo(-1), home.page], [undefined, 0], "before the first is the first")
-// On the second page, between the cards, there is nothing to open.
+// On the second page, between the cards, there is nothing to open: between
+// the two rows, and between the recorder and the tuner.
 home.goTo(1); var before = opened.length
-same(home.tileAt(160, 70), "", "the gap between the cards")
-home.press(160, 70); home.release(160, 70)
+same(home.tileAt(160, 100), "", "the gap between the rows")
+same(home.tileAt(108, 70), "", "the gap between two cards of a row")
+home.press(160, 100); home.release(160, 100)
 same(opened.length, before, "a tap on the gap opens nothing")
 """
     done = subprocess.run(
@@ -208,7 +237,7 @@ same(opened.length, before, "a tap on the gap opens nothing")
             script
             % (
                 tiles,
-                plays,
+                cards,
                 home_functions(
                     (
                         "tileAt",
