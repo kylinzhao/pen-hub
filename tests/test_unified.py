@@ -949,6 +949,10 @@ def test_the_standalone_brain_asks_the_home_hub_first_and_glm_with_search_after(
         '"web_search"',
         "'tool_result'",
         "glm-4.5-air",
+        # a refusal that passes is tried once more; the key's own is not
+        'while [ "$attempt" -lt 2 ]; do',
+        "401|403) return 1 ;;",
+        '-m $([ "$attempt" = 1 ] && echo 25 || echo 12)',
     ]:
         assert kept in text, kept
     # It is plain POSIX for the pen's busybox sh, and every tool it calls is on the pen.

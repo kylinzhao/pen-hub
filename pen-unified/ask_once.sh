@@ -110,19 +110,33 @@ sqlite3 :memory: >"$WORK/req1.json" "select json_object(
     'messages', json_array(json_object('role', 'user', 'content', cast(readfile('$WORK/q.txt') as text)))
 )"
 
+# post_glm <request> <response>: one call to GLM. A refusal that passes is tried
+# once more on a new connection, for GLM refused two asks in a row from the pen
+# on 2026-12-15 (17:43, 17:45) and answered the same question a minute later;
+# 401 and 403 are the key's own fault and are not tried again. The second call
+# is the shorter one, so that both stay under the page's 40 s.
 post_glm() {
     in_file="$1"
     out_file="$2"
     rm -f "$out_file"
-    code=$(curl -4 -s --connect-timeout 6 -m 25 \
-      -o "$out_file" -w '%{http_code}' \
-      -H "x-api-key: $GLM_API_KEY" \
-      -H 'anthropic-version: 2023-06-01' \
-      -H 'Content-Type: application/json' \
-      -H 'Expect:' \
-      --data-binary @"$in_file" \
-      "${GLM_BASE_URL%/}/v1/messages" 2>/dev/null)
-    [ "$code" = "200" ] && [ -s "$out_file" ]
+    attempt=0
+    code=000
+    while [ "$attempt" -lt 2 ]; do
+        attempt=$((attempt + 1))
+        code=$(curl -4 -s --connect-timeout 6 -m $([ "$attempt" = 1 ] && echo 25 || echo 12) \
+          -o "$out_file" -w '%{http_code}' \
+          -H "x-api-key: $GLM_API_KEY" \
+          -H 'anthropic-version: 2023-06-01' \
+          -H 'Content-Type: application/json' \
+          -H 'Expect:' \
+          --data-binary @"$in_file" \
+          "${GLM_BASE_URL%/}/v1/messages" 2>/dev/null)
+        [ "$code" = "200" ] && [ -s "$out_file" ] && return 0
+        case "$code" in
+            401|403) return 1 ;;
+        esac
+    done
+    return 1
 }
 
 if ! post_glm "$WORK/req1.json" "$WORK/resp1.json"; then

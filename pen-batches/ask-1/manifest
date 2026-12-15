@@ -1,0 +1,3 @@
+# The ask helper alone: a refusal from GLM that passes is tried once more.
+# file in this directory | path on the pen | mode
+ask_once.sh | /userdata/vibewand/unified/ask_once.sh | 755
