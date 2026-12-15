@@ -354,9 +354,9 @@ reaches flash, then `apply` writes it. Bluetooth was weighed and left out: the
 pen's controller is BR/EDR only on a 1.5 Mbaud UART, and an iPhone cannot use
 it for files (`docs/research/recorder.md`, section 6).
 
-When another session's `unified-1` is live on the pen, write
-`recorder-2` instead: the five files that are the recorder's own and nothing
-else, so that session's speech files stay as they are
+The trunk's `unified-1` has carried these files since `b0dbf43` (2026-12-15).
+`recorder-2` is for a pen that still holds another session's older `unified-1`:
+the five files that are the recorder's own and nothing else
 (`tools/pen_batch.sh check recorder-2`, then `apply`).
 
 ## The pen's function list

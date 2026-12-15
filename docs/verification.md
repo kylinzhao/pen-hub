@@ -296,6 +296,44 @@ seconds) and knows it by name when the pid file is lost; whether either was the 
 the review's fixes, 773 with `recorder-2` (07:00 on 2026-12-15), 778 with trunk `73056dd` merged
 in (07:03). `uv run ruff check` and `ruff format --check`: clean each time.
 
+**In the trunk, and the pen reinstalled from it (10:56 to 11:48 on 2026-12-15).** On the owner's
+word (“合回主线，之后把新系统重新安装到笔内”) `poteto/recorder` was fast-forwarded into
+`poteto/next` and `poteto/integration`, which both stood at `73056dd`, the branch's merge base: no
+conflict, no new commit, both at `b0dbf43`. On that trunk `uv run pytest` gave 778 passed in 402 s,
+and `ruff check` and `ruff format --check` were clean. The scan before the push found none of the
+four keys' first twelve characters in `git diff origin/main..poteto/next` (34 files, the largest
+43.7 KB); the push at 11:05 was `73056dd..b0dbf43 poteto/next -> main`. GitHub's
+`poteto/integration` stays at `931e832`. A `unified-1` from the trunk or from `poteto/integration`
+now carries the recorder's newest files; `recorder-2` is for a pen that holds an older `unified-1`.
+
+The pen had left the cable between 10:59 and 11:08, after someone used it from 10:51 on (the music
+pages, AI 聊天 at 10:54, 识图朗读 at 10:57), and was back at 11:36:40. By then the music session had
+applied its batch again, at 11:40:08 (`poteto/music-tools` `5bec8aa`: a home of two pages with the
+plays on the second), and had restarted the stock app at 11:41. Three of its files are also the
+trunk's to write: `CastleHome.qml`, `pen_cmd.sh` and `libqthook.so`. Their dispatcher and hook
+carry the trunk's content plus the music room's own (compared line by line at `4a55aa7`, and
+`5bec8aa` leaves them as they were); the home at `4a55aa7` was the trunk's plus the 音乐 pill, and
+its rewrite in `5bec8aa` keeps the nine tiles and the 录音 pill with `z: 1`. So the trunk's
+`unified-1` went on with those three kept. 11:44:21: the three copied into the pen's RAM. 11:44:21
+to 11:44:40: the trunk's pre-flight in RAM, the syntax of nine scripts, two ELF files, a
+three-second recording of 15,408 bytes, and the share server answering on the loopback and on
+`http://192.168.179.137/20877788/`. 11:44:43: `apply unified-1` from `b0dbf43`, 21 files verified.
+11:44:47: the three put back, each only after its hash was found to be what the trunk's batch had
+just written. Before the write 18 of the trunk's 21 paths already held the trunk's bytes and the
+other three the music session's; after it all 21 are byte for byte as before, and so are the 54
+files under `unified/` without the QML cache. The stock app was restarted at 11:46:19 (25844 →
+32255) after ninety seconds in which nobody touched the pen: the castle loaded (`CastleRoot.qmlc`
+11:46:27, `CastleHome.qmlc` 11:46:28) and the log shows no QML error.
+
+Through the hook from flash, 11:47: `rec-start`, `rec` true at three seconds, `rec-stop` `dur 3,
+bytes 15408`; `rec-share-on` `http://192.168.179.137/27164536/`, `api/ping` ok, a file 200 with the
+pen's own sha256, `rec-share-off`, port 80 closed; `rec-delete` with the bare id (the hook hands the
+body to the helper; `id=` is the share API's form, and the helper refuses it as `unknown_id`)
+removed the test recording and left the owner's `20261215T010246.mp3`. The music room answers:
+`radio-state`, `vfx-state`, `GET /state/radio` 404. The pen holds the trunk's `unified-1` under the
+music session's three shared files and its thirty-two others. The backups are the first ones, from
+06:44 and 07:50; as no byte changed, there is nothing to roll back to.
+
 ## The server (R8, server half + live checks)
 
 All deploys and remote checks ran on 192.168.50.203 through Hermes with `scripts/hermes_run.py`. A run is
