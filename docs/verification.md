@@ -506,7 +506,7 @@ would go (five tokens of the launch log matched, all file and property names); t
 added is `tests/test_octave.py` at 50 KB. The push of 73 commits failed once with `HTTP 400`
 and `the remote end hung up unexpectedly` through the proxy, and went through with the pack
 sent whole over HTTP/1.1 (`-c http.postBuffer=1048576000 -c http.version=HTTP/1.1`): at
-12:27 `8b91914..8072949 poteto/next -> main`.
+about 12:21 `8b91914..8072949 poteto/next -> main`, and the note of it as `82dbe04`.
 
 The pen before: the trunk's `b0dbf43` with the music session's files on top (the recorder
 session had applied the trunk's `unified-1` at 11:44:43 and kept the music's three), and 53 of
