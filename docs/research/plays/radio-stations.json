@@ -1,0 +1,57 @@
+{
+ "_verified_at": "2026-12-14",
+ "_note": "Every url was fetched twice from mainland China without a proxy on 2026-12-14: HTTP 200, correct content type, >=300 KB of live audio in <=15 s, ffprobe confirms the codec. Station identity comes from radio-browser.info metadata and the qtfm.cn channel pages; audio was codec-verified, not human-listened. All HLS playlists are version 3, no master playlist, no session token needed.",
+ "_version": 1,
+ "cities": [
+  {
+   "id": "nat", "name": "全国", "py": "QG", "dial": "NATIONAL",
+   "stations": [
+    {"id": "nat-01", "name": "中国之声", "tag": "新闻综合", "py": "ZGZS", "url": "https://ngcdn001.cnr.cn/live/zgzs/index.m3u8", "kind": "hls", "seg": "ts-aac", "dur": 10, "kbps": 204},
+    {"id": "nat-02", "name": "经济之声", "tag": "财经新闻", "py": "JJZS", "url": "https://ngcdn001.cnr.cn/live/jjzs/index.m3u8", "kind": "hls", "seg": "ts-aac", "dur": 10, "kbps": 203},
+    {"id": "nat-03", "name": "音乐之声", "tag": "流行音乐", "py": "YYZS", "url": "https://ngcdn001.cnr.cn/live/yyzs/index.m3u8", "kind": "hls", "seg": "ts-aac", "dur": 10, "kbps": 203},
+    {"id": "nat-04", "name": "文艺之声", "tag": "小说相声", "py": "WYZS", "url": "https://ngcdn001.cnr.cn/live/wyzs/index.m3u8", "kind": "hls", "seg": "ts-aac", "dur": 10, "kbps": 203},
+    {"id": "nat-05", "name": "经典音乐", "tag": "经典音乐", "py": "JDYY", "url": "https://ngcdn001.cnr.cn/live/dszs/index.m3u8", "kind": "hls", "seg": "ts-aac", "dur": 10, "kbps": 204}
+   ]
+  },
+  {
+   "id": "bj", "name": "北京", "py": "BJ", "dial": "BEIJING",
+   "stations": [
+    {"id": "bj-01", "name": "交通广播", "tag": "路况出行", "py": "JTGB", "url": "https://brtv-radiolive.rbc.cn/alive/fm1039.m3u8", "kind": "hls", "seg": "ts-aac", "dur": 2, "kbps": 117},
+    {"id": "bj-02", "name": "音乐广播", "tag": "音乐", "py": "YYGB", "url": "https://brtv-radiolive.rbc.cn/alive/fm974.m3u8", "kind": "hls", "seg": "ts-aac", "dur": 2, "kbps": 117},
+    {"id": "bj-03", "name": "新闻广播", "tag": "新闻", "py": "XWGB", "url": "https://brtv-radiolive.rbc.cn/alive/fm945.m3u8", "kind": "hls", "seg": "ts-aac", "dur": 2, "kbps": 116},
+    {"id": "bj-04", "name": "文艺广播", "tag": "相声曲艺", "py": "WYGB", "url": "https://brtv-radiolive.rbc.cn/alive/fm876.m3u8", "kind": "hls", "seg": "ts-aac", "dur": 2, "kbps": 118},
+    {"id": "bj-05", "name": "城市广播", "tag": "生活教育", "py": "CSGB", "url": "https://brtv-radiolive.rbc.cn/alive/fm1073.m3u8", "kind": "hls", "seg": "ts-aac", "dur": 2, "kbps": 116}
+   ]
+  },
+  {
+   "id": "sh", "name": "上海", "py": "SH", "dial": "SHANGHAI",
+   "stations": [
+    {"id": "sh-01", "name": "上海新闻广播", "tag": "新闻", "py": "XWGB", "url": "https://ls.qingting.fm/live/270.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 64},
+    {"id": "sh-02", "name": "交通广播", "tag": "路况出行", "py": "JTGB", "url": "https://ls.qingting.fm/live/266.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65},
+    {"id": "sh-03", "name": "经典音乐广播", "tag": "古典音乐", "py": "JDYY", "url": "https://ls.qingting.fm/live/267.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65},
+    {"id": "sh-04", "name": "动感101", "tag": "流行音乐", "py": "DG101", "url": "https://ls.qingting.fm/live/274.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65},
+    {"id": "sh-05", "name": "经典金曲广播", "tag": "怀旧金曲", "py": "JDJQ", "url": "https://ls.qingting.fm/live/273.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65},
+    {"id": "sh-06", "name": "第一财经广播", "tag": "财经", "py": "DYCJ", "url": "https://ls.qingting.fm/live/276.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65}
+   ]
+  },
+  {
+   "id": "gz", "name": "广州", "py": "GZ", "dial": "GUANGZHOU",
+   "stations": [
+    {"id": "gz-01", "name": "广东新闻广播", "tag": "新闻", "py": "XWGB", "url": "https://ls.qingting.fm/live/1254.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65},
+    {"id": "gz-02", "name": "珠江经济台", "tag": "综合 粤语", "py": "ZJJT", "url": "https://ls.qingting.fm/live/1259.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65},
+    {"id": "gz-03", "name": "广东音乐之声", "tag": "音乐", "py": "YYZS", "url": "https://ls.qingting.fm/live/1260.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65},
+    {"id": "gz-04", "name": "广东交通之声", "tag": "路况出行", "py": "JTZS", "url": "https://ls.qingting.fm/live/1262.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65},
+    {"id": "gz-05", "name": "广东城市之声", "tag": "生活", "py": "CSZS", "url": "https://ls.qingting.fm/live/469.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65},
+    {"id": "gz-06", "name": "珠江之声", "tag": "大湾区 粤语", "py": "ZJZS", "url": "https://ls.qingting.fm/live/470.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65}
+   ]
+  },
+  {
+   "id": "sz", "name": "深圳", "py": "SZ", "dial": "SHENZHEN",
+   "stations": [
+    {"id": "sz-01", "name": "先锋898", "tag": "新闻", "py": "XF898", "url": "https://ls.qingting.fm/live/1270.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 64},
+    {"id": "sz-02", "name": "飞扬971", "tag": "音乐", "py": "FY971", "url": "https://ls.qingting.fm/live/1271.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65},
+    {"id": "sz-03", "name": "生活广播", "tag": "生活 粤语", "py": "SHGB", "url": "https://ls.qingting.fm/live/1273.m3u8", "kind": "hls", "seg": "aac", "dur": 7, "kbps": 65}
+   ]
+  }
+ ]
+}
