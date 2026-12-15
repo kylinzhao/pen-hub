@@ -490,11 +490,43 @@ message (`docs/evidence/2026-12-15T1145-home-page1.png`, `-page2.png` and `-drag
 recorder's pill and the clock, page two, and the drag). Not done by a human: a swipe on the real
 screen, a tap on the pager or a dot, the stock page stack coming back to the page shown.
 
-**What the other sessions should know.** The trunk (73056dd) does not hold the music room: an
-`unified-1` applied from a branch without `poteto/music-tools` merged in would take the 音乐
-pill, the play lines and `GET /state` off the pen again, as it took the recorder's pill off at
-06:44. `poteto/music-tools` holds the trunk, the recorder's lift of its pill and the music room;
-merging it into the trunk makes one castle of the three.
+**In the trunk, and the pen reinstalled from it (12:00 to 12:19 on 2026-12-15).** On the owner's
+word (“我需要笔上是主干，把所有没合并的已完成的功能都合入主干”) `poteto/music-tools` was
+merged into `poteto/next` (`50553ee`), the one feature branch that was not in the trunk;
+`git branch --no-merged poteto/next` had listed it and the four play branches it carries, and
+every other branch was in the trunk already. One conflict, `README.md`: both sections kept.
+The merge took the trunk's newer `voice_once.sh` and `recorder_once.sh` and the music's
+`CastleHome.qml`, `pen_cmd.sh` and `libqthook.so`; the four batches were filled again from the
+trunk (`unified-1` 53 lines, `recorder-1`, `recorder-2`, `music-1` 35). The evidence of the
+pages is twenty pictures now, one a page, in place of six large sheets. On the trunk `uv run
+pytest` gave 1,070 passed and two radio tests red in a full run that shared the Mac with four
+other pytest processes (load 5 to 6); with their file alone they gave 34 passed in 177 s. ruff
+and its formatter clean. The scan before the push found none of the key files' tokens in what
+would go (five tokens of the launch log matched, all file and property names); the largest file
+added is `tests/test_octave.py` at 50 KB.
+
+The pen before: the trunk's `b0dbf43` with the music session's files on top (the recorder
+session had applied the trunk's `unified-1` at 11:44:43 and kept the music's three), and 53 of
+the 53 paths of the trunk's new batch already byte for byte as the trunk had them. No other
+adb client; the newest directory under `/userdata/vibewand/pen-hub-bak/` still `music-1` of
+07:57; nothing sounding. 12:17: the trunk's pre-flight from RAM, all of it (the syntax of
+eighteen scripts, three binaries, the recorder's three-second recording of 15,408 bytes and
+the share server on the loopback and on `http://192.168.179.137/46175396/`, the engine, the
+tuner, the voice changer with the microphone hearing the speaker at 0.003, OCTAVE's metronome
+and settings, the radio at 1.9 s for 中国之声 and 1.9 s for 动感101, nothing left running). A
+first attempt had stopped before its first line and was run again; the two that followed
+passed. 12:18:26: `apply unified-1` from the trunk, 53 files verified, backups kept from the
+first day under `unified-1`. After it 53 of 53 are the trunk's bytes, and besides them only
+`PenKit.jsc` (Qt's cache), `radio-prefs.json` and `radio-recent.json` (the radio's own, written
+when it was used). The stock app (pid 32255, since 11:46) was not restarted: nothing it loads
+had changed. Through the hook: `health`, `tuner-start` and a state frame at 0.60 s, `tuner-stop`,
+`rec-state`, `radio-state`, an unknown verb refused; no QML error in the log.
+
+**What the other sessions should know.** Since `50553ee` the trunk holds the music plays, and
+`poteto/integration` does not (it stands at `b0dbf43`): a `unified-1` applied from
+`poteto/integration`, or from any branch cut before `50553ee`, would take the home's second
+page, the play lines and `GET /state` off the pen again, as one took the recorder's pill off at
+06:44. Merge the trunk into the branch first, or apply from the trunk.
 
 **Still not seen by a human.** A tap on any page; the stock page stack pushing and popping the
 music pages; the stock app's GPU rendering of them; the sound as heard (that the microphone
