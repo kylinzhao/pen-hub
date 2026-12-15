@@ -1,0 +1,484 @@
+TR205 pen, the boot chime probe: raw outputs
+Times are the pen's clock. A sample line carries `uptime` (/proc/uptime, seconds) and epoch seconds
+(`date +%s`); the `qml:` lines carry epoch milliseconds from the QML. The two agree within 0.12 s.
+The pen was on USB adb only. Another session restarted the stock app every minute or two between
+these runs. Each run began after 15 s with no other adb client, and nothing else sounded during one.
+The runs are in time order.
+
+The file. pen-ui/assets/boot-chime.mp3, 38,661 bytes, md5 773e1afcbd0d85e820e9e002b706d417 on the Mac
+and on the pen, pushed with one `adb push` to /tmp/boot-chime-probe/boot-chime.mp3 (/tmp is a
+tmpfs of 480 MB). 370 MPEG-2 frames of 576 samples at 22,050 Hz, mono, 32 kbps: 9.665 s.
+QtMultimedia plays it from `qmlscene`, off screen. The speaker's state is the first line of
+/proc/asound/card0/pcm0p/sub0/status.
+
+What came out
+  1. The pen's own QtMultimedia decodes and plays the file in all four QtMultimedia runs (1, 2, 3
+     and 5): PlayingState at once, EndOfMedia 9.97 s after play(), no error. GStreamer 1.14.4
+     decodes it with libgstmpg123 (`mpg123audiodec0`), resamples it and hands it to `alsasink`.
+  2. The speaker ran in one run only, 13:39 (run 5), the one with the pen's playback volume
+     (MasterP) above 0. 0.38 s after play() its status read PREPARED, at the next sample (0.68 s)
+     RUNNING, and so it read up to 10.78 s. The next sample (11.02 s) read closed. The run began
+     between the PREPARED sample and the first RUNNING one and ended between the last RUNNING
+     sample and the next one, so it lasted 10.10 s to 10.64 s. The file is 9.665 s. EndOfMedia
+     came 9.97 s after play().
+  3. At the volume the pen had, MasterP 0 % (-40.00 dB, as the stock app sets it: its log has
+     `setvolumn:0` five seconds after each of its starts today), the speaker never opened. Not for
+     this file through QtMultimedia (runs 1 to 3), and not for the fallback, `lame --decode` and
+     `aplay` on the WAV. The stream ran the whole time one step earlier, on the loopback card.
+  4. Why, as far as it was measured: /etc/asound.conf sends ALSA `default` to a dmix on the Loopback
+     card (hw:7,0,0) through a softvol of -40 dB to -1.8 dB (MasterP). The daemon eq_drc_process
+     reads the other side of the loopback and feeds the speaker (hw:0,0). At 0 % it read the stream
+     on (run 4) and left the speaker closed. At 20 % it opened it (run 5). That it takes -40 dB for
+     silence is an inference: no other volume was tried.
+  5. The route `Playback Path` (OFF while nothing plays) is not the gate: with it set to SPK for
+     run 3 the speaker stayed closed. The route was not read during run 5.
+The pen was left as found: MasterP 0 %, route OFF, speaker closed, /tmp/boot-chime-probe removed.
+
+== 13:06 to 13:08  the file and the probe in the pen's RAM (Mac side, adb push) ==
+boot-chime.mp3: 1 file pushed, 0 skipped. 103.8 MB/s (38661 bytes in 0.000s)
+Probe.qml:       1 file pushed, 0 skipped.   5.0 MB/s (1002 bytes in 0.000s)
+run.sh:          1 file pushed, 0 skipped.   6.7 MB/s (1426 bytes in 0.000s)
+total 48
+drwxrwxrwx  2 root     root         100 Dec 15 13:08 .
+-rw-rw-rw-  1 root       1002 Dec 15 13:07 Probe.qml
+-rw-rw-rw-  1 root       38661 Dec 15 13:06 boot-chime.mp3
+-rw-rw-rw-  1 root       1426 Dec 15 13:07 run.sh
+773e1afcbd0d85e820e9e002b706d417  /tmp/boot-chime-probe/boot-chime.mp3
+773e1afcbd0d85e820e9e002b706d417  (the same command on the Mac's copy)
+
+== Probe.qml, the file beside it ==
+import QtQuick 2.9
+import QtMultimedia 5.9
+
+// Probe only: the pen's own QtMultimedia plays the chime once, off screen.
+Item {
+    Audio {
+        id: chime
+        source: "boot-chime.mp3"
+        autoPlay: true
+        onStatusChanged: console.log("[probe] " + new Date().getTime() + " status " + status)
+        onError: console.log("[probe] " + new Date().getTime() + " error " + error)
+        onPlaybackStateChanged: {
+            console.log("[probe] " + new Date().getTime() + " playbackState " + playbackState)
+            if (playbackState === Audio.StoppedState)
+                quitTimer.start()
+        }
+    }
+    Timer {
+        id: quitTimer
+        interval: 1500
+        onTriggered: { console.log("[probe] " + new Date().getTime() + " quit"); Qt.quit() }
+    }
+    Timer {
+        // the net under it all: the file lasts 9.7 s
+        interval: 13000
+        running: true
+        onTriggered: { console.log("[probe] " + new Date().getTime() + " gave up, quit"); Qt.quit() }
+    }
+}
+(Run from /tmp/boot-chime-probe with QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+QMLSCENE_DEVICE=softwarecontext XDG_RUNTIME_DIR=/tmp/boot-chime-probe/xdg
+LD_LIBRARY_PATH=/data/system/lib:/oem/lib, as pen-batches/launcher-2/check.sh runs qmlscene.
+`/usr/bin/qmlscene --version` without QT_QPA_PLATFORM=offscreen does not return on this pen.)
+
+== 13:09  run 1. QtMultimedia, the speaker sampled every 0.2 s. Volume 0 % ==
+files: Probe.qml boot-chime.mp3 run.sh 
+boot-chime.mp3: 38661 bytes, md5 773e1afcbd0d85e820e9e002b706d417
+speaker before: closed; qmlscene running before: 
+launched qmlscene at uptime 94429.16
+94429.17 1797311339 closed
+94429.40 1797311339 closed
+       ... 68 more samples, all `closed` ...
+94446.17 1797311356 closed
+94446.41 1797311356 closed
+speaker after: closed
+--- qmlscene.log
+This plugin does not support createPlatformOpenGLContext!
+qml: [probe] 1797311339990 status 2
+qml: [probe] 1797311339992 playbackState 1
+qml: [probe] 1797311340259 status 6
+qml: [probe] 1797311349961 status 7
+qml: [probe] 1797311349962 playbackState 0
+qml: [probe] 1797311351465 quit
+Rga built version:version:+2017-09-28 10:12:42 
+qmlscene exit 0 at 94441.32
+--- mixer
+Simple mixer control 'MasterC',0
+  Front Left: 99 [100%] [-0.40dB]
+  Front Right: 99 [100%] [-0.40dB]
+Simple mixer control 'MasterP',0
+  Front Left: 0 [0%] [-40.00dB]
+  Front Right: 0 [0%] [-40.00dB]
+Simple mixer control 'Playback Path',0
+Simple mixer control 'Capture MIC Path',0
+PROBE-DONE
+(72 samples over 16.8 s, all `closed`. The QtMultimedia part did its work: Loaded, PlayingState,
+Buffered after 0.27 s, EndOfMedia 9.97 s after play, exit 0. `MasterP` is the pen's playback volume,
+`MasterC` its capture volume.)
+
+== 13:11  the fallback. The pen's lame decodes the MP3, aplay plays the WAV ==
+lame --decode exit 0
+-rw-rw-rw- 1 root root 425226 Dec 15 13:11 chime.wav
+00000000  52 49 46 46 02 7d 06 00  57 41 56 45 66 6d 74 20  |RIFF.}..WAVEfmt |
+00000010  10 00 00 00 01 00 01 00  22 56 00 00 44 ac 00 00  |........"V..D...|
+00000020  02 00 10 00 64 61 74 61  de 7c 06 00              |....data.|..|
+speaker before: closed
+launched aplay at uptime 94608.51
+94608.53 1797311518 closed
+94608.77 1797311518 closed
+       ... 56 more samples, all `closed` ...
+94622.46 1797311532 closed
+94622.69 1797311532 closed
+speaker after: closed
+--- aplay.log
+Playing WAVE 'chime.wav' : Signed 16 bit Little Endian, Rate 22050 Hz, Mono
+aplay exit 0 at uptime 94618.22
+APLAY-DONE
+(The WAV header: mono, 22,050 Hz, 16 bit. aplay exit 0 after 9.71 s, the WAV's length. The speaker
+read `closed` in all 60 samples.)
+
+== about 13:13  how this pen routes sound, read only ==
+/etc/asound.conf, condensed (its comments and the LADSPA branches left out):
+pcm.!default {
+    type asym
+    playback.pcm "plug_ply"
+    capture.pcm "softvol_cap"
+}
+pcm.plug_ply { type plug  slave.pcm "softvol_ply" }
+pcm.softvol_ply {
+    type softvol
+    slave.pcm "dmixer"
+    control { name "MasterP Volume"  card 0  device 0 }
+    min_dB -40.0  max_dB -1.8  resolution 100
+}
+pcm.dmixer {
+    type dmix  ipc_key 5978293  ipc_key_add_uid yes
+    slave { pcm "hw:7,0,0"  channels 2  period_size 1024  buffer_size 4096 }
+}
+pcm.fake_play { type plug  slave.pcm "hooks_ply" }
+pcm.hooks_ply { type hooks  slave.pcm "hw:0,0"   (the hook sets Playback Path to SPK while open) }
+
+/proc/asound/cards: 0 rockchiprk817co (pcm0p the speaker, pcm0c and pcm1c capture), 7 Loopback.
+gst-inspect-1.0: autoaudiosink, alsasink, fakesink; no pulsesink.
+$ cat /proc/asound/card0/pcm0p/sub0/status
+closed
+$ amixer -c 0 cget name='Playback Path' | tail -1        $ amixer -c 0 sget MasterP | grep Left
+  : values=0        (0 is OFF; 2 is SPK)                   Front Left: 0 [0%] [-40.00dB]
+$ ps -ef | grep eq_drc_process
+root       1010     1  0 Dec14 ?        00:14:09 /usr/bin/eq_drc_process
+$ ls -l /proc/1010/fd | grep -o '/dev/snd/.*'
+/dev/snd/pcmC7D1c
+$ strings /usr/bin/eq_drc_process | grep -E '^\[EQ'   (the lines that tell its logic)
+[EQ_WRITE_OPEN] Socket client connected
+[EQ_WRITE_OPEN] Unable to open playback PCM device
+[EQ] %d second no playback,close write handle for you!!!
+[EQ] Device route changed, frome"%s" to "%s"
+[EQ] Route change failed! Using default audio path.
+[EQ] feed mute data %d frame
+and the PCM it opens for the speaker is `fake_play`.
+The stock app's log (/userdata/vibewand/logs/stock_dicpen.log) at its starts today:
+ [2026-12-15 13:08:06:778] [Debug] [devmanager.cpp] [98] text start play silence.mp3
+ [2026-12-15 13:08:12:148] [Info] [devmanager.cpp] [253] setvolumn:0
+
+== 13:16  run 2. QtMultimedia again, with GStreamer's log (GST_DEBUG=3), the loopback and the
+         sound devices of the process sampled too. Volume 0 % ==
+speaker before: closed; qmlscene running before: 
+playback path: 
+backlight: power 0, brightness 80
+launched qmlscene at uptime 94901.15
+94901.16 1797311811 speaker=closed loopback=closed path='RING_SPK_HP'
+94901.42 1797311811 speaker=closed loopback=closed path='RING_SPK_HP'
+94901.68 1797311811 speaker=closed loopback=closed path='RING_SPK_HP'
+94901.93 1797311812 speaker=closed loopback=state: RUNNING path='RING_SPK_HP'
+94902.19 1797311812 speaker=closed loopback=state: RUNNING path='RING_SPK_HP'
+       ... 18 more samples, all `speaker=closed loopback=state: RUNNING path='RING_SPK_HP'` ...
+94907.38 1797311817 speaker=closed loopback=state: RUNNING path='RING_SPK_HP'
+94907.65 1797311817 speaker=closed loopback=state: RUNNING path='RING_SPK_HP'
+94908.01 1797311818 speaker=closed loopback=state: RUNNING path='RING_SPK_HP'   qmlscene pid 26303, sound devices open: /dev/snd/timer /dev/snd/pcmC7D0p /dev/snd/controlC0 , threads 9
+94908.28 1797311818 speaker=closed loopback=state: RUNNING path='RING_SPK_HP'
+94908.56 1797311818 speaker=closed loopback=state: RUNNING path='RING_SPK_HP'
+       ... 9 more samples, all `speaker=closed loopback=state: RUNNING path='RING_SPK_HP'` ...
+94911.24 1797311821 speaker=closed loopback=state: RUNNING path='RING_SPK_HP'
+94911.51 1797311821 speaker=closed loopback=state: RUNNING path='RING_SPK_HP'
+94911.77 1797311821 speaker=closed loopback=closed path='RING_SPK_HP'
+94912.03 1797311822 speaker=closed loopback=closed path='RING_SPK_HP'
+       ... 23 more samples, all `speaker=closed loopback=closed path='RING_SPK_HP'` ...
+94918.23 1797311828 speaker=closed loopback=closed path='RING_SPK_HP'
+94918.48 1797311828 speaker=closed loopback=closed path='RING_SPK_HP'
+speaker after: closed
+playback path after: 
+--- qmlscene2.log: 30 lines; the probe's lines and GStreamer's messages about sinks, audio and errors
+0:00:00.195599068 26303      0xcaa9c00 WARN                 basesrc gstbasesrc.c:3583:gst_base_src_start_complete:<source> pad not activated yet
+0:00:00.197885496 26303      0xcaa9c00 WARN                 basesrc gstbasesrc.c:3583:gst_base_src_start_complete:<source> pad not activated yet
+qml: [probe] 1797311811974 status 2
+qml: [probe] 1797311811975 playbackState 1
+0:00:00.313648025 26303      0xcb9c6d0 FIXME             decodebin3 gstdecodebin3-parse.c:420:parsebin_buffer_probe:<decodebin3-0> Re-use existing input streams if/when possible
+0:00:00.361028319 26303   0x7f780020a0 WARN                    alsa conf.c:5000:snd_config_expand: alsalib error: Unknown parameters {AES0 0x02 AES1 0x82 AES2 0x00 AES3 0x02}
+0:00:00.361316784 26303   0x7f780020a0 WARN                    alsa pcm.c:2691:snd_pcm_open_noupdate: alsalib error: Unknown PCM default:{AES0 0x02 AES1 0x82 AES2 0x00 AES3 0x02}
+0:00:00.435775742 26303      0xcb93c50 WARN         audio-resampler audio-resampler.c:274:convert_taps_gint16_c: can't find exact taps
+0:00:00.445896515 26303      0xcb93c50 WARN                    alsa pcm_hw.c:1341:snd_pcm_hw_get_chmap: alsalib error: Cannot read Channel Map ctl
+0:00:00.446645241 26303   0x7f78002320 WARN               audiosink gstaudiosink.c:218:audioringbuffer_thread_func:<audiosink-actual-sink-alsa> failed to set thread priority
+qml: [probe] 1797311812233 status 6
+0:00:08.617720788 26303      0xcb9c6d0 WARN                 basesrc gstbasesrc.c:2445:gst_base_src_update_length:<source> processing at or past EOS
+0:00:08.618377636 26303      0xcb9c6d0 WARN              decodebin3 gstdecodebin3.c:756:parsebin_drained_cb:<decodebin3-0> input 0xcbe33e0 drained
+0:00:08.618479722 26303      0xcb9c6d0 WARN              decodebin3 gstdecodebin3.c:767:parsebin_drained_cb:<decodebin3-0> All inputs drained. Posting about-to-finish
+0:00:08.894537679 26303   0x7f780020a0 FIXME             decodebin3 gstdecodebin3.c:1755:multiqueue_src_probe:<multiqueue0:src_0> EOS on multiqueue source pad. input:0x7f7c00f840
+0:00:08.894823811 26303   0x7f780020a0 FIXME             decodebin3 gstdecodebin3.c:1755:multiqueue_src_probe:<multiqueue0:src_0> EOS on multiqueue source pad. input:0x7f7c00f840
+0:00:08.938830445 26303   0x7f780020a0 WARN            audiodecoder gstaudiodecoder.c:1596:gst_audio_decoder_drain:<mpg123audiodec0> still 1 frames left after draining
+qml: [probe] 1797311821939 status 7
+qml: [probe] 1797311821940 playbackState 0
+qml: [probe] 1797311823443 quit
+qmlscene exit 0 at uptime 94913.27
+--- dot files: 
+--- element names in the last dot file
+file 
+RUN2-DONE
+(The `path=` column of the sampler is wrong and is ignored: its grep took the last item of the
+route's list, not the value. The route read `values=0` (OFF) before and after.)
+The sink is `audiosink-actual-sink-alsa` on `default`, the decoder `mpg123audiodec0`. The first two
+alsa warnings are alsasink trying an IEC958 variant of `default` before `default` itself. The `dot`
+lines are empty: this GStreamer wrote no pipeline graph.
+The loopback, the sink behind ALSA `default`, ran 94901.93 to 94911.51 (9.58 s between the first and
+the last RUNNING sample). The speaker: `closed` in all 66 samples.
+
+== 13:31  run 3. The route set to SPK for the run only. Volume 0 % ==
+route before: 0 (0 OFF, 2 SPK); speaker before: closed; loopback before: closed
+eq_drc_process devices before: /dev/snd/pcmC7D1c 
+route set to 2 (SPK): now 2
+launched qmlscene at uptime 95772.73
+95772.75 1797312682 speaker=closed loopback=closed
+95772.99 1797312683 speaker=closed loopback=closed
+95773.23 1797312683 speaker=closed loopback=closed
+95773.47 1797312683 speaker=closed loopback=state: RUNNING
+95773.72 1797312683 speaker=closed loopback=state: RUNNING
+       ... 36 more samples, all `speaker=closed loopback=state: RUNNING` ...
+95783.03 1797312693 speaker=closed loopback=state: RUNNING
+95783.28 1797312693 speaker=closed loopback=state: RUNNING
+95783.54 1797312693 speaker=closed loopback=closed
+95783.78 1797312693 speaker=closed loopback=closed
+       ... 13 more samples, all `speaker=closed loopback=closed` ...
+95787.25 1797312697 speaker=closed loopback=closed
+95787.50 1797312697 speaker=closed loopback=closed
+route after: 0; speaker after: closed
+--- qmlscene3.log
+This plugin does not support createPlatformOpenGLContext!
+qml: [probe] 1797312683624 status 2
+qml: [probe] 1797312683626 playbackState 1
+qml: [probe] 1797312683900 status 6
+qml: [probe] 1797312693594 status 7
+qml: [probe] 1797312693594 playbackState 0
+qml: [probe] 1797312695097 quit
+Rga built version:version:+2017-09-28 10:12:42 
+qmlscene exit 0 at uptime 95784.94
+--- volume, as found
+  Playback channels: Front Left - Front Right
+  Capture channels: Front Left - Front Right
+RUN3-DONE
+(The route made no difference. The loopback ran 95773.47 to 95783.28 (9.81 s), the speaker read
+`closed` in all 60 samples.)
+
+== 13:38  run 4. Does the daemon read the stream? aplay for 6 s, the daemon's capture sampled ==
+eq_drc_process: pid 1010, state State:	S (sleeping), threads 2
+--- its capture pcm (card7 pcm1c sub0) status before
+state: RUNNING
+owner_pid   : 1010
+trigger_time: 7.525525961
+tstamp      : 0.000000000
+delay       : 432
+avail       : 432
+avail_max   : 2016
+-----
+hw_ptr      : 4617405936
+appl_ptr    : 4617405504
+--- card7 pcm1c info
+subdevices_count: 8
+subdevices_avail: 7
+launched aplay at uptime 96205.44
+96205.45 loopback_play=closed daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96205.74 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96206.05 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96206.36 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96206.67 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96206.98 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96207.29 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96207.60 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96207.91 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96208.22 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96208.53 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96208.85 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96209.16 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96209.47 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96209.77 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96210.08 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96210.39 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96210.71 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96211.02 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96211.33 loopback_play=state: RUNNING daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96211.63 loopback_play=closed daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+96211.94 loopback_play=closed daemon_capture=state: RUNNING appl=: hw=: speaker=closed
+--- its capture pcm status after
+state: RUNNING
+owner_pid   : 1010
+trigger_time: 7.525525961
+tstamp      : 0.000000000
+delay       : 1008
+avail       : 1008
+avail_max   : 1056
+-----
+hw_ptr      : 4617733104
+appl_ptr    : 4617732096
+RUN4-DONE
+(The `appl=` and `hw=` columns are empty: the awk in the sampler read the wrong field. The two
+complete status dumps carry the pointers. The daemon's capture, card 7 pcm 1 c sub 0, owner pid
+1010, is RUNNING since 7.5 s after boot. Its hw_ptr went from 4617405936 to 4617733104 between
+the two dumps: 327,168 frames at 48 kHz, 6.8 s. So the daemon read the stream, and still did not
+open the speaker.)
+
+== 13:39  run 5. MasterP at 20 % for the run only. The speaker runs ==
+# The volume test. The pen's playback volume is 0 % (-40 dB in the softvol of /etc/asound.conf), and
+# eq_drc_process may take that for silence and keep the speaker off. With MasterP at 20 % for this
+# run only (it is put back at the end), the pen's own QtMultimedia plays the chime and this shell
+# samples the speaker every 0.2 s.
+export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QMLSCENE_DEVICE=softwarecontext
+export XDG_RUNTIME_DIR=/tmp/boot-chime-probe/xdg
+export LD_LIBRARY_PATH=/data/system/lib:/oem/lib
+D=/tmp/boot-chime-probe
+S=/proc/asound/card0/pcm0p/sub0/status
+L=/proc/asound/card7/pcm0p/sub0/status
+H=/proc/asound/card0/pcm0p/sub0/hw_params
+up() { awk '{print $1}' /proc/uptime; }
+volume() { amixer -c 0 sget 'MasterP' | awk '/Left:/ {print $4, $5, $6}'; }
+cd "$D" || exit 3
+before=$(amixer -c 0 sget 'MasterP' | awk '/Left:/ {print $3}')
+echo "MasterP before: $(volume); route before: $(amixer -c 0 cget name='Playback Path' | tail -1 | tr -dc '0-9') (0 OFF); speaker before: $(head -1 "$S"); loopback before: $(head -1 "$L")"
+trap 'amixer -c 0 sset MasterP "$before%" >/dev/null 2>&1' EXIT
+amixer -c 0 sset MasterP 20% >/dev/null 2>&1
+echo "MasterP set to 20%: now $(volume)"
+( timeout 16 /usr/bin/qmlscene Probe.qml >qmlscene5.log 2>&1; echo "qmlscene exit $? at uptime $(up)" >>qmlscene5.log ) &
+T0=$(up)
+echo "launched qmlscene at uptime $T0"
+dumped=0
+i=0
+while [ $i -lt 62 ]; do
+  st=$(head -1 "$S")
+  lp=$(head -1 "$L")
+  extra=""
+  if [ "$st" = "state: RUNNING" ] && [ "$dumped" -eq 0 ]; then
+    extra="
+   hw_params of the speaker while RUNNING: $(tr '\n' ';' <"$H")
+   eq_drc_process devices now: $(ls -l /proc/$(pidof eq_drc_process)/fd 2>/dev/null | grep -o '/dev/snd/.*' | tr '\n' ' ')"
+    dumped=1
+  fi
+  echo "$(up) $(date +%s) speaker=$st loopback=$lp$extra"
+  sleep 0.2
+  i=$((i + 1))
+done
+wait
+amixer -c 0 sset MasterP "$before%" >/dev/null 2>&1
+echo "MasterP after: $(volume); route after: $(amixer -c 0 cget name='Playback Path' | tail -1 | tr -dc '0-9'); speaker after: $(head -1 "$S")"
+echo "--- qmlscene5.log"
+sed 's/\x1b\[[0-9;]*m//g' qmlscene5.log
+echo "RUN5-DONE"
+and its output, complete:
+MasterP before: [0%] [-40.00dB] ; route before: 0 (0 OFF); speaker before: closed; loopback before: closed
+MasterP set to 20%: now [20%] [-32.40dB] 
+launched qmlscene at uptime 96281.69
+96281.71 1797313191 speaker=closed loopback=closed
+96281.95 1797313192 speaker=closed loopback=closed
+96282.19 1797313192 speaker=closed loopback=closed
+96282.43 1797313192 speaker=closed loopback=state: RUNNING
+96282.67 1797313192 speaker=state: PREPARED loopback=state: RUNNING
+96282.97 1797313193 speaker=state: RUNNING loopback=state: RUNNING
+   hw_params of the speaker while RUNNING: access: RW_INTERLEAVED;format: S16_LE;subformat: STD;channels: 2;rate: 48000 (48000/1);period_size: 1024;buffer_size: 10240;
+   eq_drc_process devices now: /dev/snd/controlC0 /dev/snd/pcmC7D1c /dev/snd/pcmC0D0p 
+96283.22 1797313193 speaker=state: RUNNING loopback=state: RUNNING
+96283.47 1797313193 speaker=state: RUNNING loopback=state: RUNNING
+96283.72 1797313193 speaker=state: RUNNING loopback=state: RUNNING
+96283.96 1797313194 speaker=state: RUNNING loopback=state: RUNNING
+96284.21 1797313194 speaker=state: RUNNING loopback=state: RUNNING
+96284.46 1797313194 speaker=state: RUNNING loopback=state: RUNNING
+96284.70 1797313194 speaker=state: RUNNING loopback=state: RUNNING
+96284.95 1797313195 speaker=state: RUNNING loopback=state: RUNNING
+96285.20 1797313195 speaker=state: RUNNING loopback=state: RUNNING
+96285.44 1797313195 speaker=state: RUNNING loopback=state: RUNNING
+96285.69 1797313195 speaker=state: RUNNING loopback=state: RUNNING
+96285.93 1797313196 speaker=state: RUNNING loopback=state: RUNNING
+96286.18 1797313196 speaker=state: RUNNING loopback=state: RUNNING
+96286.42 1797313196 speaker=state: RUNNING loopback=state: RUNNING
+96286.67 1797313196 speaker=state: RUNNING loopback=state: RUNNING
+96286.93 1797313197 speaker=state: RUNNING loopback=state: RUNNING
+96287.18 1797313197 speaker=state: RUNNING loopback=state: RUNNING
+96287.42 1797313197 speaker=state: RUNNING loopback=state: RUNNING
+96287.67 1797313197 speaker=state: RUNNING loopback=state: RUNNING
+96287.92 1797313198 speaker=state: RUNNING loopback=state: RUNNING
+96288.16 1797313198 speaker=state: RUNNING loopback=state: RUNNING
+96288.40 1797313198 speaker=state: RUNNING loopback=state: RUNNING
+96288.65 1797313198 speaker=state: RUNNING loopback=state: RUNNING
+96288.90 1797313199 speaker=state: RUNNING loopback=state: RUNNING
+96289.14 1797313199 speaker=state: RUNNING loopback=state: RUNNING
+96289.39 1797313199 speaker=state: RUNNING loopback=state: RUNNING
+96289.64 1797313199 speaker=state: RUNNING loopback=state: RUNNING
+96289.88 1797313200 speaker=state: RUNNING loopback=state: RUNNING
+96290.12 1797313200 speaker=state: RUNNING loopback=state: RUNNING
+96290.37 1797313200 speaker=state: RUNNING loopback=state: RUNNING
+96290.62 1797313200 speaker=state: RUNNING loopback=state: RUNNING
+96290.86 1797313201 speaker=state: RUNNING loopback=state: RUNNING
+96291.11 1797313201 speaker=state: RUNNING loopback=state: RUNNING
+96291.36 1797313201 speaker=state: RUNNING loopback=state: RUNNING
+96291.59 1797313201 speaker=state: RUNNING loopback=state: RUNNING
+96291.84 1797313202 speaker=state: RUNNING loopback=state: RUNNING
+96292.09 1797313202 speaker=state: RUNNING loopback=state: RUNNING
+96292.34 1797313202 speaker=state: RUNNING loopback=closed
+96292.58 1797313202 speaker=state: RUNNING loopback=closed
+96292.82 1797313203 speaker=state: RUNNING loopback=closed
+96293.07 1797313203 speaker=state: RUNNING loopback=closed
+96293.31 1797313203 speaker=closed loopback=closed
+96293.56 1797313203 speaker=closed loopback=closed
+96293.82 1797313204 speaker=closed loopback=closed
+96294.06 1797313204 speaker=closed loopback=closed
+96294.30 1797313204 speaker=closed loopback=closed
+96294.55 1797313204 speaker=closed loopback=closed
+96294.80 1797313205 speaker=closed loopback=closed
+96295.05 1797313205 speaker=closed loopback=closed
+96295.29 1797313205 speaker=closed loopback=closed
+96295.53 1797313205 speaker=closed loopback=closed
+96295.78 1797313205 speaker=closed loopback=closed
+96296.03 1797313206 speaker=closed loopback=closed
+96296.27 1797313206 speaker=closed loopback=closed
+96296.52 1797313206 speaker=closed loopback=closed
+96296.77 1797313206 speaker=closed loopback=closed
+MasterP after: [0%] [-40.00dB] ; route after: 0; speaker after: closed
+--- qmlscene5.log
+This plugin does not support createPlatformOpenGLContext!
+qml: [probe] 1797313192494 status 2
+qml: [probe] 1797313192495 playbackState 1
+qml: [probe] 1797313192753 status 6
+qml: [probe] 1797313202464 status 7
+qml: [probe] 1797313202464 playbackState 0
+qml: [probe] 1797313203967 quit
+Rga built version:version:+2017-09-28 10:12:42 
+qmlscene exit 0 at uptime 96293.81
+RUN5-DONE
+
+== the numbers of run 5 ==
+uptime minus epoch is -1797216910.205 on this boot (15 second boundaries agree within 0.12 s), so:
+  play()            uptime 96282.290
+  loopback RUNNING  first sample 96282.43 (+0.14 s after play), last 96292.09 (+9.80 s)
+  speaker PREPARED  the sample at 96282.67 (+0.38 s)
+  speaker RUNNING   first sample 96282.97 (+0.68 s), last 96293.07 (+10.78 s)
+  EndOfMedia        96292.26 (+9.97 s)
+  speaker closed    the sample at 96293.31 (+11.02 s)
+Samples are 0.2 s apart. The speaker began to run between the PREPARED sample and the first RUNNING
+sample, and stopped between the last RUNNING sample and the next one.
+The speaker ran at 48,000 Hz, stereo, S16_LE (hw_params): the pen resampled the 22.05 kHz mono file.
+eq_drc_process held /dev/snd/pcmC0D0p while it ran, and only /dev/snd/pcmC7D1c before and after.
+
+Not measured: any other volume than 0 % and 20 %; the route during run 5; the sound itself (nobody
+listened, and at 20 % the chime's -6 dBFS peaks come out near -38 dBFS); what the stock app does to
+the volume at a real boot (today it set 0 each time, from its saved setting).
+
+== 13:40  the pen as it was left ==
+date 2026-12-15 13:40:58 CST; kernel 4.4.189; gst-inspect-1.0 version 1.14.4; LAME 64bits version 3.100
+speaker closed; loopback closed; route 0; MasterP [0%] [-40.00dB]
+left of mine: qmlscene [], aplay [], watch [0]
+rm -rf /tmp/boot-chime-probe  ->  ls: cannot access '/tmp/boot-chime-probe': No such file or directory
