@@ -1,15 +1,23 @@
-// CastleHome.qml: V2 城堡夜景 as the native home screen of /oem/bin/dicpen.
-// Two pages under one status strip. The first holds the castle's nine tiles:
-// stock functions open on PenSettings.pageStack with no mode switch; 识图朗读,
-// AI 聊天, 语音速记 and 朗读 open our own pages on the same stack. The second
-// holds the four music plays of docs/research/plays/. A finger dragged along the
-// tiles turns the page, and so does the pager at the top; a tap on a tile opens it.
+// CastleHome.qml: the spell home screen of /oem/bin/dicpen.
+// Two pages under one header. The first holds the nine tiles of the brief,
+// each with its sigil: stock functions open on PenSettings.pageStack with no
+// mode switch; 识图朗读, AI 聊天, 语音速记 and 朗读 open our own pages on the same
+// stack. The second holds the four music plays of docs/research/plays/. A
+// finger dragged along the tiles turns the page, and so does the pager in the
+// header; a tap on a tile opens it.
+//
+// The art is one of three looks (SpellLook.js), drawn into
+// pen-ui/assets/spells/<look>/ by scripts/build_spell_assets.py and shipped to
+// /userdata/vibewand/assets/spells/<look>/. The header carries the way into the
+// recorder, the pager, and the clock, the Wi-Fi mark and the battery.
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/AppUI"
 import "qrc:/sogou/qmls/components"
 import "qrc:/sogou/qmls/settings"
 import "qrc:/sogou/qmls/translator"
+
+import "SpellLook.js" as Look
 
 Item {
     id: home
@@ -24,27 +32,32 @@ Item {
     // so away from home on a phone hotspot it stays false even when Wi-Fi is online.
     readonly property bool wifiConnected: (wifiManager.connectSsid !== "") || globalManager.netAvailable
 
+    // The look the pen ships with; the other two stay as prototypes to choose from.
+    property string look: "night"
+    readonly property var pal: Look.palette(home.look)
+    readonly property string art: "../assets/spells/" + home.look + "/"
+
     // key, label, x, y, w, h, fontSize, labelCenterY (relative to tile), actionKind, stockPageId
     readonly property var tiles: [
-        ["dict",      "查词典",   0,   0,   130, 82, 20, 24, "stock", PenSettings.page_dictionary_main],
-        ["translate", "对话翻译", 130, 0,   95,  82, 16, 71, "stock", PenSettings.page_dialogue_trans],
-        ["capture",   "识图朗读", 225, 0,   95,  82, 16, 71, "page",  "CapturePage.qml"],
-        ["chat",      "AI 聊天",  0,   82,  130, 44, 16, 33, "page",  "ChatPage.qml"],
-        ["memo",      "语音速记", 130, 82,  95,  44, 16, 33, "page",  "MemoPage.qml"],
-        ["read",      "朗读",     225, 82,  95,  44, 16, 33, "page",  "ReadaloudPage.qml"],
-        ["words",     "生词本",   0,   126, 130, 44, 16, 33, "stock", PenSettings.page_new_words_book],
-        ["history",   "历史记录", 130, 126, 95,  44, 16, 33, "stock", PenSettings.page_history],
-        ["settings",  "设置",     225, 126, 95,  44, 16, 33, "stock", PenSettings.page_sys_settings]
+        ["dict",      "查词典",   0,   0,   130, 82, 17, 69, "stock", PenSettings.page_dictionary_main],
+        ["translate", "对话翻译", 130, 0,   95,  82, 17, 69, "stock", PenSettings.page_dialogue_trans],
+        ["capture",   "识图朗读", 225, 0,   95,  82, 17, 69, "page",  "CapturePage.qml"],
+        ["chat",      "AI 聊天",  0,   82,  130, 44, 15, 33, "page",  "ChatPage.qml"],
+        ["memo",      "语音速记", 130, 82,  95,  44, 15, 33, "page",  "MemoPage.qml"],
+        ["read",      "朗读",     225, 82,  95,  44, 15, 33, "page",  "ReadaloudPage.qml"],
+        ["words",     "生词本",   0,   126, 130, 44, 15, 33, "stock", PenSettings.page_new_words_book],
+        ["history",   "历史记录", 130, 126, 95,  44, 15, 33, "stock", PenSettings.page_history],
+        ["settings",  "设置",     225, 126, 95,  44, 15, 33, "stock", PenSettings.page_sys_settings]
     ]
 
     // The second page: the four music plays, each opened on the same stack, and
     // each with a back pill of its own that returns here.
-    // page, label, line under the label, x, y, kind of icon
+    // page, label, line under the label, x, y, kind of sigil
     readonly property var plays: [
-        ["TunerPage.qml",   "调音器",     "吉他 · 尤克里里 · 小提琴", 8,   34,  "needle"],
-        ["OctaveHome.qml",  "音乐工具箱", "节拍 · 和弦 · 练耳 · 音域", 162, 34,  "dots"],
-        ["VoiceFxPage.qml", "变声魔法",   "十三个角色替你说话",       8,   102, "rings"],
-        ["RadioPage.qml",   "城市电台",   "北京 · 上海 · 广州 · 深圳", 162, 102, "tower"]
+        ["TunerPage.qml",   "调音器",     "吉他·尤克里里·小提琴", 8,   34,  "tuner"],
+        ["OctaveHome.qml",  "音乐工具箱", "节拍·和弦·练耳·音域", 162, 34,  "octave"],
+        ["VoiceFxPage.qml", "变声魔法",   "十三个角色替你说话",       8,   102, "voicefx"],
+        ["RadioPage.qml",   "城市电台",   "北京·上海·广州·深圳", 162, 102, "radio"]
     ]
 
     // The page shown; where a finger went down and how far it has carried the
@@ -147,117 +160,38 @@ Item {
 
     Image {
         anchors.fill: parent
-        source: Qt.resolvedUrl("../assets/castle-bg.png")
+        source: Qt.resolvedUrl(home.art + "bg.png")
+        // The ground is the look's: a new look must not show the last one's sky.
+        cache: false
     }
 
-    // Transparent moonlit status strip at top-right (replaces the opaque stock bar on home).
-    Row {
-        id: statusStrip
-        anchors.top: parent.top
-        anchors.topMargin: 2
-        anchors.right: parent.right
-        anchors.rightMargin: 4
-        spacing: 4
-
-        Text {
-            text: globalManager.curTime
-            font.pixelSize: 11
-            font.bold: true
-            color: "#dfe3ff"
-            style: Text.Outline
-            styleColor: "#0a0d22"
-            anchors.verticalCenter: parent.verticalCenter
-        }
-
-        Item {
-            width: 15
-            height: 13
-            anchors.verticalCenter: parent.verticalCenter
-
-            Image {
-                anchors.fill: parent
-                source: Qt.resolvedUrl("../assets/wifi.png")
-                opacity: home.wifiConnected ? 1.0 : 0.35
-            }
-
-            Rectangle {
-                width: 4
-                height: 4
-                radius: 2
-                x: 11
-                y: 9
-                color: globalManager.netAvailable ? "#ffd35e" : "#7ec8ff"
-                visible: home.wifiConnected
-            }
-        }
-
-        Item {
-            width: 16
-            height: 9
-            anchors.verticalCenter: parent.verticalCenter
-
-            Rectangle {
-                x: 0
-                y: 0
-                width: 14
-                height: 9
-                radius: 2
-                color: "transparent"
-                border.color: "#dfe3ff"
-                border.width: 1
-
-                Rectangle {
-                    x: 2
-                    y: 2
-                    height: 5
-                    width: Math.max(1, Math.round(10 * Math.min(100, Math.max(0, globalManager.batPercent)) / 100))
-                    radius: 1
-                    color: globalManager.batPercent <= 20 ? "#ff6b6b" : "#dfe3ff"
-                }
-            }
-
-            Rectangle {
-                x: 14
-                y: 3
-                width: 2
-                height: 3
-                radius: 1
-                color: "#dfe3ff"
-            }
-        }
-
-        Text {
-            text: globalManager.batPercent + "%"
-            font.pixelSize: 11
-            font.bold: true
-            color: "#dfe3ff"
-            style: Text.Outline
-            styleColor: "#0a0d22"
-            anchors.verticalCenter: parent.verticalCenter
-        }
-    }
-
-    // The way into the recorder. The nine tiles fill the grid, so this small
-    // pill sits in the free strip at the top left, inside the 查词典 tile's
-    // area. It is declared before the tiles so both branches that add a pill
-    // merge cleanly, and a later sibling would take the tap first: z lifts it.
-    Rectangle {
-        x: 42
-        y: 3
+    // The header, over the rule the ground draws at y 17.
+    // The way into the recorder: a seal with its name. It is declared before the
+    // area that takes a drag on the tiles, and a later sibling would take the
+    // tap first: z lifts it.
+    Item {
         z: 1
-        width: 34
-        height: 15
-        radius: 7
-        color: recorderArea.pressed ? "#303a72" : "#1a214a"
-        border.color: "#5b659e"
-        border.width: 1
+        x: 6
+        y: 0
+        width: 44
+        height: 18
+
+        Image {
+            x: 0
+            y: 2
+            width: 14
+            height: 14
+            source: Qt.resolvedUrl(home.art + "sigil-recorder.png")
+        }
 
         Text {
-            anchors.centerIn: parent
+            x: 19
+            anchors.verticalCenter: parent.verticalCenter
             text: "录音"
-            font.pixelSize: 10
-            font.bold: true
-            color: "#ffe9ad"
+            font.family: home.pal.sans
+            font.pixelSize: 11
+            font.letterSpacing: 1
+            color: recorderArea.pressed ? home.pal.lit : home.pal.label
         }
 
         MouseArea {
@@ -267,33 +201,29 @@ Item {
         }
     }
 
-    // The pager at the top: back, the pages as dots (the one shown is golden,
-    // and a tap on a dot shows it), forward. z lifts it above the area that
-    // takes a drag on the tiles.
+    // The pager in the middle of the header: back, the pages as diamonds (the
+    // one shown is bright, and a tap on a diamond shows it), forward. z lifts it
+    // above the area that takes a drag on the tiles.
     Row {
         z: 1
-        // In the free part of the top strip, between the recorder's pill and the
-        // clock, clear of the 查词典 label under it.
-        x: 116
-        y: 3
-        height: 15
-        spacing: 3
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 1
+        height: 16
+        spacing: 6
 
-        Rectangle {
-            width: 16
-            height: 15
-            radius: 7
-            color: backArea.pressed ? "#303a72" : "#1a214a"
-            border.color: "#5b659e"
-            border.width: 1
-            opacity: home.page > 0 ? 1 : 0.45
+        // The chevrons are small; the thing tapped is the whole strip they sit in.
+        Item {
+            width: 10
+            height: 16
 
             Text {
-                anchors.centerIn: parent
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 text: "<"
+                font.family: home.pal.sans
                 font.pixelSize: 12
-                font.bold: true
-                color: "#ffe9ad"
+                color: backArea.pressed || home.page === 0 ? home.pal.dim : home.pal.label
             }
 
             MouseArea {
@@ -308,17 +238,17 @@ Item {
             model: home.pageCount
 
             Item {
-                // The dot is small; the thing tapped is this taller strip around it.
+                // The diamond is small; the thing tapped is this taller strip around it.
                 property int which: index
-                width: 12
-                height: 15
+                width: 10
+                height: 16
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 7
-                    height: 7
-                    radius: 4
-                    color: home.page === which ? "#ffd35e" : "#5b659e"
+                    width: 6
+                    height: 6
+                    rotation: 45
+                    color: home.page === which ? home.pal.lit : home.pal.dim
                 }
 
                 MouseArea {
@@ -328,21 +258,18 @@ Item {
             }
         }
 
-        Rectangle {
-            width: 16
-            height: 15
-            radius: 7
-            color: forwardArea.pressed ? "#303a72" : "#1a214a"
-            border.color: "#5b659e"
-            border.width: 1
-            opacity: home.page < home.pageCount - 1 ? 1 : 0.45
+        Item {
+            width: 10
+            height: 16
 
             Text {
-                anchors.centerIn: parent
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 text: ">"
+                font.family: home.pal.sans
                 font.pixelSize: 12
-                font.bold: true
-                color: "#ffe9ad"
+                color: forwardArea.pressed || home.page === home.pageCount - 1 ? home.pal.dim : home.pal.label
             }
 
             MouseArea {
@@ -351,6 +278,92 @@ Item {
                 enabled: home.page < home.pageCount - 1
                 onClicked: home.goTo(home.page + 1)
             }
+        }
+    }
+
+    // The clock, the Wi-Fi mark and the battery, at the right of the header.
+    Row {
+        z: 1
+        anchors.top: parent.top
+        anchors.topMargin: 1
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        spacing: 5
+
+        Text {
+            text: globalManager.curTime
+            font.family: home.pal.digits
+            font.pixelSize: 12
+            color: home.pal.label
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        Item {
+            width: 15
+            height: 16
+            anchors.verticalCenter: parent.verticalCenter
+
+            Image {
+                x: 1
+                y: 1
+                width: 14
+                height: 14
+                source: Qt.resolvedUrl(home.art + "sigil-wifi.png")
+                opacity: home.wifiConnected ? 1.0 : 0.35
+            }
+
+            Rectangle {
+                width: 4
+                height: 4
+                radius: 2
+                x: 11
+                y: 10
+                color: globalManager.netAvailable ? home.pal.hub : home.pal.away
+                visible: home.wifiConnected
+            }
+        }
+
+        Item {
+            width: 17
+            height: 16
+            anchors.verticalCenter: parent.verticalCenter
+
+            Rectangle {
+                x: 0
+                y: 3.5
+                width: 15
+                height: 9
+                radius: 2
+                color: "transparent"
+                border.color: home.pal.line
+                border.width: 1
+
+                Rectangle {
+                    x: 2
+                    y: 2
+                    height: 5
+                    width: Math.max(1, Math.round(10 * Math.min(100, Math.max(0, globalManager.batPercent)) / 100))
+                    radius: 1
+                    color: globalManager.batPercent <= 20 ? home.pal.low : home.pal.line
+                }
+            }
+
+            Rectangle {
+                x: 15
+                y: 6.5
+                width: 2
+                height: 3
+                radius: 1
+                color: home.pal.line
+            }
+        }
+
+        Text {
+            text: globalManager.batPercent + "%"
+            font.family: home.pal.digits
+            font.pixelSize: 12
+            color: globalManager.batPercent <= 20 ? home.pal.low : home.pal.label
+            anchors.verticalCenter: parent.verticalCenter
         }
     }
 
@@ -372,38 +385,19 @@ Item {
             }
         }
 
-        // The first page: the castle's tiles.
+        // The first page: the nine tiles, each with its sigil.
         Repeater {
             model: home.tiles
 
-            Item {
-                readonly property var tile: modelData
+            SpellTile {
+                tile: modelData
+                pal: home.pal
+                look: home.look
+                lit: home.lit === tile[0]
                 x: tile[2]
                 y: tile[3]
                 width: tile[4]
                 height: tile[5]
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: 1
-                    radius: 6
-                    color: "#ffe9ad"
-                    opacity: 0.22
-                    visible: home.lit === tile[0]
-                    border.color: "#ffe9ad"
-                    border.width: 1
-                }
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: Math.round(tile[7] - height / 2)
-                    text: tile[1]
-                    font.pixelSize: tile[6]
-                    font.bold: true
-                    color: "#ffe9ad"
-                    style: Text.Outline
-                    styleColor: "#0a0d22"
-                }
             }
         }
 
@@ -411,138 +405,22 @@ Item {
         Repeater {
             model: home.plays
 
-            Item {
-                readonly property var play: modelData
+            SpellCard {
+                play: modelData
+                pal: home.pal
+                look: home.look
+                lit: home.lit === play[0]
                 x: home.width + play[3]
                 y: play[4]
                 width: 150
                 height: 64
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 8
-                    color: home.lit === play[0] ? "#1f2756" : "#111638"
-                    border.color: home.lit === play[0] ? "#ffd35e" : "#3f4882"
-                    border.width: 1
-                    opacity: 0.82
-                }
-
-                // Original little icons from basic shapes: no art is copied.
-                Item {
-                    id: icon
-                    x: 10
-                    y: 14
-                    width: 34
-                    height: 36
-
-                    // tuner: a dial and its needle
-                    Rectangle {
-                        visible: play[5] === "needle"
-                        width: 30
-                        height: 30
-                        radius: 15
-                        color: "transparent"
-                        border.color: "#ffd35e"
-                        border.width: 2
-                    }
-                    Rectangle {
-                        visible: play[5] === "needle"
-                        x: 13
-                        y: 15
-                        width: 2
-                        height: 13
-                        color: "#7fe08f"
-                        transformOrigin: Item.Bottom
-                        rotation: -28
-                    }
-
-                    // toolbox: nine dots in a grid
-                    Grid {
-                        visible: play[5] === "dots"
-                        columns: 3
-                        spacing: 5
-                        Repeater {
-                            model: 9
-                            Rectangle {
-                                width: 7
-                                height: 7
-                                radius: 4
-                                color: index === 4 ? "#7fe08f" : "#35d6ff"
-                            }
-                        }
-                    }
-
-                    // voices: three rings around one dot
-                    Repeater {
-                        model: play[5] === "rings" ? 3 : 0
-                        Rectangle {
-                            property int k: index
-                            x: 16 - k * 6
-                            y: 16 - k * 6
-                            width: 4 + k * 12
-                            height: 4 + k * 12
-                            radius: 2 + k * 6
-                            color: "transparent"
-                            border.color: "#dfe6ff"
-                            border.width: 1
-                            opacity: 1 - k * 0.3
-                        }
-                    }
-
-                    // radio: a mast with two waves on each side
-                    Rectangle {
-                        visible: play[5] === "tower"
-                        x: 16
-                        y: 8
-                        width: 2
-                        height: 26
-                        color: "#ffd35e"
-                    }
-                    Repeater {
-                        model: play[5] === "tower" ? 4 : 0
-                        Rectangle {
-                            property int k: index % 2
-                            property int side: index < 2 ? -1 : 1
-                            x: 17 + side * (4 + k * 6) - (side < 0 ? 2 + k * 2 : 0)
-                            y: 16 - k * 5
-                            width: 2 + k * 2
-                            height: 2 + k * 2
-                            radius: 1 + k
-                            color: "transparent"
-                            border.color: "#35d6ff"
-                            border.width: 1
-                        }
-                    }
-                }
-
-                Text {
-                    x: 50
-                    y: 13
-                    width: 92
-                    text: play[1]
-                    font.pixelSize: 17
-                    font.bold: true
-                    color: "#ffe9ad"
-                    style: Text.Outline
-                    styleColor: "#0a0d22"
-                }
-
-                Text {
-                    x: 50
-                    y: 38
-                    width: 94
-                    text: play[2]
-                    font.pixelSize: 10
-                    color: "#8b94c8"
-                    elide: Text.ElideRight
-                }
             }
         }
     }
 
     // One area takes every touch that reaches the tiles: a drag turns the page,
-    // a tap opens the tile under it. The pager, the recorder's pill and the
-    // status strip lie above it (z: 1) and take their own.
+    // a tap opens the tile under it. The pager, the recorder and the status
+    // strip lie above it (z: 1) and take their own.
     MouseArea {
         anchors.fill: parent
         onPressed: home.press(mouse.x, mouse.y)

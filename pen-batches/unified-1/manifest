@@ -44,9 +44,12 @@ RadioCityPage.qml | /userdata/vibewand/unified/RadioCityPage.qml | 644
 RadioPage.qml | /userdata/vibewand/unified/RadioPage.qml | 644
 ReadaloudPage.qml | /userdata/vibewand/unified/ReadaloudPage.qml | 644
 RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
+SpellCard.qml | /userdata/vibewand/unified/SpellCard.qml | 644
+SpellTile.qml | /userdata/vibewand/unified/SpellTile.qml | 644
 TunerPage.qml | /userdata/vibewand/unified/TunerPage.qml | 644
 VoiceFxPage.qml | /userdata/vibewand/unified/VoiceFxPage.qml | 644
 PenKit.js | /userdata/vibewand/unified/PenKit.js | 644
+SpellLook.js | /userdata/vibewand/unified/SpellLook.js | 644
 radio-stations.json | /userdata/vibewand/unified/radio-stations.json | 644
 audio.cfg | /userdata/vibewand/unified/audio.cfg | 644
 data/chords.json | /userdata/vibewand/unified/data/chords.json | 644

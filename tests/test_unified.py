@@ -66,6 +66,9 @@ def c_string_define(source: str, name: str) -> str:
     [
         "CastleRoot.qml",
         "CastleHome.qml",
+        "SpellTile.qml",
+        "SpellCard.qml",
+        "SpellLook.js",
         "PenKit.js",
         "CapturePage.qml",
         "ChatPage.qml",

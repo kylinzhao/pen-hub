@@ -14,6 +14,8 @@ docs/design/launcher/icons/
 docs/design/launcher/*.png
 # Rendered prototype screenshots can be rebuilt with docs/design/launcher/magic/render.sh.
 docs/design/launcher/magic/*.png
+# The looks of the spell home screen are drawn by scripts/build_spell_assets.py and tools/ui_preview.
+docs/design/spells/*.png
 
 # The vendored generator writes here when the upstream self-test runs in place.
 vendor/sogou-revival/certs/

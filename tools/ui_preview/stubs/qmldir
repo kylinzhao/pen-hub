@@ -1,0 +1,3 @@
+singleton AppTheme 1.0 AppTheme.qml
+singleton PenSettings 1.0 PenSettings.qml
+singleton devManager 1.0 DevManager.qml
