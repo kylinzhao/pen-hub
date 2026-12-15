@@ -317,6 +317,17 @@ app nor delivered to a page, so which key is "back", and whether there is one, i
 | 识图朗读 | takes the photo | takes the photo |
 | 朗读 | reads the next / the previous text | the next / the previous text |
 
+**On the pen since 2026-12-15, 17:52 to 17:59** (measured in the real app first, `docs/verification.md`,
+"The three units in the real app"): three narrow batches beside the other sessions' ones, since a whole
+`unified-1` from this branch would put their pages back: `hook-1` (the hook's sockets close on exec, so
+no helper keeps its port when the app is restarted), `keys-1` (the key component, the six pages to the
+rule and the capture helper) and `translate-1` (our 对话翻译 page, its helpers and the home that opens
+the tile), each with `tools/pen_batch.sh check`, its backup under `pen-hub-bak/` and `rollback`; and the
+wrapper without the upstream `--watch-return` watcher (a volume key held three seconds meant "back to
+the old launcher", and a long question holds one; the backups are in `pen-hub-bak/wrapper-1/`).
+`tools/pen_restart.sh` restarts the app through its wrapper: one started by hand stops on a page
+push and leaves the screen unable to wake (`AGENTS.md`).
+
 | Tile | What happens |
 | --- | --- |
 | 查词典, 生词本, 历史记录, 设置 | `PenSettings.pageStack.pushPage(...)`: the stock page opens on the same stack, and its back button returns to the castle. No second process |

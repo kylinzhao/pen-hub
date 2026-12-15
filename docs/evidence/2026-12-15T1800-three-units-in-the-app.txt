@@ -1,0 +1,80 @@
+TR205 pen, the three units in the real app and on flash (2026-12-15, 17:06 to 18:00)
+Pen clock. The wrapper as the launcher; RAM over /userdata/vibewand/unified/ by bind mount; Wi-Fi test1.
+
+== 17:06  push of a blank page, the pen off Wi-Fi ==
+PROBE push begin at 8.186 net=false / BLANK completed / PROBE push end at 8.226 / PROBE alive 3 s after the push
+beat 5 10 15 20 25 30 each on the second; main thread state S poll_schedule_timeout
+restored at 17:07:06: app 22131 x1, health {"ok":true}
+
+== 17:27  run 1: pages opened; no local server (pen_cmd.sh staged as 644) ==
+PROBE open ChatPage.qml at 4.55 / PROBE depth now 2, slider false
+hook: (empty); ask -> ; capture -> ; last.jpg unchanged (33243 B of 14:12)
+
+== 17:31 to 17:35  run 2 ==
+tr-start zh>en -> {"ok":true}; after 2.5 s: arecord x1, translate.wav 76044 B
+tr-stop zh>en -> {"ok":false,"heard":"","text":"","error":"no_speech"}
+capture -> {"ok":true,"text":"6 979169 050352","error":"","source":"glm"}; shot 17:34:41 45579 B
+AI 聊天 by key: hold vol- -> PROBE longVolDownPressed at 21.68, Released at 23.695 (arecord not yet at 1.3 s)
+对话翻译 by key: three taps vol+ -> volUp at 46.844, 47.805, 48.765; each: setvolumn:30, volume 1, setvolumn:0, volume after 0
+  hold vol+ -> at 1.3 s: arecord x1, translate.wav 44 B; longVolUpPressed at 41.81, Released at 43.793
+识图朗读 by key: tap vol- at 75.468; last.jpg before 17:34:41, after 17:35:30
+
+== 17:38  run 3, instrumented copies ==
+17:38:33:755 PROBE open ChatPage.qml
+17:38:33:895 PROBE keys active true
+17:38:33:896 PROBE slider now false, depth 2
+17:38:37:128 PROBE keys hold down active true
+17:38:37:129 PROBE chat startRecording: busy false recording false visible true
+17:38:37:141 LongPress volDownKey
+17:38:37:312 PROBE chat stop-tts -> 200 {"ok":true}
+17:38:38:053 PROBE chat voice-start -> 200 {"ok":true}      (0.92 s after the key went down)
+  at 1.5 s: arecord x1, voice.wav 44 B
+17:38:39:306 PROBE chat stopRecording: recording true busy true
+17:38:42:705 PROBE chat voice-ask -> 200 {"ok":false,"text":"","error":"no_speech"}
+17:38:53:580 setvolumn:0 / :599 PROBE keys tap down / :599 setvolumn:30
+17:38:57:295 PROBE chat ask -> 200 {"ok":true,"text":"因为太阳光里藏着好多种颜色，…
+17:39:05:740 setvolumn:0 / :764 PROBE keys tap down / :764 setvolumn:30
+17:39:09:767 PROBE chat ask -> 200 {"ok":true,"text":"小朋友问得好呀！科学家认为，大约六千六百万年前，…
+17:39:17:849 PROBE open home at 47.225 / depth now 1
+17:39:18:278 PROBE keys active false
+17:39:18:280 PROBE slider now true, depth 1
+17:39:18:282 PROBE keys destroyed, active false
+
+== 17:39:24  the app killed while a sentence played; the next app ==
+[pen-hub preload] pen server: bind/listen on 127.0.0.1:18791 failed
+17:41 restart through the wrapper: health {"ok":true}
+17:33:44 (earlier) one tap of vol+ on the castle: setvolumn:30   (the level the afternoon's probes had left at 0)
+
+== 17:43 and 17:46  the hook rebuilt, sockets close on exec (libqthook.so f3a6ebe05db2) ==
+17:43: server listening; ask -> glm_failed (players 1); app killed; the next app after 7 s: health {"ok":true}; server listening x2
+17:46: server listening; ask -> glm_failed; app killed; the next app after 7 s: health {"ok":true}
+  hold vol-: arecord count every 0.15 s from the key down: 0 0 0 0 0 1   (stop-tts no longer sent first)
+17:47 GLM from the pen, the same long question: http 200 twice without tools, 200 with the helper's tools (stop end_turn)
+
+== 17:52 to 17:57  on flash ==
+[17:52:53] applied hook-1: 1 file(s) verified on the pen
+restarted through the wrapper in 7 s: app x1 (12260 12258), health {"ok":true}; preload: load -> CastleRoot.qml; server listening
+[17:54:20] applied keys-1: 8 file(s) verified on the pen
+restarted through the wrapper in 7 s: app x1 (14034 14031), health {"ok":true}
+[17:56:37] applied translate-1: 7 file(s) verified on the pen
+restarted through the wrapper in 8 s: app x1 (16451 16448), health {"ok":true}
+flash: 54 files; pen_cmd.sh capture_once.sh translate_once.sh hear_once.sh executable
+  VolumeKeys.qml 81ca25e00b28, TranslatePage.qml bdbb3a580cbc, CastleHome.qml 3e3c0afa11c5, libqthook.so f3a6ebe05db2
+home opens our page: 1; recorder card still there: 1
+capture -> {"ok":true,"text":"6 979169 050352","error":"","source":"glm"}
+tr-start -> {"ok":true}; after 2.5 s: arecord x1, translate.wav 76044 B
+tr-stop -> {"ok":false,"heard":"","text":"","error":"no_speech"}
+voice-start -> {"ok":true}; voice-ask -> {"ok":false,"text":"","error":"no_speech"}
+ask -> {"ok":true,"text":"这个问题科学家还在研究呢！目前最有说服力的说法是，大约六千六百万年…
+stop-tts -> {"ok":true}
+backups on the pen: home-1 hook-1 keys-1 launcher-1 launcher-2 music-1 recorder-1 recorder-2 revival-1 services-1 translate-1 unified-1
+
+== 17:59  the wrapper ==
+old wrapper 25597 with its watcher 10356; new wrapper 785d8112a0a6 11053 B; sh -n ok
+backed up /userdata/system/dicpen and /userdata/vibewand/dicpen (bf638f8f8d1d) to pen-hub-bak/wrapper-1/
+both replaced by rename; the wrapper stopped, its subshell, the app and the watcher killed, the wrapper killed
+after 10 s: wrapper 19169 (state S), app x1 (19212 19209), health {"ok":true}
+watchers running: 0; vibewandd: 0
+app env: LD_PRELOAD=…/unified/libqthook.so PEN_HUB_CAPTURE_CMD=…/unified/pen_cmd.sh PEN_HUB_UNIFIED_QML=…/unified/CastleRoot.qml
+qml problems: 0; panel: bl_power=0 dpms=On enabled=enabled vop=ACTIVE
+18:0x tools/pen_restart.sh twice: 6 to 7 s, app x1, health {"ok":true}, server listening

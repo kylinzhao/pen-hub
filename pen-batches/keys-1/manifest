@@ -1,0 +1,10 @@
+# The pen's side keys on our pages, the six pages to the child's-screen rule, and the capture helper that waits for the exposure.
+# file in this directory | path on the pen | mode
+VolumeKeys.qml | /userdata/vibewand/unified/VolumeKeys.qml | 644
+VolumeKeys.js | /userdata/vibewand/unified/VolumeKeys.js | 644
+ChatPage.qml | /userdata/vibewand/unified/ChatPage.qml | 644
+MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
+ReadaloudPage.qml | /userdata/vibewand/unified/ReadaloudPage.qml | 644
+RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
+CapturePage.qml | /userdata/vibewand/unified/CapturePage.qml | 644
+capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755

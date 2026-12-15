@@ -1,0 +1,9 @@
+# 对话翻译 as our own page: heard and interpreted at home through the hub, away by the plan and GLM; the tile opens it.
+# file in this directory | path on the pen | mode
+TranslatePage.qml | /userdata/vibewand/unified/TranslatePage.qml | 644
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
+translate_once.sh | /userdata/vibewand/unified/translate_once.sh | 755
+hear_once.sh | /userdata/vibewand/unified/hear_once.sh | 755
+voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
+speak_once.sh | /userdata/vibewand/unified/speak_once.sh | 755
+pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
