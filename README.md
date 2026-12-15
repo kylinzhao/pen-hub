@@ -277,15 +277,16 @@ so no child's words pass through a shell.
 (`KEY_CAMERA`), 音量+ and 音量− (`KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`), 返回 (`KEY_ESC`) and
 电源, read by the factory app's `DevManager`, which turns the two volume keys into
 signals (`volUp`, `volDown`, `longVolUpPressed`, `longVolUpReleased`, `longVolDownPressed`,
-`longVolDownReleased`; its symbols in the factory binary). `pen-unified/VolumeKeys.qml`
-binds them for each of our pages: a volume key held down talks (press, speak, release),
-a tap steps to the next or the previous thing, and the back key, when it reaches the
-page, goes back. While one of our pages is shown the factory volume change and its
-slider stay out of the way. With the castle the wrapper no longer runs the upstream
-return-gesture watcher, which read a volume key held three seconds (or four taps) as
-"back to the old launcher": the pen tip still opens 查词典 on the castle, as the factory
-home page does. Not measured on the pen yet: how long the factory app takes to call a
-press a long one, and whether the back key reaches a page.
+`longVolDownReleased`; its symbols in the factory binary, and its log shows the short
+press acting on the release). `pen-unified/VolumeKeys.qml` binds them for each of our
+pages: a volume key held down talks (press, speak, release), a tap steps to the next or
+the previous thing, and the back key, when it reaches the page, goes back. While one of
+our pages is shown the factory volume change and its slider stay out of the way. With
+the castle the wrapper no longer runs the upstream return-gesture watcher, which read a
+volume key held three seconds (or four taps) as "back to the old launcher": the pen tip
+still opens 查词典 on the castle, as the factory home page does. Not measured on the pen
+yet: how long the factory app takes to call a press a long one, and whether the back key
+reaches a page.
 
 | Page | A volume key held down | A tap on 音量− / 音量+ |
 | --- | --- | --- |
@@ -367,19 +368,66 @@ Two roads bring the recordings back. Both serve the same page
   pen's address, serves only under its eight-digit token, and stops by itself
   after fifteen quiet minutes.
 
-The pen has one microphone: while it records, AI 聊天 and 语音速记 cannot
-hear, and they no longer end a recording.
-
 Both go on the pen with the castle. `tools/pen_batch.sh check unified-1`
 records three seconds from RAM and asks the server from RAM before anything
 reaches flash, then `apply` writes it. Bluetooth was weighed and left out: the
 pen's controller is BR/EDR only on a 1.5 Mbaud UART, and an iPhone cannot use
 it for files (`docs/research/recorder.md`, section 6).
 
-The trunk's `unified-1` has carried these files since `b0dbf43` (2026-12-15).
-`recorder-2` is for a pen that still holds another session's older `unified-1`:
-the five files that are the recorder's own and nothing else
-(`tools/pen_batch.sh check recorder-2`, then `apply`).
+## The music plays: the engine and the music room
+
+Four plays of the FoloToy “AI Passport” community, re-implemented for the pen
+with original names and art: a tuner, a city radio, a voice changer and the
+OCTAVE music toolbox. `docs/research/plays/` holds a design for each, the
+station directory, and `contract.md`, which fixes what they share. The castle
+home has two pages: the first holds the castle's nine tiles, the second the
+four plays, each opened as a page on the same stack. A drag along the tiles
+turns the page, and so does the pager at the top (back, two dots, forward).
+
+`pen-unified/pentools/` is their engine: one program, built for the pen like
+the hook is (Apple clang with no target headers, rust-lld, `-Oz`, stripped, 43.5
+KB) and carrying its own arithmetic, system calls and entry point, so it needs
+nothing that is on the pen only by chance. It is a set of Unix filters that the
+shell helpers wire into pipelines:
+
+| Command | What it does |
+| --- | --- |
+| `pitch` | The pitch of the microphone (YIN, refined by the phase the first harmonic advances: within three cents from E2 to E6), 50 frames a second, into a state file the page polls |
+| `analyz hold` | A held note: how far from its note, how much it wobbles, how far it drifts, its vibrato, a score out of 100 once it has lasted two seconds |
+| `analyz range` | The lowest and highest note sung, with the voice type |
+| `scope` | Level in dB, 32 bands, chroma and the key it suggests, the centroid, onsets, eight seconds of history: what the scope page draws |
+| `synth tone`, `chord`, `scale`, `seq` | Sound: every timbre a table of harmonics (sine, organ, string, piano, pluck, guitar, tanpura, wood), in tune and as loud as each other; `seq` takes its events as JSON |
+| `synth metro`, `synth drone` | The metronome with the seven time signatures, and a drone; both follow a control file, are paced to the speaker and fade out on stop or SIGTERM |
+| `fx`, `level`, `info` | The voice changer's thirteen voices, and two readings of a recording while it is being made |
+| `ts` | A transport stream in, bare AAC frames out: the pen's GStreamer 1.14 cannot demux the clock-less streams of the national and the Beijing stations; what is not a transport stream passes through |
+
+On this Mac nothing of the engine runs for the pen's processor, so
+`tests/test_pentools.py` builds the same sources as a program of the Mac and
+feeds it tones, a voice, silence, noise and a transport stream (86 checks).
+The batch's pre-flight (`tools/pen_batch.sh check music-1`) runs the engine and
+every play's helper on the pen from its RAM before a byte reaches flash.
+
+Measured on the Mac, 2026-12-15: a steady tone scores 100, a tone with a 5, 6.5
+or 7 Hz vibrato 99 with the vibrato reported and not counted, a slide of 30
+cents over four seconds 49.
+
+On the pen (2026-12-15, from RAM): the engine starts, hears its own A2, changes
+a voice, and the pen's player and microphone take its bytes; the tuner's meter
+writes frames 0.36 s after its start; the voice changer records the speaker
+while it sounds; OCTAVE's metronome beats and its settings stay; the radio plays
+中国之声 in 1.9 s and 动感101 in 2.0 s. The pen's microphone is one device: a
+second recorder is refused until the first is gone. The batch is on the pen's
+flash since 2026-12-15 07:50: through the hook every verb answers and
+`GET /state` reads in under 3 ms at the 95th percentile at 12 Hz. The seventeen
+pages were rendered off screen by the pen's own Qt 5.9.4
+(`docs/evidence/2026-12-15T0810-music-pages-*.png`); nobody has tapped them
+yet. `docs/verification.md` ("The music plays") holds the numbers.
+
+The music room goes on the pen as `music-1`: the files the single system's batch
+does not have, and the three where the music room added its entry. Three
+sessions write to one pen, so a batch carries only its own work; `rollback
+music-1` puts those three back and takes the music room away, and leaves the
+recorder and the speech as they are.
 
 ## The pen's function list
 

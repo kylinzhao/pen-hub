@@ -68,6 +68,7 @@ def c_string_define(source: str, name: str) -> str:
         "CastleRoot.qml",
         "CastleHome.qml",
         "VolumeKeys.qml",
+        "PenKit.js",
         "CapturePage.qml",
         "ChatPage.qml",
         "MemoPage.qml",
@@ -82,22 +83,12 @@ def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
 # The tree-sitter QML parser that scripts/qml_syntax_check.sh builds on this Mac
 # (a scratch directory; absent elsewhere, and then these checks are skipped).
 TREE_SITTER = Path(os.environ.get("PEN_UI_TREE_SITTER_DIR", "/tmp/pen-ui-tree-sitter"))
-OUR_QML = [
-    "CastleRoot.qml",
-    "CastleHome.qml",
-    "VolumeKeys.qml",
-    "CapturePage.qml",
-    "ChatPage.qml",
-    "MemoPage.qml",
-    "ReadaloudPage.qml",
-    "RecorderPage.qml",
-]
 
 
 @pytest.mark.skipif(
     not (TREE_SITTER / "qmljs.dylib").exists(), reason="no tree-sitter QML parser on this Mac"
 )
-@pytest.mark.parametrize("name", OUR_QML)
+@pytest.mark.parametrize("name", sorted(p.name for p in UNIFIED.glob("*.qml")))
 def test_the_qml_parses(name):
     # A string check cannot see one brace too many; this one did (ChatPage.qml,
     # 2026-12-15) before the pen would have shown a page that never loads.
@@ -116,6 +107,158 @@ def test_the_qml_parses(name):
     )
     assert run.stdout.startswith("(program"), run.stderr
     assert not re.search(r"\((ERROR|MISSING|UNEXPECTED)", run.stdout), run.stdout
+
+
+def home_functions(wanted):
+    """Functions of the castle home as JavaScript 5 text, to run outside QML."""
+    text = read("CastleHome.qml")
+    out = []
+    for function in wanted:
+        found = re.search(rf"\n    function {function}\([^)]*\) {{.*?\n    \}}\n", text, re.S)
+        assert found, function
+        out.append(found.group(0))
+    return "".join(out)
+
+
+def home_tables():
+    """The home's two tables as JavaScript text: its tiles and its plays."""
+    text = read("CastleHome.qml")
+    out = []
+    for name in ("tiles", "plays"):
+        found = re.search(rf"readonly property var {name}: (\[.*?\n    \])", text, re.S)
+        assert found, name
+        out.append(found.group(1))
+    return out
+
+
+def test_the_castle_home_has_two_pages_and_the_second_one_opens_the_four_plays():
+    """No room behind a pill: the owner asked for the plays on the home itself,
+    a page the fingers turn (2026-12-15)."""
+    home = read("CastleHome.qml")
+    assert not (UNIFIED / "CastleMusic.qml").exists()
+    assert 'text: "音乐"\n' not in home, "the 音乐 pill is gone"
+    pages = re.findall(r'\["(\w+\.qml)",\s+"([^"]+)"', home)
+    assert [page for page, _ in pages] == [
+        "TunerPage.qml",
+        "OctaveHome.qml",
+        "VoiceFxPage.qml",
+        "RadioPage.qml",
+    ]
+    assert [label for _, label in pages] == ["调音器", "音乐工具箱", "变声魔法", "城市电台"]
+    assert "readonly property int pageCount: 2" in home
+    assert "PenSettings.pageStack.push(Qt.resolvedUrl(home.plays[i][0]))" in home
+    # The second page's cards start one screen to the right of the first page.
+    assert "x: home.width + play[3]" in home
+    assert "x: -home.page * home.width + home.dragX" in home
+    assert "property bool hideStockStatusBar: true" in home
+    assert "Timer" not in home, "nothing runs on its own at rest"
+    # The pager and the recorder's pill take their own touches: they are declared
+    # with z: 1, and the area that takes a drag on the tiles is the last thing.
+    gesture = home.index("onPressed: home.press(mouse.x, mouse.y)")
+    assert home.rindex("z: 1") < gesture
+    assert home.index("onClicked: home.goTo(home.page + 1)") < gesture
+    assert (
+        home.index('onClicked: PenSettings.pageStack.push(Qt.resolvedUrl("RecorderPage.qml"))')
+        < gesture
+    )
+    # The drag's area is the last MouseArea of the file: nothing above it but z: 1.
+    assert home.rindex("MouseArea {") < gesture
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node to run the page's JavaScript")
+def test_a_tap_opens_a_tile_and_a_drag_turns_the_home_page():
+    tiles, plays = home_tables()
+    script = """
+var opened = []
+var Qt = { resolvedUrl: function(url) { return url } }
+var PenSettings = {
+    pageStack: {
+        push: function(page) { opened.push(String(page)) },
+        pushPage: function(page) { opened.push(page) }
+    },
+    page_dictionary_main: "page_dictionary_main", page_dialogue_trans: "page_dialogue_trans",
+    page_new_words_book: "page_new_words_book", page_history: "page_history",
+    page_sys_settings: "page_sys_settings" }
+var home = { pageCount: 2, page: 0, pressX: 0, dragX: 0, dragging: false, lit: "" }
+home.tiles = %s
+home.plays = %s
+%s
+home.tileAt = tileAt; home.press = press; home.move = move; home.release = release
+home.cancel = cancel; home.goTo = goTo; home.open = open
+function same(got, want, what) {
+    if (JSON.stringify(got) !== JSON.stringify(want))
+        throw new Error(what + ": " + JSON.stringify(got) + " is not " + JSON.stringify(want))
+}
+// A tap on the first page: the stock dictionary, then our chat page.
+home.press(60, 40); home.release(60, 40)
+same(opened, ["page_dictionary_main"], "a tap on 查词典")
+home.press(60, 100); home.release(60, 100)
+same(opened.slice(1), ["ChatPage.qml"], "a tap on AI 聊天")
+// A finger that moves less than 12 pixels is still a tap; one that moves more is a drag.
+home.press(200, 100); home.move(192, 100)
+same([home.dragging, home.lit], [false, "memo"], "8 pixels along: still a tap on 语音速记")
+home.move(170, 100)
+same([home.dragging, home.dragX, home.lit], [true, -30, ""],
+    "30 pixels along: a drag, and no tile lit")
+home.release(140, 100)
+same([home.page, home.dragging, home.dragX, opened.length], [1, false, 0, 2],
+    "60 pixels: the second page, nothing opened")
+// A drag too short to turn springs back.
+home.press(80, 60); home.move(50, 60); home.release(52, 60)
+same(home.page, 1, "28 pixels back does not turn")
+// A tap on the second page opens a play.
+home.press(80, 60); home.release(80, 60)
+same(opened.slice(2), ["TunerPage.qml"], "a tap on 调音器")
+home.press(240, 60); home.release(240, 60)
+same(opened.slice(3), ["OctaveHome.qml"], "a tap on 音乐工具箱")
+// Past the last page a drag meets resistance: a third of its way.
+home.press(200, 100); home.move(140, 100)
+same([home.dragging, Math.round(home.dragX)], [true, -20], "resistance at the end")
+home.release(100, 100)
+same(home.page, 1, "nothing past the last page")
+// Back to the first page.
+home.press(80, 60); home.move(110, 60); home.release(150, 60)
+same(home.page, 0, "a drag to the right turns back")
+home.press(100, 100); home.move(130, 100)
+same(Math.round(home.dragX), 10, "resistance before the first page")
+home.cancel()
+same([home.dragging, home.dragX, home.lit], [false, 0, ""], "a cancelled touch leaves nothing")
+// A dot can only name a page there is.
+same([home.goTo(5), home.page], [undefined, 1], "the fifth page is the second")
+same([home.goTo(-1), home.page], [undefined, 0], "before the first is the first")
+// On the second page, between the cards, there is nothing to open.
+home.goTo(1); var before = opened.length
+same(home.tileAt(160, 70), "", "the gap between the cards")
+home.press(160, 70); home.release(160, 70)
+same(opened.length, before, "a tap on the gap opens nothing")
+"""
+    done = subprocess.run(
+        [
+            "node",
+            "-e",
+            script
+            % (
+                tiles,
+                plays,
+                home_functions(
+                    (
+                        "tileAt",
+                        "press",
+                        "move",
+                        "release",
+                        "cancel",
+                        "goTo",
+                        "open",
+                    )
+                ),
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert done.stdout == ""
 
 
 def test_the_root_is_the_stock_main_with_the_castle_first():
@@ -315,35 +458,19 @@ def test_the_committed_hook_is_what_the_committed_source_builds(tmp_path):
     assert (tmp_path / "libqthook.so").read_bytes() == HOOK.read_bytes()
 
 
+def test_the_hook_names_a_state_file_after_the_whole_request_prefix():
+    """GET /state/<name> reads /tmp/vibewand-pen-cmd/<name>.json. The prefix has
+    eleven letters; the first build counted twelve and answered no_state for every
+    file on the pen (2026-12-15), and nothing on this Mac runs the hook's server."""
+    source = (UNIFIED / "qt_load_hook.c").read_text(encoding="utf-8")
+    assert len("GET /state/") == 11
+    assert 'p = g_req + text_len("GET /state/");' in source
+    assert "g_req + 12" not in source
+    assert '"GET /state/"' in source and '"/tmp/vibewand-pen-cmd/"' in source
+
+
 def test_the_batch_carries_the_same_bytes_as_the_sources():
     batch = ROOT / "pen-batches" / "unified-1"
-    for name in [
-        "libqthook.so",
-        "arkasr.so",
-        "stop_speech.sh",
-        "pen_cmd.sh",
-        "capture_once.sh",
-        "ask_once.sh",
-        "voice_once.sh",
-        "speak_once.sh",
-        "readaloud_once.sh",
-        "recorder_once.sh",
-        "sharehttpd",
-        "CastleRoot.qml",
-        "VolumeKeys.qml",
-        "VolumeKeys.js",
-        "CastleHome.qml",
-        "CapturePage.qml",
-        "ChatPage.qml",
-        "MemoPage.qml",
-        "ReadaloudPage.qml",
-        "RecorderPage.qml",
-    ]:
-        assert (batch / name).read_bytes() == (UNIFIED / name).read_bytes(), name
-    # The page both servers serve comes from the package.
-    assert (batch / "share-index.html").read_bytes() == (
-        ROOT / "src/pen_hub/share/index.html"
-    ).read_bytes()
     assert (batch / "dicpen").read_bytes() == (ROOT / "pen-scripts" / "dicpen").read_bytes()
     subprocess.run(["sh", "-n", str(UNIFIED / "ask_once.sh")], check=True)
 
@@ -353,7 +480,47 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
         if line and not line.startswith("#")
     ]
     targets = {path.strip(): mode.strip() for _, path, mode in manifest}
+    shipped = [
+        (local.strip(), path.strip())
+        for local, path, _ in manifest
+        if path.strip().startswith("/userdata/vibewand/unified/")
+    ]
+    assert len(shipped) >= 14, "the hook, the engine, the helpers and the pages"
+    for local, path in shipped:
+        name = path.removeprefix("/userdata/vibewand/unified/")
+        origin = {
+            "pentools": UNIFIED / "pentools/pentools",
+            "share-index.html": ROOT / "src/pen_hub/share/index.html",
+        }.get(name, UNIFIED / name)
+        assert origin.is_file(), f"{name} is in the batch but has no source: {origin}"
+        assert (batch / local).read_bytes() == origin.read_bytes(), name
+    # and the other way: nothing shippable is left out (the rules of make.sh)
+    for source in UNIFIED.iterdir():
+        shippable = source.suffix in (".qml", ".js", ".json", ".cfg", ".so") or source.name in (
+            "pentools",
+            "sharehttpd",
+        )
+        if source.suffix == ".sh" and source.name not in (
+            "build.sh",
+            "share_build.sh",
+            "build_arkasr.sh",
+            "push_cloud_env.sh",
+        ):
+            shippable = True
+        if shippable:
+            assert f"/userdata/vibewand/unified/{source.name}" in targets, source.name
+            if source.is_file() and source.name != "pentools":
+                assert (batch / source.name).read_bytes() == source.read_bytes(), source.name
+    data = UNIFIED / "data"
+    for source in data.iterdir() if data.is_dir() else []:
+        if source.is_file():
+            assert f"/userdata/vibewand/unified/data/{source.name}" in targets, source.name
+    # The page both servers serve comes from the package.
+    assert (batch / "share-index.html").read_bytes() == (
+        ROOT / "src/pen_hub/share/index.html"
+    ).read_bytes()
     assert targets["/userdata/vibewand/unified/libqthook.so"] == "755"
+    assert targets["/userdata/vibewand/unified/pentools"] == "755"
     assert targets["/userdata/vibewand/unified/arkasr.so"] == "755"
     assert targets["/userdata/vibewand/unified/stop_speech.sh"] == "755"
     assert targets["/userdata/vibewand/unified/capture_once.sh"] == "755"
@@ -362,12 +529,74 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     assert targets["/userdata/vibewand/unified/recorder_once.sh"] == "755"
     assert targets["/userdata/vibewand/unified/sharehttpd"] == "755"
     assert targets["/userdata/vibewand/unified/RecorderPage.qml"] == "644"
+    assert targets["/userdata/vibewand/unified/share-index.html"] == "644"
     assert targets["/userdata/vibewand/unified/ChatPage.qml"] == "644"
+    assert targets["/userdata/vibewand/unified/audio.cfg"] == "644"
     assert targets["/userdata/system/dicpen"] == "755"
     assert targets["/userdata/vibewand/dicpen"] == "755"
     for path in targets:
         assert path.startswith("/userdata/vibewand/unified/") or path.endswith("/dicpen"), path
     assert "rm -rf /userdata/vibewand/unified" in (batch / "after-rollback.sh").read_text()
+    # The pre-flight runs the engine on the pen from RAM before anything is written.
+    check = (batch / "check.sh").read_text()
+    for probe in [
+        '"$b/pentools" health',
+        '"$b/pentools" pitch echo=1',
+        '"$b/pentools" fx 2',
+        "aplay -q -D default -f S16_LE -r 16000 -c 1 -t raw",
+        "arecord -q -D default -f S16_LE -r 16000 -c 1 -t raw -d 1",
+        # ... and the recorder's helper and the share server from RAM too
+        'sh "$b/recorder_once.sh"',
+        '"$b/sharehttpd" 127.0.0.1 18799',
+        "rec-share-on",
+    ]:
+        assert probe in check, probe
+
+
+def test_the_music_room_is_a_batch_of_its_own_with_the_castle_before_it_as_its_backup():
+    """`unified-1` keeps the backups of its first day (2026-12-14, before the
+    recorder): applied again under that name, its rollback could only take the
+    whole castle off the pen. And three sessions write to one pen, so the music
+    room travels as `music-1`: what the single system's batch (recorder-1's list
+    is the trunk's unified-1) does not have, and the three files where the music
+    room added its entry. The recorder's and the speech's files are not touched,
+    and `rollback music-1` leaves the rest."""
+    batches = ROOT / "pen-batches"
+    one, system, music = batches / "unified-1", batches / "recorder-1", batches / "music-1"
+
+    def lines(batch):
+        text = (batch / "manifest").read_text()
+        return [line for line in text.splitlines() if not line.startswith("#")]
+
+    shared = {"CastleHome.qml", "pen_cmd.sh", "libqthook.so"}
+    system_files = {line.split("|")[0].strip() for line in lines(system)}
+    expected = [
+        line for line in lines(one) if line.split("|")[0].strip() not in system_files | shared
+    ] + [line for line in lines(one) if line.split("|")[0].strip() in shared]
+    music_files = {line.split("|")[0].strip() for line in lines(music)}
+    assert sorted(lines(music)) == sorted(expected)
+    assert not (music_files - shared) & system_files
+    assert shared <= music_files
+    own = {"make.sh", "check.sh", "post.sh", "after-rollback.sh", "manifest"}
+    listed = set()
+    for line in lines(music):
+        local = line.split("|")[0].strip()
+        listed.add(local)
+        assert (music / local).read_bytes() == (one / local).read_bytes(), local
+    everything = {str(f.relative_to(music)) for f in music.rglob("*") if f.is_file()}
+    assert everything == own | listed, everything ^ (own | listed)
+    assert (music / "check.sh").read_bytes() == (one / "check.sh").read_bytes()
+    assert "rm -rf /userdata/vibewand/unified" not in (music / "after-rollback.sh").read_text()
+    assert "rm -f /userdata/vibewand/unified/*.qmlc" in (music / "post.sh").read_text()
+    assert "rm -rf /userdata/vibewand/unified" in (one / "after-rollback.sh").read_text()
+    # A narrow batch stages only its own files: the pre-flight skips what is not there.
+    check = (music / "check.sh").read_text()
+    for guard in [
+        '[ -f "$b/recorder_once.sh" ]',
+        '[ -f "$b/$bin" ] || continue',
+        '[ ! -f "$b/dicpen" ]',
+    ]:
+        assert guard in check, guard
 
 
 def test_the_standalone_brain_asks_the_home_hub_first_and_glm_with_search_after():

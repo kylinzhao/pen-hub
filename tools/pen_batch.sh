@@ -175,9 +175,17 @@ cmd_check() {
   stage
   if [ -f "$dir/check.sh" ]; then
     local out
-    out=$(sh_ "b=/tmp/pen-batch/$name
-$(cat "$dir/check.sh")
-echo $DONE; exit")
+    # The script travels as a file: adb refuses a shell command over 4 KB, and
+    # the single system's pre-flight grew past it with the plays.
+    SCRATCH=${SCRATCH:-$(mktemp -d -t pen_batch)}; trap 'rm -rf "$SCRATCH"' EXIT
+    { echo "b=/tmp/pen-batch/$name"
+      cat "$dir/check.sh"
+      echo "rm -f \"\$b/.check.sh\""
+      echo "echo $DONE; exit"
+    } >"$SCRATCH/check.sh"
+    bounded 60 "$ADB" -s "$SERIAL" push "$SCRATCH/check.sh" "/tmp/pen-batch/$name/.check.sh" >/dev/null \
+      || die "could not hand the pre-flight to the pen: nothing was written"
+    out=$(sh_ "sh /tmp/pen-batch/$name/.check.sh")
     printf '%s\n' "$out"
     printf '%s\n' "$out" | grep -qx "$DONE" || die "check.sh of $name stopped early: read its lines above. Nothing was written"
   else

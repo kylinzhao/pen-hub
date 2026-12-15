@@ -414,6 +414,135 @@ VERIFIED in 252.4 s (`docs/evidence/2026-12-14T0826-203-restart-live.txt`):
 - `kickstart -k` (08:34:36): hub pid 49743, gateway pid 49753, all six TCP ports + UDP 8767, `/healthz` `{"hermes": "ok"}`, gateway probe HTTP 204.
 - Auto-reconnect verified 5 s later from LAN: `GET http://192.168.50.203:8790/api/status` -> `{"pen_connected": true, "battery": 100}`.
 
+## The music plays (2026-12-15): on the pen's flash since 07:50, every verb and state read through the hook, the pages rendered off screen
+
+**On the real pen, over the USB cable, from RAM until the batch is applied.** `tools/pen_batch.sh
+check music-1` stages the 36 files of the batch in `/tmp/pen-batch/music-1/` and runs the engine
+and every play's helper there with the microphone and the speaker. Its last complete run, at
+07:39, ended with `PEN-BATCH-DONE` and `nothing of the plays is left running`. What it showed,
+and what was found on the way:
+
+| What | State | Evidence |
+| --- | --- | --- |
+| The engine starts on the pen | VERIFIED IN RAM | 00:30 and again 07:39: `pentools` (44,368 B with `ts`, static aarch64, no interpreter) answers `{"ok":true,"pentools":"0.2"}`; makes a tone (25,600 B); hears its own A2 `{"seq":20,"t":0.40,"on":1,"f":110.00,"midi":45.00,"note":"A2","cents":0,"clar":1.00,"rms":0.1334,"pk":0.343}`; reads a recording; hears its own metronome through `scope`; changes a voice (15,448 B); draws a scope; `arecord -t raw` feeds it (50 frames in 1.00 s); `aplay -t raw` plays. `selftest` finds its math right; A4 reads 440.00 Hz, 0 cents |
+| Rates above 16 kHz | ACCEPTED BY THE PEN, NOT HEARD | 00:36: `aplay -t raw` plays a 0.3 s tone at 22050, 44100 and 48000 Hz, exit 0; `arecord -t raw -d 1` returns 88,200, 44,100 and 96,000 bytes. Nobody has heard whether the tone is clean; `audio.cfg` stays at 16000 |
+| The microphone is one device | MEASURED ON THE PEN | 07:06, ten starts each way: a second `arecord` while one holds the device fails in 33 ms (`Device or resource busy`); a recorder told to end is gone after 121 to 143 ms, and a start after that gives its first frame in 174 to 228 ms (5 of 5); started while another is still closing it fails (2 of 5); a capture opened while the speaker sounds gets its first frame in 216 ms |
+| Capture and playback at once | VERIFIED IN RAM | Three pre-flights (07:08, 07:30, 07:39): the voice changer records 1.72 s while the speaker plays a 1.2 s tone at half volume, and `pentools level` reads the take at 0.021 to 0.022 of full scale (−33 dBFS), so the drone's 跟唱 has what it needs |
+| The tuner | VERIFIED IN RAM | `tuner-start` answers `{"ok":true,"mode":"guitar","tuning":"std"}` and the meter has written frame 18 at 0.36 s; `tuner-stop` `{"ok":true}`; `tuner-tone` plays an A2 that rings. The first run (07:04) said `meter_failed`: the helper looked for the engine on flash while it was staged in RAM; it now finds it beside itself |
+| The voice changer | VERIFIED IN RAM | `vfx-start 2` → `{"ok":true,"state":"recording","char":2}`; `vfx-stop` → `{"ok":true,"state":"playing","char":2,"dur":1.72,"ready":1}`; `vfx-cleanup` → `{"ok":true,"state":"idle"}` |
+| OCTAVE | VERIFIED IN RAM | `octave-start {"tool":"metro","bpm":120}` → `{"ok":true,"t0":…}` and `octave-metro.json` holds `{"seq":1,"beat":1,"bar":1,"beats":4,"sub":1,"bpm":120.0,"t":0.500}`; `octave-stop` `{"ok":true}`; `octave-db` keeps `home_last` and reads it back (`{"ok":true,"values":{"home_last":"beat"}}`: the pen's `sqlite3` has the JSON functions) |
+| The radio, a transport stream | VERIFIED IN RAM | `radio-start nat-01` (中国之声): playing after 1.9 s, the scope sees sound (`"on":1,"f":120.00…`), `radio-stop` leaves nothing |
+| The radio, bare AAC | VERIFIED IN RAM | `radio-start sh-04` (动感101): playing after 2.0 s (`"rms":0.2630`), stop leaves nothing |
+| `GET /state` and the stock app under a 12 Hz poll | VERIFIED ON FLASH | 07:59, with the stock app restarted on the new hook (pid 12011): 200 reads of `/state/tuner` at 12 Hz while the meter ran, p50 1.9 ms, p95 2.7 ms, max 6.9 ms (the contract asks for p95 under 30 ms); a read of a name that has no file is 404 with `no_state`; the stock app took 12.9 % of a core under the poll (about 17 % idle before), the meter's `pentools` 25 % |
+| The pages on the pen | RENDERED OFF SCREEN, NOT TOUCHED | 08:04: the pen's own `qmlscene` (Qt 5.9.4, software renderer, off screen) loaded all 17 music pages beside stubs for the stock app's singletons, with the pen's font: every one made a 320×170 picture (`docs/evidence/2026-12-15T0810-music-pages-{1..6}.png`, four pages to a sheet). What it found: the hold page called `setLineDash`, which the Qt 5.9 canvas does not have (the target line is dashed by hand now); the range page said `undefined 个半音` before a test (now `--`); the settings page's help ran off its box (two lines now). What it cannot show: a tap, the stock page stack, and the stock app's own rendering on the GPU |
+
+**Why the radio took the morning.** Three things, each found on the pen and nowhere else:
+1. `audioresample` refuses `format=S16_LE`; the name is `S16LE` (06:02).
+2. The pen's GStreamer is 1.14.4, and its `tsdemux` cannot demux a transport stream that
+   carries no clock references: the CNR and the Beijing stations are ones (0 packets with a PCR
+   flag in 1,340, the same in all ten), and `decodebin` ends with `All streams finished without
+   buffers` or `Your GStreamer installation is missing a plug-in`. `ffmpeg` on the Mac does not
+   mind, so the radio's tests on the Mac could not see it. `pentools ts` now takes the packets
+   apart before the decoder (a real CNR segment of 10 s: 469 AAC frames, all in step); the
+   Shanghai, Guangzhou and Shenzhen streams are bare AAC already and pass through it.
+3. The radio's supervisor asked whether a member was alive with `[ -s /proc/<pid>/cmdline ]`, and
+   a `/proc` file reads but has the size 0: every live process read as dead, the chain was stopped
+   each second and declared failed after three starts. It reads the state letter in
+   `/proc/<pid>/stat` now. On the Mac there is no `/proc`, so the check was skipped.
+
+Also measured: the pen's Wi-Fi fetched the CNR playlist (235 B) in 0.46 s and one segment
+(252,672 B) at 366 KB/s; with the radio playing, `gst-launch` took 29 % of a core and the scope
+22 to 28 %; `gst-inspect-1.0` finds decodebin, tsdemux, tsparse, aacparse, faad, qtdemux,
+mpegaudioparse, mpg123audiodec, vorbisdec, alsasink, fdsrc, fdsink, queue2, tee, audioconvert and
+audioresample on the pen.
+
+**What the plays do to each other.** The microphone is one device and the hook answers one
+request at a time, and each play's stop verb answers once nothing of it runs, so a page that
+leaves and a page that opens hand the microphone over. A play still ends `arecord` and `aplay`
+by name when it starts, as the stock speech does: a recording of the recorder that runs in the
+background is ended by it. None of the plays ends the engine by name any more (a `pentools` is
+also another play's tracker). The recorder branch has made the stock speech stop only its own
+recorder; the plays should follow.
+
+**On the pen's flash.** `music-1` was applied three times over the USB cable, each time 36 files
+verified by sha256 after the write, with nothing else on the pen changed:
+- 07:50:20, the first apply. Before it, the pen's three shared files had the hashes the branch
+  expects (`CastleHome.qml` the recorder branch's newest, `pen_cmd.sh` and `libqthook.so` the
+  trunk's 73056dd), the newest directories under `/userdata/vibewand/pen-hub-bak/` were the other
+  sessions' (`unified-1` 06:44, `recorder-2` 06:49), and no other adb client was running.
+- 07:58, after the hook's fix. Through the hook from flash every verb of the four plays answered
+  and every state file read, except that `GET /state/<name>` said `no_state` for every file,
+  one made by hand included: a diagnostic build of the hook printed
+  `path=/tmp/vibewand-pen-cmd/robe.json fd=-1`. The hook counted twelve letters in `GET /state/`,
+  which has eleven, and took the name's first letter off. It counts the prefix now
+  (`text_len`), and `tests/test_unified.py` holds the fact; nothing on this Mac runs the hook's
+  server, so only the pen could show it.
+- 08:13:55, with the three corrected OCTAVE pages (QML files are read when a page opens; the
+  app was not restarted for them).
+
+Backups of the three files that existed are in `/userdata/vibewand/pen-hub-bak/music-1/` on the
+pen and in `sogou-wand/pen-backups/music-1/` on the Mac, both from the first apply.
+Rollback, one command: `tools/pen_batch.sh rollback music-1` (it puts the castle home, the
+dispatcher and the trunk's hook back and takes the music room's 33 files away; the recorder and
+the speech stay). After the hook changes the stock app must be restarted to load it: kill the
+pid of `/oem/bin/dicpen`; the wrapper starts it again in under a second (pid 2395 → 1387 →
+12011), and `stock_dicpen.log` shows `[pen-hub preload] pen server listening on 127.0.0.1:18791`.
+
+**The home's second page (2026-12-15, after 11:00).** The owner's word: no separate 音乐
+entry; the home itself turns pages, and the four plays stand on it. `CastleHome.qml` now holds
+two pages under one status strip: the castle's nine tiles, then the four plays in their cards.
+One area takes every touch that reaches the tiles: a finger that moves less than 12 pixels is
+a tap on the tile under it, one that moves more carries the pages and lets go after 40 turns
+the page, and past the first or the last page it meets a third of its way. A pager at the top
+(back, two dots, forward) does the same with a tap. `CastleMusic.qml` is gone from the branch.
+`tests/test_unified.py` runs the home's `press`, `move`, `release`, `cancel`, `goTo` and `open`
+under Node against a stock page stack that records (a tap opens the tile, the thresholds hold,
+resistance at both ends, the gap between two cards opens nothing) and checks that the pager
+and the recorder's pill lie above the area of the drag. On this Mac the three states rendered
+off screen with Qt 6 and its own fonts: page one, page two, and a drag 80 pixels along.
+
+**On the pen since 11:40:07.** Before the apply: the pen had been off the cable from about 08:30
+to 11:38, the newest directory under `/userdata/vibewand/pen-hub-bak/` was still `music-1` of
+07:57, and the three shared files had the hashes the branch had applied at 08:13. The pre-flight
+passed at 11:39 (the microphone heard the speaker's tone at 0.002 of full scale this time, 0.021
+at 07:08; the radio took 3.7 s and 7.1 s to play, 1.9 and 2.0 at 07:39). `music-1` was applied
+with 35 files, each verified; `CastleMusic.qml`, left by the 07:50 apply and nobody's now, was
+removed by hand; the stock app was restarted (pid 10363 to 25844) and its hook answers. The
+pen's own Qt 5.9.4 rendered the two pages and a drag 80 pixels along off screen without one
+message (`docs/evidence/2026-12-15T1145-home-two-pages.png`: page one with the pager between the
+recorder's pill and the clock, page two, and the drag). Not done by a human: a swipe on the real
+screen, a tap on the pager or a dot, the stock page stack coming back to the page shown.
+
+**What the other sessions should know.** The trunk (73056dd) does not hold the music room: an
+`unified-1` applied from a branch without `poteto/music-tools` merged in would take the 音乐
+pill, the play lines and `GET /state` off the pen again, as it took the recorder's pill off at
+06:44. `poteto/music-tools` holds the trunk, the recorder's lift of its pill and the music room;
+merging it into the trunk makes one castle of the three.
+
+**Still not seen by a human.** A tap on any page; the stock page stack pushing and popping the
+music pages; the stock app's GPU rendering of them; the sound as heard (that the microphone
+hears the speaker is a number, not an ear); the tuner against a real guitar.
+
+The rows below were measured on the development Mac with the engine built for the Mac from the pen's
+sources (`tests/conftest.py`, fixture `pentools_host`). The engine is the same code; they are not
+evidence about the pen's microphone, speaker or clock.
+
+| What | State | What holds now |
+| --- | --- | --- |
+| Pitch | MEASURED ON THE MAC | Nine tones from E2 to E6, three with the first harmonic weaker than the second, all named right within three cents; detuned tones read to within two cents of −45, −20, +20 and +49; silence, white noise and a tone at −48 dBFS stay off; a melody of three notes is followed |
+| Sound | MEASURED ON THE MAC | Every timbre plays its note within six cents (twelve for string and tanpura, which are a few voices a few cents apart by design); a plucked guitar rings 3.5 s; a chord is as loud as one note; a strum staggers its strings; a scale goes up and back down to the tonic; `seq` plays four events of JSON |
+| The metronome | MEASURED ON THE MAC | At 20, 60, 100, 120, 208 and 300 to the minute, in 2/4, 3/4, 4/4, 6/8 and 7/8, every tick lands within one sample of its place; a tempo or bar in the control file starts at the next beat; `stop=1` fades out in 60 ms; paced, 1.2 s of sound takes at least 0.7 s of wall time |
+| The voices | MEASURED ON THE MAC | Thirteen voices, each at RMS 3000 of 32767 with a peak under 0.9; the squeaky one is 1.45 times shorter and its formant 1.45 times higher, the deep one 0.62; the duck flutters at 24 Hz; the handset band ends by 3.3 kHz; a header whose sizes lie (a recorder that was stopped) is read to the end of the file |
+| The long tone and the range | MEASURED ON THE MAC | A steady tone scores 100 from two seconds on; a vibrato of 5, 6.5 or 7 Hz is reported to a quarter of a Hz and leaves 99; a slide of 30 cents over four seconds reads 450 cents a minute and scores 49; a wander at 1 Hz is 26 cents of wobble and 62; under two seconds is not judged; breath is not a note. A chromatic climb from A2 registers each semitone held 0.45 s, none held 0.12 s, and names 男高音 |
+| The scope | MEASURED ON THE MAC | 25 frames a second; a sine of 0.5 reads −9.4 dBFS; onsets are counted at the start and after a pause and not inside a steady tone; ten major and minor triads are named right; the bands fall away in 180 ms |
+
+`uv run pytest` on this branch at 08:23: 1,058 passed, ruff and its formatter clean; at
+11:36 with the two-page home: 1,057 passed and one flake under a load of 7 to 12 (a voice
+changer test that waits five seconds for the helper; it passes alone three times in three and
+with its file's other 53). One of the recorder's tests, `test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed`,
+failed once in a full run under load (07:49) and passed alone, with its file (21 of 21) and in the
+last two full runs: it measures seconds against the clock.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x
