@@ -35,6 +35,13 @@ with a time: a screenshot, a video time point, or real command output.
   in state `T` and an app that is not its child mean another session is testing
   by hand; leave both alone (2026-12-15, 12:34: an app another session had started
   was killed, and the screen stayed off until the wrapper was resumed).
+  A script that stops the wrapper and starts the stock app by hand ends by
+  resuming the wrapper, waiting for its own app, and checking that the power
+  key reaches it (`Key Press: KEY_POWER` in `logs/stock_dicpen.log` after a
+  press, `SCREEN_ON` right after). After ten such runs on 2026-12-15, 13:13 to
+  13:27, the app saw no key for 44 minutes and the owner found the pen dead;
+  restarting the app cured it, and the cause inside the display server is not
+  known.
 - The key for Hermes lives in a file and is read into an environment variable.
   It never goes into the repository, a memory, or a chat message.
 
