@@ -765,8 +765,16 @@ def test_pause_stops_the_player_and_the_feeder_and_resume_lets_them_go_on(radio:
         "SIGSTOP to the player and the feeder"
     )
     assert not Radio.stopped(chain[2]), "the scope only waits for sound"
-    time.sleep(0.3)
+    # What was in the pipe when the player was stopped is read on by the sink;
+    # the count is taken once it stands still (it moved from 32,000 to 44,800
+    # bytes after 0.3 s in one run of three on 2026-12-15).
     heard = radio.played()
+    for _ in range(20):
+        time.sleep(0.3)
+        now = radio.played()
+        if now == heard:
+            break
+        heard = now
     time.sleep(11)  # longer than the watcher's ten seconds without a frame
     assert radio.state()["phase"] == "paused" and radio.played() == heard, "silence all along"
     chain_now = (radio.pid("gst"), radio.pid("feeder"), radio.pid("scope"))
