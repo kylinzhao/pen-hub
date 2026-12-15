@@ -2,3 +2,6 @@ singleton AppTheme 1.0 AppTheme.qml
 singleton PenSettings 1.0 PenSettings.qml
 singleton GlobalManager 1.0 GlobalManager.qml
 singleton WifiManager 1.0 WifiManager.qml
+singleton TtsManager 1.0 TtsManager.qml
+singleton ConfigManager 1.0 ConfigManager.qml
+singleton DevManager 1.0 DevManager.qml

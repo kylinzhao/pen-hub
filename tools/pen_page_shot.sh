@@ -3,7 +3,7 @@
 #
 # Needs only the cable. The page is staged in the pen's RAM with the *.qml and
 # *.js files that lie beside it, and with stubs for the stock app's singletons
-# in tools/page_stubs: their qrc: imports point at the stubs, and the lowercase
+# in tools/home_stubs: their qrc: imports point at the stubs, and the lowercase
 # context properties (globalManager, wifiManager, ttsManager, configManager,
 # devManager) become singletons of the same name in capitals. qmlscene draws
 # one state off screen, after running the javascript, if there is any, in the
@@ -21,7 +21,7 @@ set -u
 ADB="${ADB:-$HOME/android-sdk/platform-tools/adb}"
 SERIAL="${SERIAL:-47834a6b4c257c36}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-STUBS="$HERE/page_stubs"
+STUBS="$HERE/home_stubs"
 PEN=/tmp/page-shot
 
 OUT="${1:?an output png}"

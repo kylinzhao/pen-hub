@@ -75,8 +75,8 @@ EOF
 done
 
 sh_ "rm -rf $PEN; mkdir -p $PEN/unified/stubs || exit 3" >/dev/null
-for f in Page.qml stubs/qmldir stubs/AppTheme.qml stubs/PenSettings.qml stubs/GlobalManager.qml \
-    stubs/WifiManager.qml go-1.qml go-2.qml go-drag.qml; do
+for f in Page.qml stubs/* go-1.qml go-2.qml go-drag.qml; do
+  [ -f "$SCRATCH/unified/$f" ] || continue
   "$ADB" -s "$SERIAL" push "$SCRATCH/unified/$f" "$PEN/unified/$f" </dev/null >/dev/null 2>&1 \
     || die "could not stage $f in the pen's RAM"
 done
