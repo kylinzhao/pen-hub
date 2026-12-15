@@ -503,7 +503,10 @@ pytest` gave 1,070 passed and two radio tests red in a full run that shared the 
 other pytest processes (load 5 to 6); with their file alone they gave 34 passed in 177 s. ruff
 and its formatter clean. The scan before the push found none of the key files' tokens in what
 would go (five tokens of the launch log matched, all file and property names); the largest file
-added is `tests/test_octave.py` at 50 KB.
+added is `tests/test_octave.py` at 50 KB. The push of 73 commits failed once with `HTTP 400`
+and `the remote end hung up unexpectedly` through the proxy, and went through with the pack
+sent whole over HTTP/1.1 (`-c http.postBuffer=1048576000 -c http.version=HTTP/1.1`): at
+12:27 `8b91914..8072949 poteto/next -> main`.
 
 The pen before: the trunk's `b0dbf43` with the music session's files on top (the recorder
 session had applied the trunk's `unified-1` at 11:44:43 and kept the music's three), and 53 of
