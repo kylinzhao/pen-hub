@@ -66,7 +66,6 @@ def c_string_define(source: str, name: str) -> str:
     [
         "CastleRoot.qml",
         "CastleHome.qml",
-        "CastleMusic.qml",
         "PenKit.js",
         "CapturePage.qml",
         "ChatPage.qml",
@@ -79,14 +78,35 @@ def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
     assert not ES6.search(read(name)), name
 
 
-def test_the_castle_opens_the_music_room_and_the_room_opens_the_four_plays():
-    home = read("CastleHome.qml")
-    assert 'PenSettings.pageStack.push(Qt.resolvedUrl("CastleMusic.qml"))' in home
-    pill = 'PenSettings.pageStack.push(Qt.resolvedUrl("CastleMusic.qml"))'
-    assert home.index(pill) > home.index("Repeater {"), "the pill is declared after the tiles"
+def home_functions(wanted):
+    """Functions of the castle home as JavaScript 5 text, to run outside QML."""
+    text = read("CastleHome.qml")
+    out = []
+    for function in wanted:
+        found = re.search(rf"\n    function {function}\([^)]*\) {{.*?\n    \}}\n", text, re.S)
+        assert found, function
+        out.append(found.group(0))
+    return "".join(out)
 
-    room = read("CastleMusic.qml")
-    pages = re.findall(r'\["(\w+\.qml)",\s+"([^"]+)"', room)
+
+def home_tables():
+    """The home's two tables as JavaScript text: its tiles and its plays."""
+    text = read("CastleHome.qml")
+    out = []
+    for name in ("tiles", "plays"):
+        found = re.search(rf"readonly property var {name}: (\[.*?\n    \])", text, re.S)
+        assert found, name
+        out.append(found.group(1))
+    return out
+
+
+def test_the_castle_home_has_two_pages_and_the_second_one_opens_the_four_plays():
+    """No room behind a pill: the owner asked for the plays on the home itself,
+    a page the fingers turn (2026-12-15)."""
+    home = read("CastleHome.qml")
+    assert not (UNIFIED / "CastleMusic.qml").exists()
+    assert 'text: "音乐"\n' not in home, "the 音乐 pill is gone"
+    pages = re.findall(r'\["(\w+\.qml)",\s+"([^"]+)"', home)
     assert [page for page, _ in pages] == [
         "TunerPage.qml",
         "OctaveHome.qml",
@@ -94,10 +114,120 @@ def test_the_castle_opens_the_music_room_and_the_room_opens_the_four_plays():
         "RadioPage.qml",
     ]
     assert [label for _, label in pages] == ["调音器", "音乐工具箱", "变声魔法", "城市电台"]
-    assert "PenSettings.pageStack.push(Qt.resolvedUrl(play[0]))" in room
-    assert "PenSettings.pageStack.pop()" in room
-    assert "property bool hideStockStatusBar: true" in room
-    assert "Timer" not in room, "nothing runs on its own at rest"
+    assert "readonly property int pageCount: 2" in home
+    assert "PenSettings.pageStack.push(Qt.resolvedUrl(home.plays[i][0]))" in home
+    # The second page's cards start one screen to the right of the first page.
+    assert "x: home.width + play[3]" in home
+    assert "x: -home.page * home.width + home.dragX" in home
+    assert "property bool hideStockStatusBar: true" in home
+    assert "Timer" not in home, "nothing runs on its own at rest"
+    # The pager and the recorder's pill take their own touches: they are declared
+    # with z: 1, and the area that takes a drag on the tiles is the last thing.
+    gesture = home.index("onPressed: home.press(mouse.x, mouse.y)")
+    assert home.rindex("z: 1") < gesture
+    assert home.index("onClicked: home.goTo(home.page + 1)") < gesture
+    assert (
+        home.index('onClicked: PenSettings.pageStack.push(Qt.resolvedUrl("RecorderPage.qml"))')
+        < gesture
+    )
+    # The drag's area is the last MouseArea of the file: nothing above it but z: 1.
+    assert home.rindex("MouseArea {") < gesture
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node to run the page's JavaScript")
+def test_a_tap_opens_a_tile_and_a_drag_turns_the_home_page():
+    tiles, plays = home_tables()
+    script = """
+var opened = []
+var Qt = { resolvedUrl: function(url) { return url } }
+var PenSettings = {
+    pageStack: {
+        push: function(page) { opened.push(String(page)) },
+        pushPage: function(page) { opened.push(page) }
+    },
+    page_dictionary_main: "page_dictionary_main", page_dialogue_trans: "page_dialogue_trans",
+    page_new_words_book: "page_new_words_book", page_history: "page_history",
+    page_sys_settings: "page_sys_settings" }
+var home = { pageCount: 2, page: 0, pressX: 0, dragX: 0, dragging: false, lit: "" }
+home.tiles = %s
+home.plays = %s
+%s
+home.tileAt = tileAt; home.press = press; home.move = move; home.release = release
+home.cancel = cancel; home.goTo = goTo; home.open = open
+function same(got, want, what) {
+    if (JSON.stringify(got) !== JSON.stringify(want))
+        throw new Error(what + ": " + JSON.stringify(got) + " is not " + JSON.stringify(want))
+}
+// A tap on the first page: the stock dictionary, then our chat page.
+home.press(60, 40); home.release(60, 40)
+same(opened, ["page_dictionary_main"], "a tap on 查词典")
+home.press(60, 100); home.release(60, 100)
+same(opened.slice(1), ["ChatPage.qml"], "a tap on AI 聊天")
+// A finger that moves less than 12 pixels is still a tap; one that moves more is a drag.
+home.press(200, 100); home.move(192, 100)
+same([home.dragging, home.lit], [false, "memo"], "8 pixels along: still a tap on 语音速记")
+home.move(170, 100)
+same([home.dragging, home.dragX, home.lit], [true, -30, ""],
+    "30 pixels along: a drag, and no tile lit")
+home.release(140, 100)
+same([home.page, home.dragging, home.dragX, opened.length], [1, false, 0, 2],
+    "60 pixels: the second page, nothing opened")
+// A drag too short to turn springs back.
+home.press(80, 60); home.move(50, 60); home.release(52, 60)
+same(home.page, 1, "28 pixels back does not turn")
+// A tap on the second page opens a play.
+home.press(80, 60); home.release(80, 60)
+same(opened.slice(2), ["TunerPage.qml"], "a tap on 调音器")
+home.press(240, 60); home.release(240, 60)
+same(opened.slice(3), ["OctaveHome.qml"], "a tap on 音乐工具箱")
+// Past the last page a drag meets resistance: a third of its way.
+home.press(200, 100); home.move(140, 100)
+same([home.dragging, Math.round(home.dragX)], [true, -20], "resistance at the end")
+home.release(100, 100)
+same(home.page, 1, "nothing past the last page")
+// Back to the first page.
+home.press(80, 60); home.move(110, 60); home.release(150, 60)
+same(home.page, 0, "a drag to the right turns back")
+home.press(100, 100); home.move(130, 100)
+same(Math.round(home.dragX), 10, "resistance before the first page")
+home.cancel()
+same([home.dragging, home.dragX, home.lit], [false, 0, ""], "a cancelled touch leaves nothing")
+// A dot can only name a page there is.
+same([home.goTo(5), home.page], [undefined, 1], "the fifth page is the second")
+same([home.goTo(-1), home.page], [undefined, 0], "before the first is the first")
+// On the second page, between the cards, there is nothing to open.
+home.goTo(1); var before = opened.length
+same(home.tileAt(160, 70), "", "the gap between the cards")
+home.press(160, 70); home.release(160, 70)
+same(opened.length, before, "a tap on the gap opens nothing")
+"""
+    done = subprocess.run(
+        [
+            "node",
+            "-e",
+            script
+            % (
+                tiles,
+                plays,
+                home_functions(
+                    (
+                        "tileAt",
+                        "press",
+                        "move",
+                        "release",
+                        "cancel",
+                        "goTo",
+                        "open",
+                    )
+                ),
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert done.stdout == ""
 
 
 def test_the_root_is_the_stock_main_with_the_castle_first():

@@ -11,7 +11,6 @@ radio_watch.sh | /userdata/vibewand/unified/radio_watch.sh | 755
 tuner_once.sh | /userdata/vibewand/unified/tuner_once.sh | 755
 voicefx_once.sh | /userdata/vibewand/unified/voicefx_once.sh | 755
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
-CastleMusic.qml | /userdata/vibewand/unified/CastleMusic.qml | 644
 ChordPage.qml | /userdata/vibewand/unified/ChordPage.qml | 644
 OctaveBeatPage.qml | /userdata/vibewand/unified/OctaveBeatPage.qml | 644
 OctaveChordPage.qml | /userdata/vibewand/unified/OctaveChordPage.qml | 644

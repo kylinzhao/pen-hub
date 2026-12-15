@@ -357,8 +357,9 @@ Four plays of the FoloToy “AI Passport” community, re-implemented for the pe
 with original names and art: a tuner, a city radio, a voice changer and the
 OCTAVE music toolbox. `docs/research/plays/` holds a design for each, the
 station directory, and `contract.md`, which fixes what they share. The castle
-home has a small 音乐 pill into `CastleMusic.qml`, the music room, which opens
-the four as pages on the same stack.
+home has two pages: the first holds the castle's nine tiles, the second the
+four plays, each opened as a page on the same stack. A drag along the tiles
+turns the page, and so does the pager at the top (back, two dots, forward).
 
 `pen-unified/pentools/` is their engine: one program, built for the pen like
 the hook is (Apple clang with no target headers, rust-lld, `-Oz`, stripped, 43.5

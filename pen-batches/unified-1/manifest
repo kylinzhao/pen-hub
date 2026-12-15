@@ -24,7 +24,6 @@ voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
 voicefx_once.sh | /userdata/vibewand/unified/voicefx_once.sh | 755
 CapturePage.qml | /userdata/vibewand/unified/CapturePage.qml | 644
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
-CastleMusic.qml | /userdata/vibewand/unified/CastleMusic.qml | 644
 CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
 ChatPage.qml | /userdata/vibewand/unified/ChatPage.qml | 644
 ChordPage.qml | /userdata/vibewand/unified/ChordPage.qml | 644

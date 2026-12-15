@@ -14,7 +14,7 @@ state files have, so that four people can build the four plays at once.
 | `pentools` | The audio engine, one static aarch64 program (sources `pen-unified/pentools/`) |
 | `pen_cmd.sh` | The dispatcher: `POST /<verb>` runs `pen_cmd.sh <verb>` |
 | `<play>_once.sh`, `radio_*.sh` | One helper per play, called by the dispatcher |
-| `*.qml`, `PenKit.js` | The pages; `CastleRoot.qml` → `CastleHome.qml` → `CastleMusic.qml` → a play |
+| `*.qml`, `PenKit.js` | The pages; `CastleRoot.qml` → `CastleHome.qml` (two pages: the castle's tiles, then the four plays) → a play |
 | `data/*.json` | Tables: chords, fret voicings |
 | `radio-stations.json`, `audio.cfg` | The station directory; the rate (`rate=16000`) every helper plays and records at |
 | `$W` = `/tmp/vibewand-pen-cmd` (RAM) | `<name>.json` state files, `<name>.cfg` control files, `<name>.pid`, `<name>.log`, and the hook's `<verb>.in` request bodies |
@@ -98,7 +98,7 @@ for the last 30 ms of one. A page shows "--" until then.
   onTriggered: Kit.readState(name, function(frame) { ... }) }`, at most 12 a
   second. Nothing runs at rest: a Timer that is not needed is stopped.
 - The GPU is weak: animate transforms and opacity of few items only.
-- The entry pages, opened by `CastleMusic.qml`: `TunerPage.qml`,
+- The entry pages, opened by the castle home's second page: `TunerPage.qml`,
   `OctaveHome.qml`, `VoiceFxPage.qml`, `RadioPage.qml`. Each accepts an
   optional `startMode` (string) property so another page can open it on a
   tool (`"tune"`, `"beat"`, ...).
@@ -169,7 +169,7 @@ as names (`C4,E4,G4`, `A#2`, `Bb3`); `a4=` moves them all.
 | Owner | Files |
 | --- | --- |
 | The engine | `pen-unified/pentools/` and `tests/test_pentools.py` |
-| The castle | `CastleRoot.qml`, `CastleHome.qml`, `CastleMusic.qml`, `PenKit.js`, `qt_load_hook.c`, the existing cases of `pen_cmd.sh`, `pen-batches/unified-1/` |
+| The castle | `CastleRoot.qml`, `CastleHome.qml`, `PenKit.js`, `qt_load_hook.c`, the existing cases of `pen_cmd.sh`, `pen-batches/unified-1/` |
 | The tuner | `TunerPage.qml`, `ChordPage.qml`, `data/chords.json`, `tuner_once.sh`, `tests/test_tuner.py` |
 | The voice changer | `VoiceFxPage.qml`, `voicefx_once.sh`, `tests/test_voicefx.py` |
 | The radio | `RadioPage.qml`, `RadioCityPage.qml`, `radio_*.sh`, `radio-stations.json`, `tests/test_radio.py` |

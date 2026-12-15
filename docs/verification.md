@@ -366,6 +366,27 @@ the speech stay). After the hook changes the stock app must be restarted to load
 pid of `/oem/bin/dicpen`; the wrapper starts it again in under a second (pid 2395 → 1387 →
 12011), and `stock_dicpen.log` shows `[pen-hub preload] pen server listening on 127.0.0.1:18791`.
 
+**The home's second page (2026-12-15, after 11:00).** The owner's word: no separate 音乐
+entry; the home itself turns pages, and the four plays stand on it. `CastleHome.qml` now holds
+two pages under one status strip: the castle's nine tiles, then the four plays in their cards.
+One area takes every touch that reaches the tiles: a finger that moves less than 12 pixels is
+a tap on the tile under it, one that moves more carries the pages and lets go after 40 turns
+the page, and past the first or the last page it meets a third of its way. A pager at the top
+(back, two dots, forward) does the same with a tap. `CastleMusic.qml` is gone from the branch.
+`tests/test_unified.py` runs the home's `press`, `move`, `release`, `cancel`, `goTo` and `open`
+under Node against a stock page stack that records (a tap opens the tile, the thresholds hold,
+resistance at both ends, the gap between two cards opens nothing) and checks that the pager
+and the recorder's pill lie above the area of the drag. On this Mac the three states rendered
+off screen with Qt 6 and its own fonts: page one, page two, and a drag 80 pixels along.
+
+**Not on the pen yet.** At 11:09 the pen was off the cable (no USB device on adb; the home
+network not reachable from this Mac), so the new home was not applied, not rendered by the
+pen's Qt 5.9.4, and not touched. The pen's flash still carries the 音乐 pill and
+`CastleMusic.qml` from the 08:13 apply. When the pen is back: `tools/pen_batch.sh check
+music-1`, `apply music-1` (35 files now; the old `CastleMusic.qml` on the pen is nobody's
+then and goes), kill `/oem/bin/dicpen` so the home is loaded again, and the off-screen
+harness on the home's two pages.
+
 **What the other sessions should know.** The trunk (73056dd) does not hold the music room: an
 `unified-1` applied from a branch without `poteto/music-tools` merged in would take the 音乐
 pill, the play lines and `GET /state` off the pen again, as it took the recorder's pill off at
