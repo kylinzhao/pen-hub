@@ -66,7 +66,10 @@ kind="${1:-voice-ask}"
 
 case "$kind" in
     voice-start)
-        killall -q arecord 2>/dev/null
+        if [ -f "$REC_PID" ]; then     # only this page's own arecord: the recorder has one too
+            kill "$(cat "$REC_PID" 2>/dev/null)" 2>/dev/null
+            rm -f "$REC_PID"
+        fi
         sh "$UNIFIED/stop_speech.sh"
         rm -f "$WAV"
         arecord -q -D default -f S16_LE -r 16000 -c 1 -d 12 "$WAV" >/dev/null 2>&1 </dev/null &
@@ -81,7 +84,6 @@ if [ -f "$REC_PID" ]; then
     kill "$(cat "$REC_PID" 2>/dev/null)" 2>/dev/null
     rm -f "$REC_PID"
 fi
-killall -q arecord 2>/dev/null
 sleep 0.3
 if [ ! -s "$WAV" ] || [ "$(wc -c <"$WAV" | tr -d ' ')" -lt 5200 ]; then
     rm -f "$WAV"

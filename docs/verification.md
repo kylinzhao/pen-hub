@@ -163,7 +163,7 @@ to write should first look at what is on the pen.
 **Still open.** A spoken question answered by a brain away from home (the GLM cap lifts at 10:50:53 on
 2026-12-15), and any of it by hand on the pen.
 
-## The recorder (RA1 to RA4, 2026-12-14 21:45 to 2026-12-15 01:05)
+## The recorder (RA1 to RA4, 2026-12-14 21:45 to 2026-12-15 06:51)
 
 The requirements are in `brief.md` section 10, the design and the numbers behind it in
 `docs/research/recorder.md`. Everything here ran on the real pen `47834a6b4c257c36` over its USB
@@ -171,9 +171,9 @@ cable, with the launch session sharing the pen that night: every run waited for 
 
 | # | Requirement | State | What holds now / what is still needed by hand |
 | --- | --- | --- | --- |
-| RA1 | Record on the pen | PARTIAL (the helper records from flash through the hook; the page has not been tapped) | From flash, 01:02:46: `rec-start` through `127.0.0.1:18791`, nine seconds later `rec` true with `arecord` and `lame` alive, `rec-stop` answered `dur 9, bytes 33408`, and `index.tsv` holds the line. Still needed: a tap on 录音 on the pen, a recording made by touch, a photograph of the page. |
-| RA2 | Off over the cable | VERIFIED from the real pen (the page in a browser not looked at) | 01:03: `python -m pen_hub.recorder_usb` on the Mac listed the two recordings on the pen, sent both whole with the Mac's sha256 equal to the pen's, answered a Range with 206 and the right hundred bytes, and deleted one on the pen. |
-| RA3 | Off over the phone's Wi-Fi | PARTIAL (the server serves from flash on the pen's own address; no phone has asked yet) | 01:03 to 01:04: `rec-share-on` gave `http://192.168.179.137/305953/`; from the pen itself the list, the file, a range and the page all answered. Still needed: the owner's phone on the address the page shows, and how long one recording takes over the air. |
+| RA1 | Record on the pen | PARTIAL (the helper records from flash through the hook; the pill's tap is fixed by reading and not yet tried by a finger) | From flash, 01:02:46 and again 06:45:38: `rec-start` through `127.0.0.1:18791`, `rec` true seconds later with `arecord` and `lame` alive, `rec-stop` answered the length and the bytes, and `index.tsv` holds the line. The review found that the 录音 pill could not be tapped (the 查词典 tile took it); it is lifted since 06:49:55 on the pen. Still needed: a tap on 录音 on the pen, a recording made by touch, a photograph of the page. |
+| RA2 | Off over the cable | VERIFIED from the real pen (the page in a browser not looked at) | 01:03 and again 06:52 with the final code: `python -m pen_hub.recorder_usb` on the Mac listed the pen's recordings, sent three whole with the Mac's sha256 equal to the pen's, answered a Range with 206 and the right hundred bytes, refused another name in `Host` with 403, and deleted two on the pen. |
+| RA3 | Off over the phone's Wi-Fi | PARTIAL (the server serves from flash on the pen's own address; no phone has asked yet) | 01:03 to 01:04 and again 06:45 and 06:50: `rec-share-on` gave an address on `192.168.179.137`; from the pen itself the list, the file, a range, a HEAD and the page answered, a wrong token got 404, and the thirteenth connection was closed while twelve were held. Still needed: the owner's phone on the address the page shows, and how long one recording takes over the air. |
 | RA4 | Bluetooth weighed | DONE (a conclusion, not a build) | `docs/research/recorder.md` section 6: BR/EDR only on a 1.5 Mbaud UART, no way for an iPhone, an app needed on Android; the hotspot is the road taken. |
 
 **What the pen offered, read before anything was built (21:45 to 22:25 on 2026-12-14).** The USB
@@ -231,9 +231,108 @@ bytes, sha256 equal to the pen's), `Range: bytes=10-19` (206) and the page (200,
 `text/html; charset=utf-8`) answered. A wrong token got 404 one second later. `rec-share-off`
 closed the port.
 
-`uv run pytest` on `poteto/recorder`: **752 passed** at 01:11 on 2026-12-15, the 539 of trunk `f99e451`
-and 213 more for the recorder (the helper, the bridge, the pen's server on the Mac build, and the one
-contract against both). `uv run ruff check` and `ruff format --check`: clean.
+**A second read of the whole diff (a review by another agent, 05:55 to 06:20) found ten defects; all
+ten are fixed in `99424f6`.** The first would have stopped the owner at the first tap: the 录音 pill
+sat inside the 查词典 tile's area, and in QML the later sibling takes the tap, so 录音 opened the
+dictionary. The others: the chat and memo pages stopped every `arecord` on the pen, which ended a
+recording without a word; a list on the computer did not show a recording the pen had died inside
+until the page on the pen was opened once; `rec-start` answered `ok` for an `arecord` that could not
+have the microphone; a stop tapped right after a recording ended by itself was answered
+`not_recording`; a start could be tidied away by a delete in the first milliseconds; a transfer
+nobody read held one of the twelve places; the token came from the clock and the pid; the bridge
+answered any `Host`; and one byte was read past a string literal. A bridge that served a stale block
+when a cut failed was found and fixed before that (`92cbeca`), and a stale pid file could no longer
+stop a server (`c0298d1`, which also made the helper tell its own processes from a reused pid).
+
+**One of them was measured, not argued.** A transfer nobody reads: on the Mac build, with the
+socket's send timeout at thirty seconds, the child was still there at 60; with a poll before each
+blocking write, the same (a socket that can take two kilobytes is writable, and a blocking write of
+thirty-two waits for all of them). With the socket made non-blocking for the transfer and a deadline
+of thirty seconds without a byte taken, the child gave up after 35.7 s, a ping was answered while it
+was held, and the server then left by its idle rule. `tests/test_share_httpd.py` builds the wait at
+two seconds and holds the server to it.
+
+**Two sessions on one pen (06:00 to 06:50).** The hardened `recorder-1` was applied at 06:00:51 and
+the reviewed one at 06:44:26. Seventeen seconds after the second, the launch session applied its own
+`unified-1` (from `poteto/integration` at `807ae66`: its speech work, and the recorder's files as of
+`92cbeca`, a merge of this branch from before the review). For those seventeen seconds my whole batch
+had put six of that session's files back to trunk's; its apply restored them and put the recorder's
+five back to before the review. `recorder-2` now holds the recorder's five files alone
+(`recorder_once.sh`, `sharehttpd`, `RecorderPage.qml`, `CastleHome.qml`, `voice_once.sh`); `pen_cmd.sh`
+is not among them because that session's copy already hands `rec-*` to the helper. It was applied at
+06:49:55 with that session's nine files checked unchanged before and after. Its RAM pre-flight, at
+06:48:53, recorded three seconds (15,408 bytes), found the pill lifted and the dispatcher's line, and
+had the server answer on the loopback. Rollback, which touches nothing else:
+`tools/pen_batch.sh rollback recorder-2`. Until that session merges this branch again, its next
+`unified-1` puts the recorder's files on the pen back to `92cbeca`.
+
+**The branch brought up to trunk (07:00 to 07:06).** Trunk `73056dd` was merged into
+`poteto/recorder`: one conflict, `pen-unified/voice_once.sh`, where trunk stops the streamed speech
+with `stop_speech.sh` and this branch stops only its own `arecord` in place of `killall`; both kept.
+The batches were refilled from the merged sources, so `unified-1` on this branch is now trunk's
+twenty-one entries with the recorder's five at their newest. `recorder-2` was applied again at
+07:05:06 from it: four files unchanged, `voice_once.sh` on the pen now `67bce4937da6`, with
+`stop_speech.sh` called and no `killall -q arecord`; the other session's eight files checked
+unchanged. The pen holds trunk's `unified-1` and the recorder's five, and this branch holds trunk,
+so merging it again brings only its own commits.
+
+**With the final code on the pen.** 06:45:38 through the hook: `rec-start`, five seconds later `rec`
+true, `rec-stop` `dur 5, bytes 18288`. 06:50, from the pen itself to `http://192.168.179.137/35798775/`
+(the token now out of `/dev/urandom`): `api/ping` 200, the file 200 with 18,288 bytes and the pen's
+own sha256, and at 06:45: a range 206 with the right bytes, a HEAD 200, the page 200, an unknown path
+404, the thirteenth connection closed while twelve wrong tokens were held and the right one answered
+200 once they were gone, and port 80 closed after `rec-share-off`. 06:52 over the cable with the
+final bridge: three files in 0.17 to 0.22 s, all three sha256 equal to the pen's; `Host:
+recorder.example` 403; two deletions. The stock app was restarted twice for the pages (06:44, 06:49)
+and its log shows the hook listening and no QML error. One sample is left on the pen for the owner,
+`20261215T010246.mp3`, 9 s.
+
+**Not explained.** Between 06:03 and 06:07 `rec-share-on` answered `no_server` three times, from adb and
+through the hook, while the launch session was testing speech on the pen. By 06:08 it answered again,
+and nothing since, not under eight busy loops. The helper now waits for its server by the clock (five
+seconds) and knows it by name when the pid file is lost; whether either was the cause is not known.
+
+`uv run pytest` on `poteto/recorder`: 752 passed at 01:11, 757 after the first hardening, 772 with
+the review's fixes, 773 with `recorder-2` (07:00 on 2026-12-15), 778 with trunk `73056dd` merged
+in (07:03). `uv run ruff check` and `ruff format --check`: clean each time.
+
+**In the trunk, and the pen reinstalled from it (10:56 to 11:48 on 2026-12-15).** On the owner's
+word (“合回主线，之后把新系统重新安装到笔内”) `poteto/recorder` was fast-forwarded into
+`poteto/next` and `poteto/integration`, which both stood at `73056dd`, the branch's merge base: no
+conflict, no new commit, both at `b0dbf43`. On that trunk `uv run pytest` gave 778 passed in 402 s,
+and `ruff check` and `ruff format --check` were clean. The scan before the push found none of the
+four keys' first twelve characters in `git diff origin/main..poteto/next` (34 files, the largest
+43.7 KB); the push at 11:05 was `73056dd..b0dbf43 poteto/next -> main`. GitHub's
+`poteto/integration` stays at `931e832`. A `unified-1` from the trunk or from `poteto/integration`
+now carries the recorder's newest files; `recorder-2` is for a pen that holds an older `unified-1`.
+
+The pen had left the cable between 10:59 and 11:08, after someone used it from 10:51 on (the music
+pages, AI 聊天 at 10:54, 识图朗读 at 10:57), and was back at 11:36:40. By then the music session had
+applied its batch again, at 11:40:08 (`poteto/music-tools` `5bec8aa`: a home of two pages with the
+plays on the second), and had restarted the stock app at 11:41. Three of its files are also the
+trunk's to write: `CastleHome.qml`, `pen_cmd.sh` and `libqthook.so`. Their dispatcher and hook
+carry the trunk's content plus the music room's own (compared line by line at `4a55aa7`, and
+`5bec8aa` leaves them as they were); the home at `4a55aa7` was the trunk's plus the 音乐 pill, and
+its rewrite in `5bec8aa` keeps the nine tiles and the 录音 pill with `z: 1`. So the trunk's
+`unified-1` went on with those three kept. 11:44:21: the three copied into the pen's RAM. 11:44:21
+to 11:44:40: the trunk's pre-flight in RAM, the syntax of nine scripts, two ELF files, a
+three-second recording of 15,408 bytes, and the share server answering on the loopback and on
+`http://192.168.179.137/20877788/`. 11:44:43: `apply unified-1` from `b0dbf43`, 21 files verified.
+11:44:47: the three put back, each only after its hash was found to be what the trunk's batch had
+just written. Before the write 18 of the trunk's 21 paths already held the trunk's bytes and the
+other three the music session's; after it all 21 are byte for byte as before, and so are the 54
+files under `unified/` without the QML cache. The stock app was restarted at 11:46:19 (25844 →
+32255) after ninety seconds in which nobody touched the pen: the castle loaded (`CastleRoot.qmlc`
+11:46:27, `CastleHome.qmlc` 11:46:28) and the log shows no QML error.
+
+Through the hook from flash, 11:47: `rec-start`, `rec` true at three seconds, `rec-stop` `dur 3,
+bytes 15408`; `rec-share-on` `http://192.168.179.137/27164536/`, `api/ping` ok, a file 200 with the
+pen's own sha256, `rec-share-off`, port 80 closed; `rec-delete` with the bare id (the hook hands the
+body to the helper; `id=` is the share API's form, and the helper refuses it as `unknown_id`)
+removed the test recording and left the owner's `20261215T010246.mp3`. The music room answers:
+`radio-state`, `vfx-state`, `GET /state/radio` 404. The pen holds the trunk's `unified-1` under the
+music session's three shared files and its thirty-two others. The backups are the first ones, from
+06:44 and 07:50; as no byte changed, there is nothing to roll back to.
 
 ## The server (R8, server half + live checks)
 
@@ -312,7 +411,7 @@ and what was found on the way:
 | The radio, a transport stream | VERIFIED IN RAM | `radio-start nat-01` (中国之声): playing after 1.9 s, the scope sees sound (`"on":1,"f":120.00…`), `radio-stop` leaves nothing |
 | The radio, bare AAC | VERIFIED IN RAM | `radio-start sh-04` (动感101): playing after 2.0 s (`"rms":0.2630`), stop leaves nothing |
 | `GET /state` and the stock app under a 12 Hz poll | VERIFIED ON FLASH | 07:59, with the stock app restarted on the new hook (pid 12011): 200 reads of `/state/tuner` at 12 Hz while the meter ran, p50 1.9 ms, p95 2.7 ms, max 6.9 ms (the contract asks for p95 under 30 ms); a read of a name that has no file is 404 with `no_state`; the stock app took 12.9 % of a core under the poll (about 17 % idle before), the meter's `pentools` 25 % |
-| The pages on the pen | RENDERED OFF SCREEN, NOT TOUCHED | 08:04: the pen's own `qmlscene` (Qt 5.9.4, software renderer, off screen) loaded all 17 music pages beside stubs for the stock app's singletons, with the pen's font: every one made a 320×170 picture (`docs/evidence/2026-12-15T0810-music-pages-{1..6}.png`, four pages to a sheet). What it found: the hold page called `setLineDash`, which the Qt 5.9 canvas does not have (the target line is dashed by hand now); the range page said `undefined 个半音` before a test (now `--`); the settings page's help ran off its box (two lines now). What it cannot show: a tap, the stock page stack, and the stock app's own rendering on the GPU |
+| The pages on the pen | RENDERED OFF SCREEN, NOT TOUCHED | 08:04: the pen's own `qmlscene` (Qt 5.9.4, software renderer, off screen) loaded all 17 music pages beside stubs for the stock app's singletons, with the pen's font: every one made a 320×170 picture (`docs/evidence/2026-12-15T0810-music-<page>.png`, one a page). What it found: the hold page called `setLineDash`, which the Qt 5.9 canvas does not have (the target line is dashed by hand now); the range page said `undefined 个半音` before a test (now `--`); the settings page's help ran off its box (two lines now). What it cannot show: a tap, the stock page stack, and the stock app's own rendering on the GPU |
 
 **Why the radio took the morning.** Three things, each found on the pen and nowhere else:
 1. `audioresample` refuses `format=S16_LE`; the name is `S16LE` (06:02).
@@ -387,15 +486,50 @@ at 07:08; the radio took 3.7 s and 7.1 s to play, 1.9 and 2.0 at 07:39). `music-
 with 35 files, each verified; `CastleMusic.qml`, left by the 07:50 apply and nobody's now, was
 removed by hand; the stock app was restarted (pid 10363 to 25844) and its hook answers. The
 pen's own Qt 5.9.4 rendered the two pages and a drag 80 pixels along off screen without one
-message (`docs/evidence/2026-12-15T1145-home-two-pages.png`: page one with the pager between the
+message (`docs/evidence/2026-12-15T1145-home-page1.png`, `-page2.png` and `-drag.png`: page one with the pager between the
 recorder's pill and the clock, page two, and the drag). Not done by a human: a swipe on the real
 screen, a tap on the pager or a dot, the stock page stack coming back to the page shown.
 
-**What the other sessions should know.** The trunk (73056dd) does not hold the music room: an
-`unified-1` applied from a branch without `poteto/music-tools` merged in would take the 音乐
-pill, the play lines and `GET /state` off the pen again, as it took the recorder's pill off at
-06:44. `poteto/music-tools` holds the trunk, the recorder's lift of its pill and the music room;
-merging it into the trunk makes one castle of the three.
+**In the trunk, and the pen reinstalled from it (12:00 to 12:19 on 2026-12-15).** On the owner's
+word (“我需要笔上是主干，把所有没合并的已完成的功能都合入主干”) `poteto/music-tools` was
+merged into `poteto/next` (`50553ee`), the one feature branch that was not in the trunk;
+`git branch --no-merged poteto/next` had listed it and the four play branches it carries, and
+every other branch was in the trunk already. One conflict, `README.md`: both sections kept.
+The merge took the trunk's newer `voice_once.sh` and `recorder_once.sh` and the music's
+`CastleHome.qml`, `pen_cmd.sh` and `libqthook.so`; the four batches were filled again from the
+trunk (`unified-1` 53 lines, `recorder-1`, `recorder-2`, `music-1` 35). The evidence of the
+pages is twenty pictures now, one a page, in place of six large sheets. On the trunk `uv run
+pytest` gave 1,070 passed and two radio tests red in a full run that shared the Mac with four
+other pytest processes (load 5 to 6); with their file alone they gave 34 passed in 177 s. ruff
+and its formatter clean. The scan before the push found none of the key files' tokens in what
+would go (five tokens of the launch log matched, all file and property names); the largest file
+added is `tests/test_octave.py` at 50 KB. The push of 73 commits failed once with `HTTP 400`
+and `the remote end hung up unexpectedly` through the proxy, and went through with the pack
+sent whole over HTTP/1.1 (`-c http.postBuffer=1048576000 -c http.version=HTTP/1.1`): at
+about 12:21 `8b91914..8072949 poteto/next -> main`, and the note of it as `82dbe04`.
+
+The pen before: the trunk's `b0dbf43` with the music session's files on top (the recorder
+session had applied the trunk's `unified-1` at 11:44:43 and kept the music's three), and 53 of
+the 53 paths of the trunk's new batch already byte for byte as the trunk had them. No other
+adb client; the newest directory under `/userdata/vibewand/pen-hub-bak/` still `music-1` of
+07:57; nothing sounding. 12:17: the trunk's pre-flight from RAM, all of it (the syntax of
+eighteen scripts, three binaries, the recorder's three-second recording of 15,408 bytes and
+the share server on the loopback and on `http://192.168.179.137/46175396/`, the engine, the
+tuner, the voice changer with the microphone hearing the speaker at 0.003, OCTAVE's metronome
+and settings, the radio at 1.9 s for 中国之声 and 1.9 s for 动感101, nothing left running). A
+first attempt had stopped before its first line and was run again; the two that followed
+passed. 12:18:26: `apply unified-1` from the trunk, 53 files verified, backups kept from the
+first day under `unified-1`. After it 53 of 53 are the trunk's bytes, and besides them only
+`PenKit.jsc` (Qt's cache), `radio-prefs.json` and `radio-recent.json` (the radio's own, written
+when it was used). The stock app (pid 32255, since 11:46) was not restarted: nothing it loads
+had changed. Through the hook: `health`, `tuner-start` and a state frame at 0.60 s, `tuner-stop`,
+`rec-state`, `radio-state`, an unknown verb refused; no QML error in the log.
+
+**What the other sessions should know.** Since `50553ee` the trunk holds the music plays, and
+`poteto/integration` does not (it stands at `b0dbf43`): a `unified-1` applied from
+`poteto/integration`, or from any branch cut before `50553ee`, would take the home's second
+page, the play lines and `GET /state` off the pen again, as one took the recorder's pill off at
+06:44. Merge the trunk into the branch first, or apply from the trunk.
 
 **Still not seen by a human.** A tap on any page; the stock page stack pushing and popping the
 music pages; the stock app's GPU rendering of them; the sound as heard (that the microphone

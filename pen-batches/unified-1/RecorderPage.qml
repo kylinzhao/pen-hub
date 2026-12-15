@@ -17,6 +17,7 @@ Item {
 
     property bool busy: false
     property bool recording: false
+    property bool stopping: false
     property int sec: 0
     property int count: 0
     property int totalBytes: 0
@@ -61,6 +62,8 @@ Item {
     function showState(data) {
         if (!data || !data.ok)
             return
+        if (recorder.recording && data.rec !== true && !recorder.stopping)
+            recorder.notice = "录音停了，已经存下"
         recorder.recording = data.rec === true
         recorder.sec = data.sec
         recorder.count = data.count
@@ -186,10 +189,14 @@ Item {
             onClicked: {
                 recorder.busy = true
                 recorder.notice = ""
+                recorder.stopping = recorder.recording
                 recorder.call(recorder.recording ? "rec-stop" : "rec-start", function(status, data) {
                     recorder.busy = false
+                    recorder.stopping = false
                     if (data && data.error === "low_space")
                         recorder.notice = "笔快满了，先把录音传到手机或电脑，再删掉几条"
+                    else if (data && data.error === "no_mic")
+                        recorder.notice = "麦克风正被别的功能用着，关掉它再按一次"
                     else if (status !== 200 || !data || !data.ok)
                         recorder.notice = "没有成功，请再按一次"
                     else

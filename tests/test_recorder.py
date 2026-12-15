@@ -69,6 +69,9 @@ echo "/dev/x 1000 10 $(cat "$STUB_DIR/free.kb" 2>/dev/null || echo 409600) /rec"
 exit 0
 """,
     "iw": WARM + 'echo "iw $*" >>"$STUB_DIR/calls.log"\n',
+    # pidof, the way BusyBox names a program: every process whose name is the
+    # stub's (the stub's own path ends in it).
+    "pidof": WARM + 'pgrep -f "$(dirname "$0")/$1" || true\n',
     "sharehttpd": WARM
     + """echo "sharehttpd $*" >>"$STUB_DIR/calls.log"
 echo $$ >"$STUB_DIR/sharehttpd.pid"
@@ -114,6 +117,7 @@ class Pen:
             "DF": str(stubs / "df"),
             "IPCMD": str(stubs / "ip"),
             "IW": str(stubs / "iw"),
+            "PIDOF": str(stubs / "pidof"),
             "SHAREHTTPD": str(stubs / "sharehttpd"),
         }
 
@@ -182,6 +186,21 @@ class Pen:
         assert self.wait_until(lambda: parts and parts[0].stat().st_size == len(SOUND)), (
             "no sound arrived"
         )
+
+    def wait_for_sound_gone(self) -> None:
+        """lame has written the file: the recording is on disk, whole."""
+        assert self.wait_until(lambda: not list(self.rec.glob("*.part"))), "lame never finished"
+
+    def wait_for_line(self, ident: str) -> tuple[str, ...]:
+        """The recording's line in the table. It comes with the first call of the helper
+        after the recording has ended and lame has written the file."""
+
+        def filed() -> bool:
+            self.state()
+            return any(line[0] == ident for line in self.index())
+
+        assert self.wait_until(filed)
+        return [line for line in self.index() if line[0] == ident][0]
 
     def stub_pid(self, stub: str) -> int:
         return int((self.knobs / f"{stub}.pid").read_text())
@@ -282,9 +301,9 @@ def test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed(pen):
     time.sleep(2.1)
     running = pen.state()
     assert running["rec"] is True
-    # It counts from the start: a second has passed on any Mac, and never more
-    # seconds than the clock did.
-    assert 1 <= running["sec"] <= time.monotonic() - began, running
+    # It counts whole seconds of the clock from the start: at least one has
+    # passed, and never more than the time that went by, round to round.
+    assert 1 <= running["sec"] <= time.monotonic() - began + 1, running
     assert (running["count"], running["bytes"]) == (0, 0), "the running one is not filed yet"
 
     pen.stop()
@@ -293,16 +312,16 @@ def test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed(pen):
 
 
 def test_a_recording_that_died_by_itself_is_filed_and_forgotten(pen):
-    # Another page takes the microphone with `killall arecord`.
+    # Something else killed the arecord: a crash, a kill by hand.
     started = pen.start()
     pen.wait_for_sound()
     time.sleep(1.2)
     os.kill(pen.stub_pid("arecord"), signal.SIGTERM)
 
-    assert pen.wait_until(lambda: not pen.state()["rec"]), "still said to be recording"
+    line = pen.wait_for_line(started["id"])
 
-    assert [line[:2] for line in pen.index()] == [(started["id"], f"{started['id']}.mp3")]
-    assert int(pen.index()[0][3]) >= 1
+    assert line[:2] == (started["id"], f"{started['id']}.mp3")
+    assert int(line[3]) >= 1
     assert pen.state()["count"] == 1, "filed once"
     assert pen.start()["ok"] is True, "the pen records again"
 
@@ -342,6 +361,45 @@ def test_a_stale_pid_that_another_process_owns_now_is_not_ours_and_is_left_alone
         bystander.wait()
 
 
+def test_a_microphone_that_cannot_be_opened_is_said_so_and_not_covered_by_an_ok(pen):
+    # A chat or a memo is recording: the pen has one microphone, and arecord
+    # exits at once when it cannot have it.
+    dead = pen.knobs / "arecord-busy"
+    dead.write_text(
+        '#!/bin/sh\nmkdir -p "$PROC/$$"\nprintf "%s\\0-q\\0" "$0" >"$PROC/$$/cmdline"\nexit 1\n'
+    )
+    dead.chmod(0o755)
+
+    started = pen.run("rec-start", env={"ARECORD": str(dead)})
+
+    assert started == {"ok": False, "error": "no_mic"}
+    assert pen.state()["rec"] is False
+    assert sorted(path.name for path in pen.rec.iterdir()) == ["index.tsv"], "nothing is left of it"
+
+
+def test_a_stop_tapped_right_after_the_recording_ended_by_itself_says_it_is_kept(pen):
+    started = pen.start()
+    pen.wait_for_sound()
+    time.sleep(1.2)
+    os.kill(pen.stub_pid("arecord"), signal.SIGTERM)
+    pen.wait_for_sound_gone()
+
+    stopped = pen.stop()
+
+    assert stopped["ok"] is True and stopped["id"] == started["id"]
+    assert stopped["dur"] >= 1
+    assert (pen.rec / f"{started['id']}.mp3").read_bytes() == SOUND
+    assert len(pen.index()) == 1
+
+
+def test_the_voice_pages_no_longer_stop_every_arecord_on_the_pen():
+    # They used to. That ended a recording of the recorder without a word.
+    voice = (UNIFIED / "voice_once.sh").read_text(encoding="utf-8")
+
+    assert "killall -q arecord" not in voice
+    assert 'kill "$(cat "$REC_PID" 2>/dev/null)"' in voice
+
+
 def test_no_recording_starts_under_20_mb_left(pen):
     pen.set_room(20479)
 
@@ -358,7 +416,7 @@ def test_a_recording_ends_by_itself_when_the_room_runs_out(pen):
     pen.set_room(20479)
 
     assert pen.wait_until(lambda: not pen.state()["rec"]), "kept recording with no room"
-    assert [line[0] for line in pen.index()] == [started["id"]], "what was heard is kept"
+    assert pen.wait_for_line(started["id"])[0] == started["id"], "what was heard is kept"
 
     pen.set_room(20479)
     assert pen.start() == {"ok": False, "error": "low_space"}, "the next one waits for room"
@@ -492,6 +550,25 @@ def test_a_new_address_restarts_the_server_with_a_new_token(pen):
     assert len(pen.calls("sharehttpd")) == 2
 
 
+def test_a_server_whose_pid_file_was_lost_is_still_known_and_can_be_stopped(pen):
+    pen.set_wifi("192.168.179.137")
+    first = pen.share_on()["share"]
+    pid = pen.stub_pid("sharehttpd")
+
+    os.remove(pen.work / "share.pid")  # another script cleaned the work directory
+
+    assert pen.share_on() == {
+        "ok": True,
+        "share": first,
+    }, "found by its name: the same server, and the same address for the phone"
+    assert pen.alive(pid)
+    assert len(pen.calls("sharehttpd")) == 1
+
+    assert pen.run("rec-share-off") == {"ok": True, "share": {"on": False}}
+    assert not pen.alive(pid), "stopped by its name, so the port is never left to it"
+    assert pen.state()["share"] == {"on": False}
+
+
 def test_share_on_without_the_server_answers_no_server(pen):
     pen.set_wifi("192.168.179.137")
 
@@ -577,3 +654,32 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
     after = (mine / "after-rollback.sh").read_text()
     assert "recordings" not in after
     assert "rm -rf" not in after
+
+
+def test_recorder_2_holds_the_recorders_own_files_and_never_another_pages():
+    # For a pen that carries another session's unified-1: a whole unified-1 from
+    # this branch would put that session's speech files back to trunk's.
+    batches = ROOT / "pen-batches"
+    mine, whole = batches / "recorder-2", batches / "recorder-1"
+
+    lines = [
+        line.split("|")
+        for line in (mine / "manifest").read_text().splitlines()
+        if line and not line.startswith("#")
+    ]
+    assert [name.strip() for name, *_ in lines] == [
+        "recorder_once.sh",
+        "sharehttpd",
+        "RecorderPage.qml",
+        "CastleHome.qml",
+        "voice_once.sh",
+    ]
+    assert all(
+        "| /userdata/vibewand/unified/" in line
+        for line in (mine / "manifest").read_text().splitlines()
+        if line and not line.startswith("#")
+    )
+    for name, *_ in lines:
+        assert (mine / name.strip()).read_bytes() == (whole / name.strip()).read_bytes(), name
+    assert not (mine / "pen_cmd.sh").exists()
+    assert "recordings" not in (mine / "after-rollback.sh").read_text()

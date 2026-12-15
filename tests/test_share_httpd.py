@@ -754,3 +754,43 @@ def test_no_more_than_twelve_are_served_at_once_and_the_server_lives(launch, hos
             time.sleep(0.05)
     else:
         pytest.fail("not back to serving once the twelve are gone")
+
+
+def test_a_transfer_nobody_reads_is_given_up_and_the_other_places_stay(tmp_path):
+    # A phone that falls asleep mid-file. On the pen nothing is taken for thirty
+    # seconds before the place is given back; this build gives up after two.
+    quick = tmp_path / "sharehttpd-quick"
+    built = subprocess.run(
+        [
+            "cc",
+            "-DPT_HOST",
+            "-DSTALL_SECONDS=2",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-o",
+            str(quick),
+            str(SOURCE),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0 and built.stderr == "", built.stderr
+    share = Server(quick, tmp_path, idle=3)
+    try:
+        share.wait_ready()
+        add_recording(share.recordings, "big", bytes(6 * 1024 * 1024))
+        stalled = socket.socket()
+        stalled.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        stalled.connect(("127.0.0.1", share.port))
+        stalled.sendall(f"GET /{TOKEN}/api/file/big HTTP/1.1\r\nHost: pen\r\n\r\n".encode())
+        time.sleep(1.0)
+
+        assert share.ask("GET", "api/ping")[0] == 200, "the stalled transfer holds one place only"
+        assert share.proc.wait(20) == 0, (
+            "the stalled child gave up, and then the idle rule ended it"
+        )
+        assert share.output() == b""
+    finally:
+        stalled.close()
+        share.stop()

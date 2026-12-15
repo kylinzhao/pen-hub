@@ -345,11 +345,19 @@ Two roads bring the recordings back. Both serve the same page
   pen's address, serves only under its eight-digit token, and stops by itself
   after fifteen quiet minutes.
 
+The pen has one microphone: while it records, AI 聊天 and 语音速记 cannot
+hear, and they no longer end a recording.
+
 Both go on the pen with the castle. `tools/pen_batch.sh check unified-1`
 records three seconds from RAM and asks the server from RAM before anything
 reaches flash, then `apply` writes it. Bluetooth was weighed and left out: the
 pen's controller is BR/EDR only on a 1.5 Mbaud UART, and an iPhone cannot use
 it for files (`docs/research/recorder.md`, section 6).
+
+The trunk's `unified-1` has carried these files since `b0dbf43` (2026-12-15).
+`recorder-2` is for a pen that still holds another session's older `unified-1`:
+the five files that are the recorder's own and nothing else
+(`tools/pen_batch.sh check recorder-2`, then `apply`).
 
 ## The music plays: the engine and the music room
 
@@ -401,14 +409,16 @@ second recorder is refused until the first is gone. The batch is on the pen's
 flash since 2026-12-15 07:50: through the hook every verb answers and
 `GET /state` reads in under 3 ms at the 95th percentile at 12 Hz. The seventeen
 pages were rendered off screen by the pen's own Qt 5.9.4
-(`docs/evidence/2026-12-15T0810-music-pages-*.png`); nobody has tapped them
-yet. `docs/verification.md` ("The music plays") holds the numbers.
+(`docs/evidence/2026-12-15T0810-music-*.png`); hands first used them on
+2026-12-15 at about 10:51 (the pen's log, read by another session), and what the
+hands thought is not on record. `docs/verification.md` ("The music plays") holds
+the numbers.
 
-The music room goes on the pen as `music-1`: the files the single system's batch
-does not have, and the three where the music room added its entry. Three
-sessions write to one pen, so a batch carries only its own work; `rollback
-music-1` puts those three back and takes the music room away, and leaves the
-recorder and the speech as they are.
+The plays are in the trunk's `unified-1` since 2026-12-15. `music-1` is for a pen
+that still holds another session's older `unified-1`: the files that are the
+music room's own, and the three where it added its entry (`tools/pen_batch.sh
+check music-1`, then `apply`); its rollback puts those three back and takes the
+music room away.
 
 ## The pen's function list
 

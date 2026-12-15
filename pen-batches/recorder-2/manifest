@@ -1,0 +1,9 @@
+# The recorder's own files only. For a pen that carries another session's
+# unified-1 (poteto/integration): recorder-1 would put that session's speech files
+# back to trunk's. pen_cmd.sh is not here: that session's copy already has the rec-* line.
+# file in this directory | path on the pen | mode
+recorder_once.sh | /userdata/vibewand/unified/recorder_once.sh | 755
+sharehttpd | /userdata/vibewand/unified/sharehttpd | 755
+RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
+voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
