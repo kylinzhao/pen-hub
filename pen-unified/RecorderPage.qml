@@ -1,6 +1,6 @@
-// RecorderPage.qml: 录音笔 inside /oem/bin/dicpen. Tap once to start, talk, tap
-// again to stop: the sound is an MP3 on the pen, listed for the phone and the
-// computer. Under 传到手机 the page shows the address a phone opens in its browser
+// RecorderPage.qml: 录音笔 inside /oem/bin/dicpen. Tap a volume key (or the
+// big button) once to start, talk, tap again to stop: the sound is an MP3 on
+// the pen, listed for the phone and the computer. Under 传到手机 the page shows the address a phone opens in its browser
 // once it shares the pen's Wi-Fi. Leaving the page does not end a recording.
 import QtQuick 2.9
 
@@ -74,6 +74,31 @@ Item {
         recorder.shareError = data.share && data.share.error ? data.share.error : ""
     }
 
+    function goBack() {
+        PenSettings.pageStack.pop()
+    }
+
+    function toggle() {
+        if (recorder.busy)
+            return
+        recorder.busy = true
+        recorder.notice = ""
+        recorder.stopping = recorder.recording
+        recorder.call(recorder.recording ? "rec-stop" : "rec-start", function(status, data) {
+            recorder.busy = false
+            recorder.stopping = false
+            if (data && data.error === "low_space")
+                recorder.notice = "笔快满了，先把录音传到手机或电脑，再删掉几条"
+            else if (data && data.error === "no_mic")
+                recorder.notice = "麦克风正被别的功能用着，关掉它再按一次"
+            else if (status !== 200 || !data || !data.ok)
+                recorder.notice = "没有成功，请再按一次"
+            else
+                recorder.showState(data)
+            recorder.refresh()
+        })
+    }
+
     function refresh() {
         recorder.call("rec-state", function(status, data) {
             if (status === 200)
@@ -89,7 +114,10 @@ Item {
         }
     }
 
+    // Header bar; the back key's target is 56 by 44, the pill only its picture.
     Item {
+        x: 0
+        y: 0
         width: parent.width
         height: 28
 
@@ -106,23 +134,26 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "返回"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 font.bold: true
                 color: "#ffe9ad"
             }
+        }
 
-            MouseArea {
-                id: backArea
-                anchors.fill: parent
-                onClicked: PenSettings.pageStack.pop()
-            }
+        MouseArea {
+            id: backArea
+            x: 0
+            y: 0
+            width: 56
+            height: 44
+            onClicked: recorder.goBack()
         }
 
         Text {
             x: 66
             anchors.verticalCenter: parent.verticalCenter
             text: "录音笔"
-            font.pixelSize: 15
+            font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
         }
@@ -137,15 +168,17 @@ Item {
     }
 
     Text {
-        x: 10
+        x: 60
         y: 32
-        width: parent.width - 20
+        width: parent.width - 68
+        height: 20
+        verticalAlignment: Text.AlignVCenter
         text: recorder.notice !== "" ? recorder.notice
               : (recorder.busy ? "请稍等..."
                  : (recorder.recording ? "正在录音 " + recorder.clock(recorder.sec)
                     : (recorder.count > 0 ? "笔上存着 " + recorder.count + " 条录音 · " + recorder.sizeText(recorder.totalBytes)
-                       : "还没有录音")))
-        font.pixelSize: 12
+                       : "按音量键或下面的按钮，开始录音")))
+        font.pixelSize: 14
         font.bold: true
         color: recorder.recording ? "#ff9b8f" : "#8b94c8"
         elide: Text.ElideRight
@@ -153,7 +186,7 @@ Item {
 
     Rectangle {
         x: 8
-        y: 52
+        y: 54
         width: 132
         height: 44
         radius: 22
@@ -186,30 +219,13 @@ Item {
             id: recordArea
             anchors.fill: parent
             enabled: !recorder.busy
-            onClicked: {
-                recorder.busy = true
-                recorder.notice = ""
-                recorder.stopping = recorder.recording
-                recorder.call(recorder.recording ? "rec-stop" : "rec-start", function(status, data) {
-                    recorder.busy = false
-                    recorder.stopping = false
-                    if (data && data.error === "low_space")
-                        recorder.notice = "笔快满了，先把录音传到手机或电脑，再删掉几条"
-                    else if (data && data.error === "no_mic")
-                        recorder.notice = "麦克风正被别的功能用着，关掉它再按一次"
-                    else if (status !== 200 || !data || !data.ok)
-                        recorder.notice = "没有成功，请再按一次"
-                    else
-                        recorder.showState(data)
-                    recorder.refresh()
-                })
-            }
+            onClicked: recorder.toggle()
         }
     }
 
     Rectangle {
         x: 148
-        y: 52
+        y: 54
         width: 164
         height: 44
         radius: 8
@@ -219,9 +235,9 @@ Item {
 
         Text {
             anchors.fill: parent
-            anchors.margins: 6
+            anchors.margins: 4
             text: "剩余 " + recorder.sizeText(recorder.freeBytes) + "\n约还能录 " + Math.floor(recorder.freeBytes / 245760) + " 分钟"
-            font.pixelSize: 13
+            font.pixelSize: 14
             color: "#8b94c8"
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignHCenter
@@ -230,10 +246,10 @@ Item {
 
     Rectangle {
         x: 8
-        y: 110
-        width: 74
-        height: 26
-        radius: 13
+        y: 104
+        width: 110
+        height: 44
+        radius: 22
         color: shareArea.pressed ? "#303a72" : "#1a214a"
         border.color: recorder.shareOn ? "#ffd35e" : "#5b659e"
         border.width: recorder.shareOn ? 2 : 1
@@ -241,7 +257,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: recorder.shareOn ? "关闭传输" : "传到手机"
-            font.pixelSize: 13
+            font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
         }
@@ -262,35 +278,39 @@ Item {
     }
 
     Text {
-        x: 90
+        x: 126
         y: 106
-        width: parent.width - 98
+        width: parent.width - 134
+        height: 18
         visible: recorder.shareOn
         text: "手机浏览器打开"
-        font.pixelSize: 11
+        font.pixelSize: 14
         color: "#8b94c8"
     }
 
     Text {
-        x: 90
-        y: 120
-        width: parent.width - 98
+        x: 126
+        y: 122
+        width: parent.width - 134
+        height: 22
         visible: recorder.shareOn
         text: recorder.shareUrl.replace("http://", "")
-        font.pixelSize: 16
-        font.bold: true
+        font.pixelSize: 14
         color: "#ffd35e"
         elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter
     }
 
     Text {
-        x: 90
-        y: 112
-        width: parent.width - 98
+        x: 126
+        y: 104
+        width: parent.width - 134
+        height: 44
+        verticalAlignment: Text.AlignVCenter
         visible: !recorder.shareOn
         text: recorder.shareError === "no_wifi" ? "笔没有连 Wi-Fi：先让它连上手机的热点"
               : (recorder.shareError === "no_server" ? "笔上还没有传输功能" : "笔和手机连同一个 Wi-Fi，再点传到手机")
-        font.pixelSize: 13
+        font.pixelSize: 14
         color: "#fff7df"
         wrapMode: Text.Wrap
     }
@@ -309,4 +329,11 @@ Item {
     }
 
     Component.onCompleted: refresh()
+
+    VolumeKeys {
+        page: recorder
+        onTalkPressed: recorder.toggle()
+        onTapped: recorder.toggle()
+        onBack: recorder.goBack()
+    }
 }

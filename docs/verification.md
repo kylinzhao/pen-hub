@@ -372,6 +372,155 @@ wrapper was resumed (`kill -CONT 25597`): it started the app (18250), which comp
 app first. Not done: a finger on the 录音 card and on the pager.
 `uv run pytest` on `poteto/recorder-entry` with the trunk `4b50ba1` merged in: 1072 passed in
 518 s; `ruff check` and `ruff format --check` clean.
+## The pen's keys (2026-12-15, from 10:59)
+
+The owner's word at 10:5x: “刚才试了 AI 聊天功能，里面居然不支持物理按键直接问问题，需要点一个非常小的虚拟按钮，这个逻辑不对，应该优先物理按钮。不止是这个功能，所有的功能都应该优先采用物理按钮”.
+
+**What the pen has** (`evtest` on the pen, 11:0x, over USB):
+
+| Device | Keys |
+| --- | --- |
+| `gpio-keys`, event3 | `KEY_CAMERA` (212): the tip switch, closed when the tip is pressed on paper |
+| `adc-keys`, event2 | `KEY_ESC` (1), `KEY_VOLUMEDOWN` (114), `KEY_VOLUMEUP` (115), `KEY_NEXT` (407), `KEY_PREVIOUS` (412) |
+| `rk8xx_pwrkey`, event0 | `KEY_POWER` (116) |
+| `cst3xx`, event1 | the touch screen (panel axes 170 by 320, type B slots) |
+
+**How the factory app routes them.** Not in QML: no factory page has a `Keys` handler. `DevManager` installs an event filter, reads `QKeyEvent::nativeScanCode`, and emits what its symbols name: `volUp()`, `volDown()`, `longVolUpPressed()`, `longVolUpReleased()`, `longVolDownPressed()`, `longVolDownReleased()`, with `setVolumeEnabled(bool)`; the factory main page shows its volume slider on `volUp` and `volDown` unless `PenSettings.showVolumeSlider` is false, and opens the dictionary page on `cameraOpened` when the page shown says `textScanEnabled`. The factory translation page talks through them: 音量加 speaks the target language and 音量减 the source, each held down (`0018c219.qml`, extracted with `scripts/extract_official.py`).
+
+**Measured, with presses written to `/dev/input/event2`** (24-byte `input_event`s through `printf`; the pen has no `sendevent`) while the RAM copy of the single system ran with a test home that opened AI 聊天 eight seconds after it was up. 12:33 and 12:37, the pen on Wi-Fi `test1`:
+
+| Press written | The factory app logged | Our page received |
+| --- | --- | --- |
+| 音量−, 0.12 s | `Key Press` 17.758, `Key Release` 17.895, `setvolumn` at 17.895 | `volDown` at 17.919 |
+| 音量−, held 0.70 s | `Key Press` 20.443, `LongPress volDownKey` at 20.919 (476 ms after the press), `Key Release` 21.166, no `setvolumn` | `longVolDownPressed` 20.919, `longVolDownReleased` 21.167 |
+| 音量−, held 1.50 s | `LongPress` 504 ms after the press | the same two |
+| 音量+, 0.12 s | `Key Release` 29.911, `setvolumn:30` 29.920 | `volUp` 29.939 |
+| `KEY_ESC`, `KEY_NEXT`, `KEY_PREVIOUS`, 0.10 s each | nothing | nothing (the page had no focus then) |
+
+So a long press begins 0.48 s after the key goes down; a short press is announced, and steps the volume, only when it ends; a long press is never announced as a tap. In the 12:37 run the chat page asked a ready question on each tap and started and stopped its recording on each hold. `devManager.setVolumeEnabled(false)` does not keep the factory app from stepping the volume (two taps moved it from 30 to 0 and back), so the component puts the level back with `devManager.setVolume(level)` instead.
+
+**Three things found on the way.** (1) `PenSettings` is not in scope in a component that does not import the factory settings directory: `VolumeKeys.qml` logged `ReferenceError: PenSettings is not defined` and neither took the keys nor acted on them until `import "qrc:/sogou/qmls/settings"` was added. (2) A page push stopped every app that had been started by hand while the panel was off: see the next paragraph. (3) A touch written to `/dev/input/event1` (type B slots, `BTN_TOUCH`) was not taken as a touch by Weston, so the pen could not be driven by touch from here.
+
+**Every page push stopped the app that afternoon; Wi-Fi was not the cause.** From 12:42 every page push in the RAM copy stopped the app's main thread in a futex wait: AI 聊天, 录音笔, and a blank `Item` with one `Rectangle`; with the key component in the page or without; last with a copy of the pen's own installed files (52 files, no `VolumeKeys.qml`), which only got a timer in the castle to open a page: `SCREEN_ON` 13:24:40, the push at 13:24:49.199, `depth 2` at 13:24:284, then no QML line, no key press and no `Timer` until the instance was killed. The same pushes had worked at 12:33 and 12:37. At the time the pen's network was blamed for it (`RK_WIFI_State_DISCONNECTED` at 12:54:11, `SCANNING` since, a scan every six seconds from about 12:40) and the owner was told that opening a page off Wi-Fi was expected to stop the app. That was wrong, twice over. (1) The pen's panel was off from 12:41 on (weston's output disabled; see the recorder paragraph above), and every hung instance was one that had been started by hand with the wrapper stopped; one of the two is the cause, and which one was not separated, for no app is started by hand any more. (2) At 17:06, weston back since 14:37:31 and the pen still off Wi-Fi, the same blank page was pushed eight seconds after a start with the wrapper as the launcher and a RAM directory bind-mounted over `/userdata/vibewand/unified`: the probe's own line says `net=false`, the push took 40 ms (`PROBE push begin at 8.186`, `BLANK completed`, `PROBE push end at 8.226`), its heartbeat logged every second for half a minute, and the main thread sat in `poll`, where an idle app's does. `ttsManager.stop()`, which the factory stack calls on every depth change, returns at once on its own (13:26). The rule for a test on the pen, now in `AGENTS.md`: the wrapper stays the launcher (stop it, bind-mount, kill the app, resume it, read the panel's three files at the end); no app is started by hand. The pen came off the bind mount and the flash set again at 13:25 (55 files, no `VolumeKeys.qml`).
+
+**What was built** (branch `poteto/buttons`, worktree `.worktrees/pen-hub-buttons`; the suite passes there with the speech model linked in). `pen-unified/VolumeKeys.qml` with `VolumeKeys.js` gives each of our pages the two keys: held down, talk; tapped, step; the volume the factory app stepped is put back at once; the factory volume slider stays away while the page is shown; the focus is requested after the stack has put the page in place, for a back key should one come as a key event. Pages: AI 聊天 (hold to talk, release to ask; a tap asks the next or the previous ready question and lights it), 语音速记 (hold, release to file), 录音笔 (hold or tap starts and stops), 识图朗读 (hold or tap takes the photo), 朗读 (a tap or a release reads the next or the previous text); every page's back pill and the back key share one `goBack()`. The chat page's talk button is 138 by 44; its ready question is one button, 44 high, that asks the question a tap on a key has brought there. The wrapper no longer starts the upstream `--watch-return` watcher beside the castle: it reads a volume key held three seconds, four taps, or the tip with 音量加 as “back to the old launcher”, and a child holding 音量减 to ask a five-second question would have landed there. The batch carries the two new files by itself (the music session's `make.sh` ships everything `pen-unified/` holds).
+
+A new check parses every own QML file with the tree-sitter parser that `scripts/qml_syntax_check.sh` builds on this Mac, and it earned its place at once: the chat page had one brace too many after the edit, which the string checks did not see and the pen would have shown as a page that never loads.
+
+**Not measured while the panel was off:** the volume put back after a tap, the slider kept away, the focus after the push, and every line of the README's table. What was measured in the real app afterwards is in the section "The three units in the real app" below. The branch is not merged.
+
+**The pages changed that day, brought to the rule for a child's screen (17:20 to 17:55).** `AGENTS.md`
+says a page built before the rule is brought up to it when it is next changed, and six were changed
+that day: 识图朗读, AI 聊天, 语音速记, 朗读, 录音笔 and 对话翻译. Every word on them is 14 px or
+more (the titles and the buttons 16), and every thing a finger can tap is 44 px high: the back
+key's target is 56 by 44 with its pill as the picture, the reload's on 朗读 68 by 44, and the
+lists on 朗读 are rows of 44 that scroll. AI 聊天 no longer shows four questions 20 px high: the
+ready question a tap on a volume key brings is one button that asks it. 对话翻译 shows the pair
+of languages as one button (中文 ＞ 英语) and the two keys as two buttons (音量减：说中文,
+音量加：说英语), with what was said and what it is in the other language in a box between. The
+recorder's button lost the words that did not fit it (开始录音（也可按音量键） was wider than
+its 132 px at 17 px: the render showed it cut at both ends), and the key is named in the status
+line instead. `tests/test_unified.py` holds the six pages to the floors (a tree of the file's
+blocks: every `MouseArea` 44 high by itself or through what it fills, every `font.pixelSize` 14
+or more). Drawn by the pen's Qt 5.9.4: `docs/evidence/2026-12-15T1750-rule-{chat,chat-idle,memo,
+read,recorder,translate}.png`. Not verified by a finger.
+
+## 对话翻译: our own page (2026-12-15, from 11:20)
+
+The owner's word at 10:5x: “首页上的对话翻译功能，点进去是原厂，在当前网络下还是用不了”. The factory
+page asks the home gateway (`api.zhiyin.sogou.com`, sent to 203 by `/etc/hosts`) and, before
+anything else, checks `globalManager.netAvailable`, which probes that same gateway: away from
+home it opens its “network” dialog and does nothing else. The castle's tile opened it
+(`PenSettings.page_dialogue_trans`) because R4 was verified against the factory page at home.
+
+**What was built** (branch `poteto/translate`, worktree `.worktrees/pen-hub-translate`, on top of
+the keys branch). `pen-unified/TranslatePage.qml` is our page and the tile opens it. The keys
+come first, in the factory page's own manner: 音量减 held down hears Chinese and answers in the
+other language, 音量加 held down hears the other language and answers in Chinese; a tap on either
+moves the other language on (英语, 日语, 法语); two buttons do the same for a finger.
+`translate_once.sh` takes `tr-start` and `tr-stop` with the direction as the body (`zh>en`,
+`en>zh`). At home the WAV goes to the hub's new `POST /api/pen/voice-translate?source=&target=`;
+away from home the plan's recogniser hears it (`hear_once.sh`, which `voice_once.sh` uses since
+too), GLM interprets with the gateway's interpreter prompt word for word, and the plan's voice
+says it: `speak_once.sh` takes a language now (`en_female_allison_uranus_bigtts`,
+`ja_female_minimi_uranus_bigtts`, `fr_female_fr_f47_uranus_bigtts`, else the Chinese voice), and
+the pen's own voice, which has Chinese only, steps in for Chinese alone. The hub's
+`POST /api/pen/translate` and `/api/pen/voice-translate` build the interpreter with the hub's
+settings (the gateway's `revival.translate_zhiyin_text` reads the gateway's own), and answer
+the gateway's failure sentence in the target language when the brain is down.
+
+**Measured from the Mac, 2026-12-15.** The plan's 2.0 voice model has 250 voices in 20
+languages (`en` 55, `zh` 91, `ja` 9, `fr` 4, …; the resource stays `seed-tts-2.0`, and the
+older `_mars_bigtts` voices are refused as “mismatched with speaker related resource”); English,
+Japanese and French each synthesised 2.4 to 3.2 s of sound in 0.7 to 2.4 s. Fed back to the
+plan's recogniser: the English sentence came back word for word, the Japanese one as romaji
+(“sim sim sen toshokan wa dokodesu.”), the French one wrong. So away from home the page hears
+Chinese and English speech; Japanese and French are answers, not questions, there. GLM
+(`glm-4.5-air`, the Anthropic Messages format, the helper's prompt) translated six pairs in 0.76 to
+1.13 s, all right, and translated “把客厅的灯关掉” instead of doing it.
+
+**Checked on this Mac:** `tests/e2e/test_pen_translate.py` (the two routes against the fake
+Hermes and the fake ear) and the page and helper tests in `tests/test_unified.py`; the page
+parses, is JavaScript 5 and uses no character the pen's font lacks. The whole suite on this
+branch: 1099 passed, 2 failed in 8 min 53 s, and neither failure was in this unit: the radio's
+dispatcher test counted the radio's name before the translation's recording stopped the radio
+too (the test now counts four), and the recorder's timing test, which fails under load
+(`tests/test_recorder.py::test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed`).
+The radio's sound test flaked once in the same way and passed six times in a row after.
+
+**Not measured on the pen at the time:** every line of it, while the panel was off (the keys
+section above). The hub's routes are not on 203 yet either.
+
+## 识图朗读: why three shots said 没有拍清楚 (2026-12-15, from 13:55)
+
+The owner's word: “识图朗读连续拍了三张照片都提示拍不清”. Raw outputs:
+`docs/evidence/2026-12-15T1405-camera-exposure-ramp.txt`.
+
+**Two causes, both measured.** (1) The helper kept the sixth frame after the lamp went on, and
+the sensor's exposure is not there yet: with the lamp on and the stream started at once, the
+mean luma of the first frames is 6, 4, 4, 4, then 17, 34, 46, 37, 44, 49, 55, 65, and 63 and
+steady from the twelfth frame on (two runs of 60 frames on the pen, 14:00). The sixth frame is
+17 or 34, a third to a half of the settled 63: dark, on paper unreadable. The same happened to
+`tools/pen_capture.sh` on 2026-12-13 (`led-on.png` is dark; its later frames were bright). (2)
+GLM, shown a frame without text, answers 200 with an empty string (dark, blank: `content: "\n"`,
+finish `stop`); the helper kept nothing of the frame, and called every such answer
+“没有拍清楚”. GLM also thinks by default (90 characters of reasoning before the answer).
+
+**What was built** (branch `poteto/capture-aim`, worktree `.worktrees/pen-hub-capture-aim`, on top
+of the translation branch). `capture_once.sh` takes one pass of 21 frames (`tee`: the NV12
+frames and a JPEG of each), keeps the last of both: the NV12 frame for the hub, the JPEG as
+`/tmp/vibewand-capture-once/last.jpg` for GLM and for the page. It says what went wrong by its
+cause: `too_dark` when the strip's mean luma is under 12 (“太暗了，看看镜头有没有被挡住”),
+`empty` when the reader's answer is empty or 空 (GLM is told to answer 没有; the pen says
+“没看到字，把笔尖贴住字再拍一次”), `camera_failed`, `hub_down`, `offline`. GLM is asked with
+thinking off and 300 tokens, and a stalled link is tried once more on a new connection; the
+whole helper stays under the page's 40 s (the hub's reading 12 s, GLM's 10 s and 15 s).
+`CapturePage.qml` shows the shot, so that a person sees where the line has to lie; its three
+targets for a finger are 44 high; a volume key, tapped or held, takes the shot.
+`tools/pen_page_shot.sh` draws any one of our pages with the pen's Qt over the cable alone.
+
+**Checked on this Mac:** seven capture tests in `tests/test_unified.py`, three of them the helper
+itself with a camera, a hub and GLM that answer as told (the reading at home; GLM's request with
+thinking off and the JPEG in it; the second connection after a stall; the three shapes of “no
+text”; `offline`, `hub_down`, `too_dark`, `camera_failed`; the shot kept and the raw frames gone).
+
+**Measured on the pen, off Wi-Fi:** the helper from RAM answers in 1 s and puts the lamp back
+(14:12); the same through the hook of an app started by hand (14:38, 2 s, and the pen said
+“现在没有网络，连不上大脑”); GLM, asked from the Mac with the pen's own settled shot and the new
+prompt, answered `没有` in 0.8 s without reasoning. The page drawn by the pen's Qt 5.9.4 in three
+states, with the shot: `docs/evidence/2026-12-15T1420-capture-page-{idle,read,empty}.png`.
+
+**Not measured:** a frame of real printed text under the tip (N8 is still open: the camera shows
+a strip, and no one has put paper under the pen for a shot), the hub's reading of a settled frame
+on the pen, and GLM called from the pen: the pen has had no network since 12:54.
+
+**A mistake of this session, corrected.** The script that started the app by hand for the hook
+test matched the wrapper by the wrong field of `ps -ef`, so the wrapper was not stopped and
+started a second app: two ran from 14:38 to 17:02, one of them without the local server. Both
+were stopped at 17:02 and the wrapper started one (`/oem/bin/dicpen` 14514, the flash's
+`pen_cmd.sh`, health `{"ok":true}`). An app started by hand also leaves the screen unable to
+wake (another session found and cured that at 14:15): the app is to be restarted through its
+wrapper and left there.
 
 ## The server (R8, server half + live checks)
 

@@ -198,6 +198,8 @@ class Hub:
         self._router.add("POST", "/api/pen/ask", self._api_ask)
         self._router.add("POST", "/api/pen/voice-memo", self._api_voice_memo)
         self._router.add("POST", "/api/pen/voice-ask", self._api_voice_ask)
+        self._router.add("POST", "/api/pen/translate", self._api_translate)
+        self._router.add("POST", "/api/pen/voice-translate", self._api_voice_translate)
         self._router.add("GET", "/api/words", self._api_words)
         self._router.add("GET", "/api/history", self._api_history)
         self._router.add("GET", "/api/words/export.csv", self._api_words_csv)
@@ -662,6 +664,87 @@ class Hub:
         answered["question"] = question
         return Response.json(200, answered)
 
+    async def _interpret(self, text: str, source: str, target: str) -> dict[str, object]:
+        """One sentence interpreted the way the factory translation page has it
+        through the gateway (revival.translate_zhiyin_text): the brain first, the
+        fallback after, no tools, no session carried; and when it fails, the
+        sentence the gateway would speak in the target language. With this hub's
+        settings, and for the short codes the pen's page sends."""
+        from pen_hub import revival
+        from pen_hub.fallback import build_agent
+
+        agent = build_agent(
+            self.settings,
+            system_prompt=revival.INTERPRETER_PROMPT.format(
+                source=revival.named_language(PEN_LANGS[source]),
+                target=revival.named_language(PEN_LANGS[target]),
+            ),
+            timeout_s=self.settings.translate_timeout_s,
+            session_id="",
+            allow_search=False,
+        )
+        translated = ""
+        try:
+            translated = "".join([piece async for piece in agent.ask([], text)]).strip().strip('"')
+        except Exception:
+            log.warning("translation failed", exc_info=True)
+        failed = not translated
+        return {
+            "ok": not failed,
+            "text": self.settings.revival_fail_texts[target] if failed else translated,
+            "error": "brain_down" if failed else "",
+        }
+
+    async def _api_translate(self, request: Request) -> Response:
+        """The pen's 对话翻译 page: one sentence and both ends of the pair by their
+        short codes, interpreted and answered as JSON."""
+        try:
+            body = _json_body(request.body)
+        except ValueError:
+            body = None
+        text = body.get("text") if isinstance(body, dict) else None
+        source = body.get("source") if isinstance(body, dict) else None
+        target = body.get("target") if isinstance(body, dict) else None
+        if (
+            not isinstance(text, str)
+            or not text.strip()
+            or source not in PEN_LANGS
+            or target not in PEN_LANGS
+        ):
+            return Response.json(
+                422,
+                {
+                    "error": 'the body is {"text": "...", "source": "zh", "target": "en"}; '
+                    "the codes are zh, en, ja, fr",
+                },
+            )
+        return Response.json(200, await self._interpret(text.strip(), source, target))
+
+    async def _api_voice_translate(self, request: Request) -> Response:
+        """The translation page's hold-to-talk: one WAV, heard here, then interpreted
+        from ?source= into ?target=."""
+        if not request.body:
+            return Response.json(422, {"error": "empty audio"})
+        source, target = request.query.get("source", "zh"), request.query.get("target", "en")
+        if source not in PEN_LANGS or target not in PEN_LANGS:
+            return Response.json(422, {"error": "source and target are zh, en, ja or fr"})
+        try:
+            heard = (await self._asr.transcribe(request.body)).strip()
+        except ValueError as problem:
+            return Response.json(422, {"error": str(problem)})
+        if not heard:
+            return Response.json(200, {"ok": False, "text": "", "heard": "", "error": "no_speech"})
+        answered = await self._interpret(heard, source, target)
+        return Response.json(
+            200,
+            {
+                "ok": answered["ok"],
+                "text": answered["text"],
+                "heard": heard,
+                "error": answered["error"],
+            },
+        )
+
     async def _api_voice_memo(self, request: Request) -> Response:
         """Transcribe one pen WAV and file it as a memo (honouring Idempotency-Key)."""
         if not request.body:
@@ -983,6 +1066,11 @@ def _search(query: Mapping[str, str]) -> tuple[str, int, int]:
     if limit < 0 or offset < 0:
         raise ValueError("limit and offset must be 0 or more")
     return query.get("q", "").strip(), limit, offset
+
+
+# The pen's 对话翻译 page names a language by its short code; the gateway's
+# interpreter and its failure sentences know the factory app's long ones.
+PEN_LANGS = {"zh": "zh-cmn-Hans-CN", "en": "en-US", "ja": "ja-JP", "fr": "fr-FR"}
 
 
 def _json_body(body: bytes) -> object:

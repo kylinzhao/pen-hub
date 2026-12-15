@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import codecs
 import json
+import os
 import re
 import shutil
 import struct
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -67,8 +69,8 @@ def c_string_define(source: str, name: str) -> str:
     [
         "CastleRoot.qml",
         "CastleHome.qml",
-        "HomeTile.qml",
-        "SpellLook.js",
+        "VolumeKeys.qml",
+        "TranslatePage.qml",
         "PenKit.js",
         "CapturePage.qml",
         "ChatPage.qml",
@@ -79,6 +81,111 @@ def c_string_define(source: str, name: str) -> str:
 )
 def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
     assert not ES6.search(read(name)), name
+
+
+# The tree-sitter QML parser that scripts/qml_syntax_check.sh builds on this Mac
+# (a scratch directory; absent elsewhere, and then these checks are skipped).
+TREE_SITTER = Path(os.environ.get("PEN_UI_TREE_SITTER_DIR", "/tmp/pen-ui-tree-sitter"))
+
+
+@pytest.mark.skipif(
+    not (TREE_SITTER / "qmljs.dylib").exists(), reason="no tree-sitter QML parser on this Mac"
+)
+@pytest.mark.parametrize("name", sorted(p.name for p in UNIFIED.glob("*.qml")))
+def test_the_qml_parses(name):
+    # A string check cannot see one brace too many; this one did (ChatPage.qml,
+    # 2026-12-15) before the pen would have shown a page that never loads.
+    run = subprocess.run(
+        [
+            str(TREE_SITTER / "node_modules/tree-sitter-cli/tree-sitter"),
+            "parse",
+            "-l",
+            str(TREE_SITTER / "qmljs.dylib"),
+            "--lang-name",
+            "qmljs",
+            str(UNIFIED / name),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert run.stdout.startswith("(program"), run.stderr
+    assert not re.search(r"\((ERROR|MISSING|UNEXPECTED)", run.stdout), run.stdout
+
+
+# The pages changed since the rule for a child's screen (AGENTS.md, Product rules:
+# 14 px or more for words, 44 px or more for anything tapped). A page built before
+# it is brought up to it when it is next changed, and then it joins this list.
+PAGES_TO_THE_RULE = [
+    "CapturePage.qml",
+    "ChatPage.qml",
+    "MemoPage.qml",
+    "ReadaloudPage.qml",
+    "RecorderPage.qml",
+    "TranslatePage.qml",
+]
+
+
+def qml_tree(source: str, start: int = 0) -> tuple[list[dict], int]:
+    """The blocks of a QML file as a tree: each with its head line, its span and its children."""
+    nodes = []
+    while True:
+        opens = source.find("{", start)
+        closes = source.find("}", start)
+        if closes != -1 and (opens == -1 or closes < opens):
+            return nodes, closes + 1
+        if opens == -1:
+            return nodes, len(source)
+        children, end = qml_tree(source, opens + 1)
+        nodes.append(
+            {
+                "head": source[source.rfind("\n", 0, opens) + 1 : opens].strip(),
+                "span": (opens + 1, end - 1),
+                "children": children,
+            }
+        )
+        start = end
+
+
+def own_lines(source: str, node: dict) -> str:
+    """The lines of a block that are not inside the blocks it holds."""
+    at, end = node["span"]
+    parts = []
+    for child in node["children"]:
+        parts.append(source[at : child["span"][0] - 1])
+        at = child["span"][1] + 1
+    parts.append(source[at:end])
+    return "".join(parts)
+
+
+def tappables(
+    source: str, nodes: list[dict], parent: dict | None = None
+) -> list[tuple[str, int | None]]:
+    """Every MouseArea with its height: its own, or the height of what it fills."""
+    found = []
+    for node in nodes:
+        if node["head"].startswith("MouseArea"):
+            lines = own_lines(source, node)
+            size = re.search(r"^\s*height:\s*(\d+)\s*$", lines, re.M)
+            if size:
+                found.append((node["head"], int(size.group(1))))
+            elif "anchors.fill: parent" in lines and parent is not None:
+                outer = re.search(r"^\s*height:\s*(\d+)\s*$", own_lines(source, parent), re.M)
+                found.append((node["head"], int(outer.group(1)) if outer else None))
+            else:
+                found.append((node["head"], None))
+        found.extend(tappables(source, node["children"], node))
+    return found
+
+
+@pytest.mark.parametrize("name", PAGES_TO_THE_RULE)
+def test_a_child_can_read_and_tap_the_pages_made_to_the_rule(name):
+    source = read(name)
+    sizes = [int(n) for n in re.findall(r"font\.pixelSize:\s*(\d+)", source)]
+    assert sizes and min(sizes) >= 14, "every word on a page is 14 px or more"
+    areas = tappables(source, qml_tree(source)[0])
+    assert len(areas) >= 2, "a page has its back key and more for a finger"
+    for head, height in areas:
+        assert height is not None and height >= 44, f"{head}: 44 px or more high"
 
 
 def home_functions(wanted):
@@ -336,7 +443,7 @@ def test_each_card_opens_the_stock_page_or_our_own_page():
         key: (kind, target) for key, _, _, _, _, _, _, _, kind, target in cards_of(home_tables())
     }
     assert actions["dict"] == ("stock", "PenSettings.page_dictionary_main")
-    assert actions["translate"] == ("stock", "PenSettings.page_dialogue_trans")
+    assert actions["translate"] == ("page", '"TranslatePage.qml"')
     assert actions["words"] == ("stock", "PenSettings.page_new_words_book")
     assert actions["history"] == ("stock", "PenSettings.page_history")
     assert actions["settings"] == ("stock", "PenSettings.page_sys_settings")
@@ -365,12 +472,28 @@ def test_the_capture_page_asks_the_pen_and_never_the_stock_speech():
     assert 'xhr.open("POST", "http://127.0.0.1:18791/capture", true)' in page
     assert '"/replay"' in page and '"/stop-tts"' in page
     assert "ttsManager.play(" not in page, "the pen speaks through capture_once.sh"
-    for shown in ["没有连上家里服务器", "没有拍到画面", "没有看清，请再拍一次", "超时了"]:
+    # Each way of failing has its own words; nothing says "not clear" when the
+    # camera was covered, had no network, or saw no text.
+    for shown in [
+        "没有拍到画面",
+        "太暗了",
+        "没看到字",
+        "家里服务器没有回应",
+        "现在没有网络",
+        "没有看清，请再拍一次",
+        "超时了",
+    ]:
         assert shown in page, shown
+    # The shot the camera took is on the page, read again each time.
+    assert "file:///tmp/vibewand-capture-once/last.jpg" in page
+    assert "cache: false" in page
+    assert 'shot.source = ""' in page
+    # A finger's three targets are 44 high at least (AGENTS.md, product rules).
+    assert page.count("height: 44") == 3
     assert "PenSettings.pageStack.pop()" in page
 
 
-def test_the_helper_takes_one_frame_and_reads_it_aloud(tmp_path):
+def test_the_helper_waits_for_the_exposure_and_keeps_the_shot():
     script = UNIFIED / "capture_once.sh"
 
     subprocess.run(["sh", "-n", str(script)], check=True)
@@ -378,16 +501,181 @@ def test_the_helper_takes_one_frame_and_reads_it_aloud(tmp_path):
     for kept in [
         "/dev/video1",
         "/sys/class/leds/camera-led/brightness",
-        "--stream-count=4",
+        # twenty frames are thrown away, then the one kept: the exposure climbs
+        # for about eleven frames (measured on the pen, 2026-12-15)
+        "FRAMES=21",
+        'num-buffers="$FRAMES"',
+        "tee name=t",
+        'SHOT="$WORK/last.jpg"',
         "trap 'lamp_back' EXIT INT TERM HUP",
         "/api/pen/read-photo",
         "$(cfg api_token)",
         # speech is stopped through the one script that knows what to stop
         'sh "$UNIFIED/stop_speech.sh"',
         '"camera_failed"',
+        '"too_dark"',
+        '"empty"',
+        '"hub_down"',
         '"offline"',
+        # GLM answers an empty string for a frame without text; it does not think first
+        "''|空|没有|无) return 0",
+        "'max_tokens', 300",
+        r"'thinking', json('{\"type\":\"disabled\"}')",
     ]:
         assert kept in text, kept
+    assert "--stream-count=4" not in text and "num-buffers=6" not in text
+
+
+GST_STANDIN = r"""#!{python}
+import os, sys
+# gst-launch-1.0 for the test: one pass of a camera that is fine, dark or absent.
+args = sys.argv[1:]
+if os.environ.get("FAKE_CAMERA") == "none":
+    sys.exit(1)
+locations = [a.split("=", 1)[1] for a in args if a.startswith("location=")]
+frames = [p for p in locations if "%" not in p][0]
+pattern = [p for p in locations if "%" in p][0]
+luma = int(os.environ.get("FAKE_LUMA", "60"))
+count = int(args[args.index("num-buffers") + 1]) if "num-buffers" in args else 21
+with open(frames, "wb") as out:
+    for _ in range(count):
+        out.write(bytes([luma]) * 307200 + bytes([128]) * 153600)
+for i in range(count):
+    with open(pattern.replace("%02d", "%02d" % i), "wb") as out:
+        out.write(b"\xff\xd8jpeg\xff\xd9")
+"""
+
+CURL_STANDIN = r"""#!{python}
+import json, os, sys
+# curl for the test: the hub and GLM answer as the test says; the body is kept.
+args = sys.argv[1:]
+out = args[args.index("-o") + 1] if "-o" in args else None
+url = args[-1]
+body = args[args.index("--data-binary") + 1][1:] if "--data-binary" in args else None
+def answer(spec):
+    code, _, text = spec.partition(":")
+    return code, text.replace("\\n", "\n")
+# FAKE_HUB is the probe's code, ">code" for the reading's own, then ":text".
+codes, _, text = os.environ.get("FAKE_HUB", "000").partition(":")
+probe, _, post = codes.partition(">")
+if url.endswith("/healthz"):
+    code = probe
+elif "/api/pen/read-photo" in url:
+    code = post or probe
+    if out:
+        open(out, "w").write(json.dumps({"ok": bool(text), "text": text}))
+elif "chat/completions" in url:
+    # FAKE_GLM is one answer per call, comma separated; the last one repeats.
+    tries = os.environ["FAKE_GLM"].split(",")
+    counter = os.environ["FAKE_CALLS"]
+    calls = int(open(counter).read() or 0) if os.path.exists(counter) else 0
+    open(counter, "w").write(str(calls + 1))
+    code, text = answer(tries[min(calls, len(tries) - 1)])
+    if body and os.environ.get("FAKE_SAVE"):
+        with open(os.environ["FAKE_SAVE"], "wb") as keep:
+            keep.write(open(body, "rb").read())
+    if out and code == "200":
+        open(out, "w").write(json.dumps({"choices": [{"message": {"content": text}}]}))
+else:
+    code = "000"
+sys.stdout.write(code)
+sys.exit(22 if code == "000" else 0)
+"""
+
+
+def run_capture(tmp_path: Path, **fake: str) -> tuple[str, Path]:
+    """The helper on this Mac, with a camera, a hub and GLM that answer as told."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    for name, source in [("gst-launch-1.0", GST_STANDIN), ("curl", CURL_STANDIN)]:
+        path = bin_dir / name
+        path.write_text(source.replace("{python}", sys.executable), encoding="utf-8")
+        path.chmod(0o755)
+    base64 = bin_dir / "base64"
+    # the pen's base64 takes "-w 0"; this Mac's takes the file after -i
+    base64.write_text(
+        '#!/bin/sh\nwhile [ "$1" = "-w" ]; do shift 2; done\nexec /usr/bin/base64 -i "$1"\n',
+        encoding="utf-8",
+    )
+    base64.chmod(0o755)
+    work = tmp_path / "work"
+    vw_dir = tmp_path / "vibewand"
+    vw_dir.mkdir(exist_ok=True)
+    # the pen's config, with a hub to ask
+    (vw_dir / "config.json").write_text(
+        '{"api_url": "http://127.0.0.1:9", "api_token": "the-token"}\n', encoding="utf-8"
+    )
+    helper = tmp_path / "capture_once.sh"
+    helper.write_text(
+        read("capture_once.sh")
+        .replace("WORK=/tmp/vibewand-capture-once", f"WORK={work}")
+        .replace("VW_DIR=/userdata/vibewand", f"VW_DIR={vw_dir}"),
+        encoding="utf-8",
+    )
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "PEN_HUB_CLOUD_ENV": str(tmp_path / "cloud.env"),
+        "FAKE_SAVE": str(tmp_path / "glm_req.json"),
+        "FAKE_CALLS": str(tmp_path / "glm_calls"),
+        **fake,
+    }
+    (tmp_path / "cloud.env").write_text('GLM_API_KEY="a-key-for-the-test"\n', encoding="utf-8")
+    for left in ("glm_req.json", "glm_calls"):
+        if (tmp_path / left).exists():
+            (tmp_path / left).unlink()
+    run = subprocess.run(
+        ["sh", str(helper), "capture"], env=env, capture_output=True, text=True, timeout=60
+    )
+    assert run.returncode == 0, run.stderr
+    if fake.get("FAKE_CAMERA") != "none":
+        assert (work / "last.jpg").read_bytes().startswith(b"\xff\xd8"), "the shot stays"
+    assert not (work / "frames").exists() and not (work / "frame").exists(), "the raw frames go"
+    return run.stdout.strip(), tmp_path / "glm_req.json"
+
+
+def test_the_capture_helper_reads_the_settled_shot_at_home(tmp_path):
+    line, sent = run_capture(tmp_path, FAKE_HUB="200:小猫在花园里追蝴蝶。")
+    assert json.loads(line) == {"ok": True, "text": "小猫在花园里追蝴蝶。"}
+    assert not sent.exists(), "at home GLM is not asked"
+    line, _ = run_capture(tmp_path, FAKE_HUB="200:")
+    assert json.loads(line) == {"ok": False, "text": ""}
+
+
+def test_the_capture_helper_reads_the_settled_shot_away_with_glm(tmp_path):
+    line, sent = run_capture(tmp_path, FAKE_GLM="200:\n小猫在花园里追蝴蝶。")
+    assert json.loads(line) == {
+        "ok": True,
+        "text": "小猫在花园里追蝴蝶。",
+        "error": "",
+        "source": "glm",
+    }
+    request = json.loads(sent.read_text(encoding="utf-8"))
+    assert request["model"] == "glm-4.6v"
+    assert request["thinking"] == {"type": "disabled"}
+    assert request["max_tokens"] >= 300
+    picture = request["messages"][0]["content"][0]["image_url"]["url"]
+    assert picture.startswith("data:image/jpeg;base64,/")
+    # A stalled link is tried once more on a new connection.
+    line, _ = run_capture(tmp_path, FAKE_GLM="000,200:\n小猫在花园里追蝴蝶。")
+    assert json.loads(line)["ok"] is True
+
+
+def test_the_capture_helper_names_what_went_wrong(tmp_path):
+    # GLM answers an empty string, or the word, for a frame without text.
+    for answer in ["", "没有", "空"]:
+        line, _ = run_capture(tmp_path, FAKE_GLM=f"200:{answer}")
+        assert json.loads(line) == {"ok": False, "text": "", "error": "empty", "source": "glm"}, (
+            answer
+        )
+    line, _ = run_capture(tmp_path, FAKE_GLM="000")
+    assert json.loads(line) == {"ok": False, "text": "", "error": "offline"}
+    line, _ = run_capture(tmp_path, FAKE_HUB="200>503", FAKE_GLM="401")
+    assert json.loads(line) == {"ok": False, "text": "", "error": "hub_down"}
+    line, _ = run_capture(tmp_path, FAKE_LUMA="4")
+    assert json.loads(line) == {"ok": False, "text": "", "error": "too_dark"}
+    line, _ = run_capture(tmp_path, FAKE_CAMERA="none")
+    assert json.loads(line) == {"ok": False, "text": "", "error": "camera_failed"}
 
 
 def test_the_wrapper_boots_into_the_stock_app_with_the_hook_and_falls_back_without_it():
@@ -405,6 +693,84 @@ def test_the_wrapper_boots_into_the_stock_app_with_the_hook_and_falls_back_witho
     assert "/oem/bin/dicpen >" not in wrapper and "/oem/bin/dicpen >>" not in wrapper
     for variable in ["LD_PRELOAD=", "PEN_HUB_UNIFIED_QML=", "PEN_HUB_CAPTURE_CMD="]:
         assert f'{variable}"${{VW_DIR}}/unified/' in wrapper, variable
+
+
+def test_the_return_gesture_watcher_runs_only_when_there_is_no_castle():
+    # The owner's word (2026-12-15): the physical keys come first in every
+    # feature, and a volume key held down is how the pen is talked to. The
+    # upstream watcher reads that very gesture (a volume key held three seconds,
+    # or four taps) as "back to the old launcher", so it has no place beside
+    # the castle.
+    wrapper = (ROOT / "pen-scripts" / "dicpen").read_text(encoding="utf-8")
+
+    launches = [m.start() for m in re.finditer(r'"\$\{DAEMON_BIN\}" --watch-return', wrapper)]
+    assert launches, "the wrapper still starts the watcher for the launcher-only pen"
+    for at in launches:
+        before = wrapper[:at]
+        last_if = list(re.finditer(r"\n[ \t]*if ", before))[-1].start()
+        assert '[ "${UNIFIED}" = "0" ]; then' in before[last_if : last_if + 60], wrapper[
+            last_if : last_if + 120
+        ]
+    assert 'UNIFIED="1"' in wrapper and 'UNIFIED="0"' in wrapper
+
+
+def test_every_own_page_puts_the_pen_s_side_keys_first():
+    # The keys reach QML as DevManager's signals (its symbols in the factory
+    # binary), never as key events; the factory translation page talks this way.
+    keys = read("VolumeKeys.qml")
+    for kept in [
+        "Connections {",
+        "target: devManager",
+        "onLongVolDownPressed:",
+        "onLongVolUpPressed:",
+        "onLongVolDownReleased:",
+        "onLongVolUpReleased:",
+        "onVolDown:",
+        "onVolUp:",
+        "PenSettings.showVolumeSlider = false",
+        "onActiveChanged:",
+        "Component.onCompleted: if (keys.active) keys._take()",
+        "Component.onDestruction: keys._giveBack()",
+        "PenSettings.showVolumeSlider = false",
+        "PenSettings.showVolumeSlider = keys._sliderWasShown",
+        # a tap is not about the volume: the factory step is put back at once
+        "devManager.setVolume(keys._level)",
+        "keys._level = configManager.volume",
+        "signal talkPressed(string key)",
+        "signal talkReleased(string key)",
+        "signal tapped(string key)",
+        "signal back()",
+        "Keys.onPressed:",
+        "Qt.Key_Escape",
+        'import "qrc:/sogou/qmls/settings"',
+    ]:
+        assert kept in keys, kept
+    # The keys act only while their page is shown, and "shown" is the page's
+    # own visibility, not the factory stack's currentItem.
+    assert "readonly property bool active: page !== null && page.visible" in keys
+    assert "PenSettings.pageStack" not in keys
+    assert "Qt.callLater(keys.forceActiveFocus)" in keys
+    assert "devManager.setVolumeEnabled" not in keys
+    assert "if (!keys.active)" in keys
+    assert ".pragma library" in read("VolumeKeys.js")
+
+    # (page, its id, what the keys do there: "press" acts when a key is held
+    # down, "release" when it is let go, "tap" on a tap)
+    for name, root, does in [
+        ("ChatPage.qml", "chat", {"press", "release", "tap"}),
+        ("MemoPage.qml", "memo", {"press", "release"}),
+        ("RecorderPage.qml", "recorder", {"press", "tap"}),
+        ("CapturePage.qml", "capPage", {"press", "tap"}),
+        ("ReadaloudPage.qml", "read", {"release", "tap"}),
+    ]:
+        page = read(name)
+        assert f"VolumeKeys {{\n        page: {root}\n" in page, name
+        assert "onBack:" in page, name
+        handlers = {"press": "onTalkPressed:", "release": "onTalkReleased:", "tap": "onTapped:"}
+        for what, handler in handlers.items():
+            assert (handler in page) == (what in does), (name, handler)
+        # every page tells the child which key does what
+        assert "音量" in page, name
 
 
 def test_the_hook_is_an_aarch64_linux_library():
@@ -619,17 +985,20 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
         "api/pen/voice-ask",
         "api/pen/voice-memo",
         "/healthz",
-        'LD_PRELOAD="$UNIFIED/arkasr.so"',
         '"asr_unavailable"',
         '"no_speech"',
         '"offline"',
     ]:
         assert kept in voice, kept
     assert "paas/v4/audio/transcriptions" not in voice
-    # A stalled connection gets one new one; a spoken question gets a spoken answer.
-    assert '[ "$attempt" -lt 2 ]' in voice and 'ASK_SPEAK=1 exec "$UNIFIED/ask_once.sh"' in voice
-    # The ear's verdict comes back through a file: inside $(...) it could not.
-    assert 'ark_hear "$WAV" >"$WORK/asr.txt"\near=$?' in voice
+    # A spoken question gets a spoken answer.
+    assert 'ASK_SPEAK=1 exec "$UNIFIED/ask_once.sh"' in voice
+    # One script hears for every helper, and the verdict is its exit code.
+    assert 'sh "$UNIFIED/hear_once.sh" "$WAV" >"$WORK/asr.txt" 2>"$WORK/asr.err"\near=$?' in voice
+    assert "export ARK_PLAN_API_KEY" in voice
+    hear = read("hear_once.sh")
+    assert 'LD_PRELOAD="$UNIFIED/arkasr.so" ARK_ASR_WAV="$1" /bin/true' in hear
+    assert '[ "$attempt" -lt 2 ] && continue' in hear
     # The dispatcher names every verb the QML pages call.
     dispatcher = read("pen_cmd.sh")
     for verb in [
@@ -748,6 +1117,67 @@ def test_every_fixed_json_line_the_helpers_print_is_well_formed():
             assert json.loads(line)["ok"] in (True, False), (name, line)
             checked += 1
     assert checked >= 8, checked
+
+
+def test_the_translation_page_is_ours_and_its_helper_works_at_home_and_away():
+    # The owner, 2026-12-15: “首页上的对话翻译功能，点进去是原厂，在当前网络下还是
+    # 用不了”. The factory page asks the home gateway, so the tile opens ours.
+    page = read("TranslatePage.qml")
+    assert "PenSettings.page_dialogue_trans" not in page
+    for kept in [
+        'tr.call("tr-start", tr.dir',
+        'tr.call("tr-stop", tr.dir',
+        # the key nearer the tip hears Chinese, the other key the foreign language;
+        # a tap moves the language on
+        'onTalkPressed: tr.startTalk(key === "down" ? "zh" : "other")',
+        "onTalkReleased: tr.stopTalk()",
+        "onTapped: tr.nextLanguage()",
+        "onBack: tr.goBack()",
+        '["en", "英语"], ["ja", "日语"], ["fr", "法语"]',
+    ]:
+        assert kept in page, kept
+    assert "对话翻译" in read("CastleHome.qml")
+
+    subprocess.run(["sh", "-n", str(UNIFIED / "translate_once.sh")], check=True)
+    helper = read("translate_once.sh")
+    for kept in [
+        "arecord -q -D default -f S16_LE -r 16000 -c 1 -d 12",
+        # at home: the hub hears and interprets
+        "api/pen/voice-translate?source=$source&target=$target",
+        "/healthz",
+        # away from home: the plan hears, GLM interprets (the gateway's prompt),
+        # the plan's voice says it
+        'sh "$UNIFIED/hear_once.sh" "$WAV"',
+        "real-time interpreter translating from",
+        "/v1/messages",
+        'speak_async "$(cat "$SAID")" "$target"',
+        # what the page is told
+        '"no_speech"',
+        "asr_unavailable",
+        "offline",
+        "brain_down",
+    ]:
+        assert kept in helper, kept
+    # Away from home the plan's recogniser has Chinese and English only (measured
+    # 2026-12-15: Japanese came back as romaji, French wrong).
+    refused_away = '*) rm -f "$WAV"; speak_async "出门在外还听不懂这种语言，在家才行" zh'
+    assert refused_away in helper
+    dispatcher = read("pen_cmd.sh")
+    assert (
+        "tr-start|tr-stop)" in dispatcher
+        and 'exec "$UNIFIED/translate_once.sh" "$verb"' in dispatcher
+    )
+
+    speak = read("speak_once.sh")
+    for voice in [
+        "en_female_allison_uranus_bigtts",
+        "ja_female_minimi_uranus_bigtts",
+        "fr_female_fr_f47_uranus_bigtts",
+        "zh_female_gaolengyujie_uranus_bigtts",
+    ]:
+        assert voice in speak, voice
+    # the pen's own voice has Chinese only
+    assert 'if [ "$lang" != "zh" ]; then' in speak
 
 
 def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():

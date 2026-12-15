@@ -14,7 +14,7 @@ Item {
     property bool slidePopEnabled: true
     property bool hideStockStatusBar: true
 
-    property string status: "按住按钮说一句话，松开就记下"
+    property string status: "按住音量键说一句话，松开就记下"
     property string lastText: ""
     property bool busy: false
     property bool recording: false
@@ -42,17 +42,26 @@ Item {
         xhr.send(body)
     }
 
+    function goBack() {
+        memo.call("stop-tts", "", function() {})
+        PenSettings.pageStack.pop()
+    }
+
+    // The helper that starts the recording stops the speech first; the page
+    // says it listens once arecord really runs.
     function startRecording() {
-        if (memo.busy)
+        if (memo.busy && !memo.recording)
             return
         memo.busy = true
         memo.recording = true
-        memo.status = "正在听，松开就记下..."
+        memo.status = "正在打开麦克风..."
         memo.call("voice-start", "", function(status) {
             if (status !== 200) {
                 memo.busy = false
                 memo.recording = false
                 memo.status = "录音没有开始，请再试一次"
+            } else if (memo.recording) {
+                memo.status = "正在听，松开就记下..."
             }
         })
     }
@@ -83,7 +92,10 @@ Item {
         }
     }
 
+    // Header bar; the back key's target is 56 by 44, the pill only its picture.
     Item {
+        x: 0
+        y: 0
         width: parent.width
         height: 28
 
@@ -100,26 +112,26 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "返回"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 font.bold: true
                 color: "#ffe9ad"
             }
+        }
 
-            MouseArea {
-                id: backArea
-                anchors.fill: parent
-                onClicked: {
-                    memo.call("stop-tts", "", function() {})
-                    PenSettings.pageStack.pop()
-                }
-            }
+        MouseArea {
+            id: backArea
+            x: 0
+            y: 0
+            width: 56
+            height: 44
+            onClicked: memo.goBack()
         }
 
         Text {
             x: 66
             anchors.verticalCenter: parent.verticalCenter
             text: "语音速记"
-            font.pixelSize: 15
+            font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
         }
@@ -134,11 +146,13 @@ Item {
     }
 
     Text {
-        x: 10
+        x: 60
         y: 32
-        width: parent.width - 20
+        width: parent.width - 68
+        height: 20
+        verticalAlignment: Text.AlignVCenter
         text: memo.status
-        font.pixelSize: 12
+        font.pixelSize: 14
         font.bold: true
         color: memo.busy ? "#ffd35e" : "#8b94c8"
         elide: Text.ElideRight
@@ -146,9 +160,9 @@ Item {
 
     Rectangle {
         x: 8
-        y: 50
+        y: 54
         width: parent.width - 16
-        height: 66
+        height: 64
         radius: 8
         color: "#111638"
         border.color: memo.busy ? "#ffd35e" : "#3f4882"
@@ -167,18 +181,18 @@ Item {
 
     Rectangle {
         x: 8
-        y: 120
+        y: 122
         width: parent.width - 16
-        height: 38
-        radius: 19
+        height: 44
+        radius: 22
         color: memo.recording ? "#e5a92e" : (talkArea.pressed ? "#e5a92e" : "#ffd35e")
         border.color: memo.recording ? "#fff7df" : "#ffd35e"
         border.width: memo.recording ? 2 : 1
 
         Text {
             anchors.centerIn: parent
-            text: memo.recording ? "松开，记下这句话" : (memo.busy ? "请稍等..." : "按住说话")
-            font.pixelSize: 15
+            text: memo.recording ? "松开，记下这句话" : (memo.busy ? "请稍等..." : "按住说话（音量键也行）")
+            font.pixelSize: 16
             font.bold: true
             color: "#0a0d22"
         }
@@ -191,5 +205,12 @@ Item {
             onReleased: memo.stopRecording()
             onCanceled: memo.stopRecording()
         }
+    }
+
+    VolumeKeys {
+        page: memo
+        onTalkPressed: memo.startRecording()
+        onTalkReleased: memo.stopRecording()
+        onBack: memo.goBack()
     }
 }

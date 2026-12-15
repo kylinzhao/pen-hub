@@ -4,7 +4,8 @@
 // nothing cut off). 学习 holds the pen's own work: 查词典, 对话翻译 and 识图朗读;
 // 说与听 the pages that talk and listen; 记录与设置 the records and 设置; 音乐 the
 // four plays of docs/research/plays/. Stock functions open on
-// PenSettings.pageStack with no mode switch; our own pages on the same stack.
+// PenSettings.pageStack with no mode switch; our own pages (对话翻译 among them)
+// on the same stack.
 // A finger dragged along the cards turns the page, and so does the pager at the
 // foot; a tap on a card opens it. Every card is at least 95 by 44.
 //
@@ -50,7 +51,7 @@ Item {
     readonly property var tiles: [
         // 学习: three tall cards, the pen's own work.
         ["dict",      "查词典",   0, 10,  24, 96, 124, "dict",     "stock", PenSettings.page_dictionary_main],
-        ["translate", "对话翻译", 0, 112, 24, 96, 124, "translate", "stock", PenSettings.page_dialogue_trans],
+        ["translate", "对话翻译", 0, 112, 24, 96, 124, "translate", "page",  "TranslatePage.qml"],
         ["capture",   "识图朗读",   0, 214, 24, 96, 124, "capture",   "page",  "CapturePage.qml"],
         // 说与听: four wide cards.
         ["chat",   "AI 聊天", 1, 8,   24, 148, 58, "chat",   "page", "ChatPage.qml"],

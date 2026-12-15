@@ -12,10 +12,11 @@ for a in castle-bg.png wifi.png; do
   [ -s "/userdata/vibewand/assets/$a" ] || { echo "MISSING /userdata/vibewand/assets/$a (apply launcher-2 first)"; exit 1; }
 done
 echo "assets present: castle-bg.png wifi.png"
-for q in CastleRoot.qml CastleHome.qml CapturePage.qml ChatPage.qml MemoPage.qml ReadaloudPage.qml RecorderPage.qml; do
+for q in CastleRoot.qml CastleHome.qml VolumeKeys.qml CapturePage.qml ChatPage.qml MemoPage.qml ReadaloudPage.qml RecorderPage.qml; do
+  [ -s "$b/VolumeKeys.js" ] || { echo "MISSING VolumeKeys.js"; exit 1; }
   [ -s "$b/$q" ] || { echo "MISSING $q"; exit 1; }
 done
-echo "7 qml pages staged"
+echo "8 qml pages staged"
 w=/tmp/pen-batch-ram; rm -rf "$w"; mkdir -p "$w"
 h() { WORK="$w/work" REC_DIR="$w/rec" UNIFIED="$b" SHAREHTTPD="$b/sharehttpd" SHARE_PAGE="$b/share-index.html" SHARE_IDLE=5 sh "$b/recorder_once.sh" "$@"; }
 h rec-start | grep -q '"rec":true' || { echo "the helper did not start a recording"; rm -rf "$w"; exit 1; }
