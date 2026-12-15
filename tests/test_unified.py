@@ -734,3 +734,97 @@ def test_the_home_wifi_icon_lights_up_on_any_connected_ssid_not_just_home_portal
 
     assert 'wifiManager.connectSsid !== ""' in home
     assert "home.wifiConnected" in home
+
+
+SPELLS = ROOT / "pen-ui" / "assets" / "spells"
+
+
+def shipped_look() -> str:
+    return re.search(r'property string look: "(\w+)"', read("CastleHome.qml")).group(1)
+
+
+def test_every_tile_and_card_has_its_sigil_in_the_shipped_look():
+    """Each function of the home carries a spell of its own (the owner,
+    2026-12-15), and every picture the home names for the look it ships with is
+    in that look's folder, each small enough for one adb push."""
+    look = shipped_look()
+    tiles, cards = home_tables()
+    tile_keys = re.findall(r'\["(\w+)",\s+"[^"]+"', tiles)
+    card_kinds = re.findall(r'"(\w+)",\s+\d+\]', cards)
+    names = {
+        "bg",
+        "card",
+        "card-lit",
+        "card-narrow",
+        "card-narrow-lit",
+        "cell-wide-lit",
+        "cell-tall-lit",
+        "sigil-wifi",
+    }
+    names |= {f"sigil-{key}" for key in tile_keys + card_kinds}
+    if look == "glass":
+        names |= {f"arch-{key}{lit}" for key in tile_keys[:3] for lit in ("", "-lit")}
+        names |= {f"glow-{key}" for key in tile_keys + card_kinds}
+        names |= {f"haze-{key}" for key in tile_keys[3:]}
+    else:
+        names |= {"frame-wide", "frame-wide-lit", "frame-tall", "frame-tall-lit"}
+    missing = sorted(name for name in names if not (SPELLS / look / f"{name}.png").is_file())
+    assert not missing, missing
+    too_big = sorted(
+        name for name in names if (SPELLS / look / f"{name}.png").stat().st_size > 45_000
+    )
+    assert not too_big, too_big
+
+
+def test_the_words_that_name_a_function_are_sixteen_pixels_or_more():
+    """AGENTS.md, Product rules (2026-12-15): on the home the words that name a
+    function are 16 pixels or more."""
+    tiles, cards = home_tables()
+    sizes = re.findall(r'",\s+\d+,\s+\d+,\s+\d+,\s+\d+,\s+(\d+),\s+\d+,\s+"', tiles)
+    assert len(sizes) == 9 and min(map(int, sizes)) >= 16, sizes
+    sizes = re.findall(r'"(\w+)",\s+(\d+)\]', cards)
+    assert len(sizes) == 5 and min(int(size) for _, size in sizes) >= 16, sizes
+
+
+def test_every_look_gives_the_pages_the_colours_and_fonts_they_ask_for():
+    """Three looks share the tiles: each has every colour the pages read, and
+    names only families the pen has."""
+    looks = (UNIFIED / "SpellLook.js").read_text(encoding="utf-8")
+    pages = "".join(read(name) for name in ("CastleHome.qml", "SpellTile.qml", "SpellCard.qml"))
+    used = set(re.findall(r"pal\.(\w+)", pages))
+    blocks = re.split(r'\n    "\w+": \{', looks)[1:]
+    assert len(blocks) == 3, "three looks to choose from"
+    for block in blocks:
+        assert used <= set(re.findall(r'"(\w+)":', block)), used - set(
+            re.findall(r'"(\w+)":', block)
+        )
+    pen_families = {"思源宋体", "Noto Sans CJK SC Bold", "Gilroy Medium"}
+    for _, family in re.findall(r'"(title|sans|digits)": "([^"]+)"', looks):
+        assert family in pen_families, family
+
+
+def test_home_1_is_the_home_alone_with_the_pictures_of_its_look():
+    """`home-1` is what goes to a pen that carries other sessions' files: the
+    home, its three parts and the pictures of the look it ships with, each the
+    same bytes as its source, and nothing else."""
+    batch = ROOT / "pen-batches" / "home-1"
+    look = shipped_look()
+    own = {"make.sh", "check.sh", "post.sh", "after-rollback.sh", "manifest"}
+    sources = {
+        name: UNIFIED / name
+        for name in ("CastleHome.qml", "SpellTile.qml", "SpellCard.qml", "SpellLook.js")
+    }
+    for picture in (SPELLS / look).glob("*.png"):
+        sources[f"spells/{look}/{picture.name}"] = picture
+    listed = {}
+    for line in (batch / "manifest").read_text().splitlines():
+        if line.startswith("#"):
+            continue
+        local, remote, mode = (part.strip() for part in line.split("|"))
+        listed[local] = (remote, mode)
+        assert (batch / local).read_bytes() == sources[local].read_bytes(), local
+    assert set(listed) == set(sources), set(listed) ^ set(sources)
+    assert listed["CastleHome.qml"][0] == "/userdata/vibewand/unified/CastleHome.qml"
+    assert listed[f"spells/{look}/bg.png"][0] == f"/userdata/vibewand/assets/spells/{look}/bg.png"
+    everything = {str(f.relative_to(batch)) for f in batch.rglob("*") if f.is_file()}
+    assert everything == own | set(listed), everything ^ (own | set(listed))

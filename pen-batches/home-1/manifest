@@ -1,5 +1,36 @@
-# The castle home alone, for a pen that carries other sessions' batches: a whole
-# unified-1 from this branch would put their pages back. On it the recorder is
-# the first card of the second page, not a pill (the owner, 2026-12-15).
 # file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/ and pen-ui/assets/spells/: do not edit by hand.
+# The home alone, for a pen that carries other sessions' batches: a whole
+# unified-1 from this branch would put their pages back. On the home the
+# recorder is the first card of the second page, not a pill (the owner, 2026-12-15),
+# and every tile has its sigil: the pictures of the look night go with it.
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
+SpellTile.qml | /userdata/vibewand/unified/SpellTile.qml | 644
+SpellCard.qml | /userdata/vibewand/unified/SpellCard.qml | 644
+SpellLook.js | /userdata/vibewand/unified/SpellLook.js | 644
+spells/night/bg.png | /userdata/vibewand/assets/spells/night/bg.png | 644
+spells/night/card-lit.png | /userdata/vibewand/assets/spells/night/card-lit.png | 644
+spells/night/card-narrow-lit.png | /userdata/vibewand/assets/spells/night/card-narrow-lit.png | 644
+spells/night/card-narrow.png | /userdata/vibewand/assets/spells/night/card-narrow.png | 644
+spells/night/card.png | /userdata/vibewand/assets/spells/night/card.png | 644
+spells/night/cell-tall-lit.png | /userdata/vibewand/assets/spells/night/cell-tall-lit.png | 644
+spells/night/cell-wide-lit.png | /userdata/vibewand/assets/spells/night/cell-wide-lit.png | 644
+spells/night/frame-tall-lit.png | /userdata/vibewand/assets/spells/night/frame-tall-lit.png | 644
+spells/night/frame-tall.png | /userdata/vibewand/assets/spells/night/frame-tall.png | 644
+spells/night/frame-wide-lit.png | /userdata/vibewand/assets/spells/night/frame-wide-lit.png | 644
+spells/night/frame-wide.png | /userdata/vibewand/assets/spells/night/frame-wide.png | 644
+spells/night/sigil-capture.png | /userdata/vibewand/assets/spells/night/sigil-capture.png | 644
+spells/night/sigil-chat.png | /userdata/vibewand/assets/spells/night/sigil-chat.png | 644
+spells/night/sigil-dict.png | /userdata/vibewand/assets/spells/night/sigil-dict.png | 644
+spells/night/sigil-history.png | /userdata/vibewand/assets/spells/night/sigil-history.png | 644
+spells/night/sigil-memo.png | /userdata/vibewand/assets/spells/night/sigil-memo.png | 644
+spells/night/sigil-octave.png | /userdata/vibewand/assets/spells/night/sigil-octave.png | 644
+spells/night/sigil-radio.png | /userdata/vibewand/assets/spells/night/sigil-radio.png | 644
+spells/night/sigil-read.png | /userdata/vibewand/assets/spells/night/sigil-read.png | 644
+spells/night/sigil-record.png | /userdata/vibewand/assets/spells/night/sigil-record.png | 644
+spells/night/sigil-settings.png | /userdata/vibewand/assets/spells/night/sigil-settings.png | 644
+spells/night/sigil-translate.png | /userdata/vibewand/assets/spells/night/sigil-translate.png | 644
+spells/night/sigil-tuner.png | /userdata/vibewand/assets/spells/night/sigil-tuner.png | 644
+spells/night/sigil-voicefx.png | /userdata/vibewand/assets/spells/night/sigil-voicefx.png | 644
+spells/night/sigil-wifi.png | /userdata/vibewand/assets/spells/night/sigil-wifi.png | 644
+spells/night/sigil-words.png | /userdata/vibewand/assets/spells/night/sigil-words.png | 644
