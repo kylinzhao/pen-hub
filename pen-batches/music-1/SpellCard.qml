@@ -1,8 +1,9 @@
-// SpellCard.qml: one card of the spell home screen's second page (the recorder
-// and the four music plays): its sigil, its name and, on a wide card, a line
-// under the name, in a plate of the look. A narrow card, under 120 wide, has no
-// room beside its sigil: the sigil stands over the name. A press lights the
-// plate. Nothing moves here at rest.
+// SpellCard.qml: one card of the gilt home screen's second page (the recorder
+// and the four music plays): dark glass in a double gold rule, a medallion with
+// the card's sigil, the name baked in gold and, on a wide card, a line under
+// the name. A narrow card, under 120 wide, has no room beside its medallion:
+// the medallion stands over the name. A press lights the plate. Nothing moves
+// here at rest.
 import QtQuick 2.9
 
 Item {
@@ -10,59 +11,50 @@ Item {
 
     // page, label, line under the label, x, y, w, h, kind of sigil, size of the label
     property var card
-    property var pal
-    property string look
     property bool lit: false
 
     readonly property bool narrow: card[5] < 120
-    readonly property string art: "../assets/spells/" + look + "/"
+    readonly property string art: "../assets/home/"
 
-    // A picture is loaded only when it is shown.
     Image {
         source: Qt.resolvedUrl(
-                    tileCard.art + (tileCard.narrow ? "card-narrow" : "card")
+                    tileCard.art + (tileCard.narrow ? "plate-narrow" : "plate")
                     + (tileCard.lit ? "-lit" : "") + ".png")
     }
 
-    // The colour of the glass behind the sigil in the look "glass".
     Image {
-        x: tileCard.narrow ? Math.round((tileCard.width - 44) / 2) : 6
-        y: 10
-        width: 44
-        height: 44
-        source: tileCard.look === "glass"
-                ? Qt.resolvedUrl(tileCard.art + "glow-" + tileCard.card[7] + ".png") : ""
+        x: tileCard.narrow ? Math.round((tileCard.width - 30) / 2) : 12
+        y: tileCard.narrow ? 6 : 10
+        source: Qt.resolvedUrl(tileCard.art + "med-30" + (tileCard.lit ? "-lit" : "") + ".png")
     }
 
     Image {
-        x: tileCard.narrow ? Math.round((tileCard.width - 26) / 2) : 14
-        y: tileCard.narrow ? 7 : 18
-        width: tileCard.narrow ? 26 : 28
-        height: width
-        source: Qt.resolvedUrl(tileCard.art + "sigil-" + tileCard.card[7] + ".png")
+        x: tileCard.narrow ? Math.round((tileCard.width - 30) / 2) + 2 : 14
+        y: tileCard.narrow ? 8 : 12
+        width: 26
+        height: 26
+        source: Qt.resolvedUrl(tileCard.art + "glow-" + tileCard.card[7] + ".png")
     }
 
-    Text {
-        x: tileCard.narrow ? 0 : 52
-        y: tileCard.narrow ? 34 : 12
-        width: tileCard.narrow ? tileCard.width : 92
-        horizontalAlignment: tileCard.narrow ? Text.AlignHCenter : Text.AlignLeft
-        text: tileCard.card[1]
-        font.family: tileCard.pal.title
-        font.pixelSize: tileCard.card[8]
-        font.letterSpacing: 1
-        color: tileCard.lit ? tileCard.pal.lit : tileCard.pal.label
+    Image {
+        x: tileCard.narrow ? Math.round((tileCard.width - 30) / 2) + 4 : 16
+        y: tileCard.narrow ? 10 : 14
+        width: 22
+        height: 22
+        source: Qt.resolvedUrl(tileCard.art + "sig-" + tileCard.card[7] + ".png")
     }
 
-    Text {
+    Image {
+        x: tileCard.narrow ? Math.round((tileCard.width - width) / 2) : 52
+        y: tileCard.narrow ? 38 : 14
+        opacity: tileCard.lit ? 1.0 : 0.86
+        source: Qt.resolvedUrl(tileCard.art + "label-" + tileCard.card[7] + ".png")
+    }
+
+    Image {
         visible: !tileCard.narrow && tileCard.card[2] !== ""
         x: 52
-        y: 39
-        width: 94
-        text: tileCard.card[2]
-        font.family: tileCard.pal.sans
-        font.pixelSize: 12
-        color: tileCard.pal.sub
-        elide: Text.ElideRight
+        y: 36
+        source: Qt.resolvedUrl(tileCard.art + "line-" + tileCard.card[7] + ".png")
     }
 }

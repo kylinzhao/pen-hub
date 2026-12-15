@@ -24,7 +24,7 @@ ROOT = HERE.parent.parent
 QML = ROOT / "pen-unified" / "CastleHome.qml"
 STOCK_IMPORT = re.compile(r'^import "qrc:[^"]*"\n', re.M)
 # The pen's family -> the same design's name on a Mac.
-MAC_FAMILIES = {"思源宋体": "Noto Serif SC", "Noto Sans CJK SC Bold": "Noto Sans SC"}
+MAC_FAMILIES = {"Noto Serif KR": "Noto Serif SC"}
 
 
 def patched(text: str, mac: bool) -> str:
@@ -50,8 +50,17 @@ def patched(text: str, mac: bool) -> str:
     if mac:
         for pen, mac_name in MAC_FAMILIES.items():
             text = text.replace(f'"{pen}"', f'"{mac_name}"')
-        # The melody is not played on a Mac: every render would sound it.
-        text = text.replace("Component.onCompleted: chime.play()", 'Component.onCompleted: console.log("ui_preview: the melody would play")')
+        # The melody is not played on a Mac: every render would sound it, and the
+        # Qt 6 wheel here has no QtMultimedia. The element goes; its place stays noted.
+        text = text.replace("import QtMultimedia 5.9\n", "")
+        text = text.replace(
+            'Component.onCompleted: chime.play()',
+            'Component.onCompleted: console.log("ui_preview: the melody would play")',
+        )
+        text = text.replace(
+            'Audio {\n        id: chime\n        source: Qt.resolvedUrl("../assets/boot-chime.mp3")\n    }',
+            'Item {\n        id: chime\n    }',
+        )
     return text
 
 

@@ -26,8 +26,8 @@ from PySide6.QtQuick import QQuickView  # noqa: E402
 
 FONT_DIR = Path(os.environ.get("FONT_DIR", Path.home() / ".cache" / "pen-hub" / "fonts"))
 
-build, look, page, out = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), Path(sys.argv[4])
-lit = f"; loader.item.lit = '{sys.argv[5]}'" if len(sys.argv) > 5 else ""
+build, page, out = Path(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3])
+lit = f"; loader.item.lit = '{sys.argv[4]}'" if len(sys.argv) > 4 else ""
 out = out.resolve()
 
 app = QGuiApplication(sys.argv)
@@ -37,7 +37,7 @@ for font in sorted(FONT_DIR.glob("*.otf")):
 go = build / "go.qml"
 go.write_text(
     "import QtQuick 2.7\n\nShot { page: \"unified/CastleHome.qml\"; "
-    f'setup: "loader.item.look = \'{look}\'; loader.item.page = {page}{lit}"; '
+    f'setup: "loader.item.page = {page}{lit}"; '
     f'saveTo: "{out}" }}\n',
     "utf-8",
 )

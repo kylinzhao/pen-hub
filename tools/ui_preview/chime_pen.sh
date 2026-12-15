@@ -15,7 +15,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 BUILD="/tmp/ui-chime-pen"
 R=/tmp/ui-chime
-LOOK="${1:-$(sed -n 's/^    property string look: "\([a-z]*\)".*/\1/p' "$ROOT/pen-unified/CastleHome.qml" | head -1)}"
 
 sh_() { "$ADB" -s "$SERIAL" shell "$@" </dev/null 2>&1 | tr -d '\r'; }
 quiet() { while pgrep -f '[p]latform-tools/adb -s' >/dev/null; do sleep 2; done; }
@@ -26,13 +25,13 @@ push() {
 
 python3 "$HERE/prepare.py" "$BUILD" --fonts pen >/dev/null
 quiet
-sh_ "rm -rf $R; mkdir -p $R/unified $R/stubs $R/assets/spells/$LOOK" >/dev/null
+sh_ "rm -rf $R; mkdir -p $R/unified $R/stubs $R/assets/home" >/dev/null
 push "$HERE/ChimeProbe.qml" "$R/ChimeProbe.qml"
 for f in "$BUILD"/stubs/*; do push "$f" "$R/stubs/$(basename "$f")"; done
 for f in "$BUILD"/unified/*; do push "$f" "$R/unified/$(basename "$f")"; done
 push "$ROOT/pen-ui/assets/boot-chime.mp3" "$R/assets/boot-chime.mp3"
-for f in "$ROOT/pen-ui/assets/spells/$LOOK"/*.png; do
-    push "$f" "$R/assets/spells/$LOOK/$(basename "$f")"
+for f in "$ROOT"/pen-ui/assets/home/*.png; do
+    push "$f" "$R/assets/home/$(basename "$f")"
 done
 quiet
 echo "pen clock at the run: $(sh_ "date +%s")"

@@ -8,10 +8,10 @@
 // finger dragged along the tiles turns the page, and so does the pager in the
 // header; a tap on a tile opens it.
 //
-// The art is one of three looks (SpellLook.js), drawn into
-// pen-ui/assets/spells/<look>/ by scripts/build_spell_assets.py and shipped to
-// /userdata/vibewand/assets/spells/<look>/. The header carries the pager, the
-// clock, the Wi-Fi mark and the battery.
+// The screen is a gilded object on midnight blue (SpellLook.js): its art is
+// drawn by scripts/build_home_art.py into pen-ui/assets/home/, shipped to
+// /userdata/vibewand/assets/home/. The header carries the pager, the clock, the
+// Wi-Fi mark and the battery.
 //
 // The melody: when the home first stands (at boot, and at every later start of
 // the app) it plays the opening of Hedwig's Theme once, pen-ui/assets/boot-chime.mp3,
@@ -41,10 +41,8 @@ Item {
     // so away from home on a phone hotspot it stays false even when Wi-Fi is online.
     readonly property bool wifiConnected: (wifiManager.connectSsid !== "") || globalManager.netAvailable
 
-    // The look the pen ships with; the other two stay as prototypes to choose from.
-    property string look: "night"
-    readonly property var pal: Look.palette(home.look)
-    readonly property string art: "../assets/spells/" + home.look + "/"
+    readonly property var pal: Look.palette
+    readonly property string art: "../assets/home/"
 
     // key, label, x, y, w, h, fontSize, labelCenterY (relative to tile), actionKind, stockPageId
     readonly property var tiles: [
@@ -173,11 +171,31 @@ Item {
         }
     }
 
+    // The ground: midnight blue, lighter at the top; the frame and its stars over it.
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop {
+                position: 0
+                color: "#1a2350"
+            }
+            GradientStop {
+                position: 1
+                color: "#0a0e24"
+            }
+        }
+    }
+
+    // A soft light from the top middle: drawn a quarter of the size and stretched.
     Image {
         anchors.fill: parent
-        source: Qt.resolvedUrl(home.art + "bg.png")
-        // The ground is the look's: a new look must not show the last one's sky.
-        cache: false
+        smooth: true
+        source: Qt.resolvedUrl(home.art + "light.png")
+    }
+
+    Image {
+        anchors.fill: parent
+        source: Qt.resolvedUrl(home.art + "frame.png")
     }
 
     Audio {
@@ -194,8 +212,8 @@ Item {
     Row {
         z: 1
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 1
-        height: 16
+        y: 3
+        height: 15
         spacing: 2
 
         // The chevron is small; the thing tapped is the whole strip it sits in.
@@ -208,9 +226,9 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 text: "<"
-                font.family: home.pal.sans
+                font.family: home.pal.digits
                 font.pixelSize: 14
-                color: backArea.pressed || home.page === 0 ? home.pal.dim : home.pal.label
+                color: backArea.pressed || home.page === 0 ? home.pal.dim : home.pal.goldLight
             }
 
             MouseArea {
@@ -235,7 +253,7 @@ Item {
                     width: 7
                     height: 7
                     rotation: 45
-                    color: home.page === which ? home.pal.lit : home.pal.dim
+                    color: home.page === which ? home.pal.goldLight : home.pal.dim
                 }
 
                 MouseArea {
@@ -254,9 +272,9 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 text: ">"
-                font.family: home.pal.sans
+                font.family: home.pal.digits
                 font.pixelSize: 14
-                color: forwardArea.pressed || home.page === home.pageCount - 1 ? home.pal.dim : home.pal.label
+                color: forwardArea.pressed || home.page === home.pageCount - 1 ? home.pal.dim : home.pal.goldLight
             }
 
             MouseArea {
@@ -271,17 +289,19 @@ Item {
     // The clock, the Wi-Fi mark and the battery, at the right of the header.
     Row {
         z: 1
+        // Clear of the scroll in the corner of the frame, which reaches 19 pixels in.
         anchors.top: parent.top
-        anchors.topMargin: 1
+        anchors.topMargin: 4
         anchors.right: parent.right
-        anchors.rightMargin: 8
+        anchors.rightMargin: 27
         spacing: 5
 
         Text {
             text: globalManager.curTime
             font.family: home.pal.digits
-            font.pixelSize: 12
-            color: home.pal.label
+            font.pixelSize: 13
+            font.letterSpacing: 1
+            color: home.pal.cream
             anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -348,8 +368,9 @@ Item {
         Text {
             text: globalManager.batPercent + "%"
             font.family: home.pal.digits
-            font.pixelSize: 12
-            color: globalManager.batPercent <= 20 ? home.pal.low : home.pal.label
+            font.pixelSize: 13
+            font.letterSpacing: 1
+            color: globalManager.batPercent <= 20 ? home.pal.low : home.pal.cream
             anchors.verticalCenter: parent.verticalCenter
         }
     }
@@ -378,8 +399,6 @@ Item {
 
             SpellTile {
                 tile: modelData
-                pal: home.pal
-                look: home.look
                 lit: home.lit === tile[0]
                 x: tile[2]
                 y: tile[3]
@@ -394,8 +413,6 @@ Item {
 
             SpellCard {
                 card: modelData
-                pal: home.pal
-                look: home.look
                 lit: home.lit === card[0]
                 x: home.width + card[3]
                 y: card[4]

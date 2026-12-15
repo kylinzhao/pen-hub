@@ -1,38 +1,70 @@
 # file in this directory | path on the pen | mode
-# Written by make.sh from pen-unified/ and pen-ui/assets/spells/: do not edit by hand.
+# Written by make.sh from pen-unified/ and pen-ui/assets/: do not edit by hand.
 # The home alone, for a pen that carries other sessions' batches: a whole
 # unified-1 from this branch would put their pages back. On the home the
 # recorder is the first card of the second page, not a pill (the owner, 2026-12-15),
-# and every tile has its sigil: the pictures of the look night go with it, and
-# # the melody the home plays at boot (pen-ui/assets/boot-chime.mp3).
+# and every tile has its sigil: the pictures of the home go with it, and the
+# melody it plays when it first stands (pen-ui/assets/boot-chime.mp3).
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 SpellTile.qml | /userdata/vibewand/unified/SpellTile.qml | 644
 SpellCard.qml | /userdata/vibewand/unified/SpellCard.qml | 644
 SpellLook.js | /userdata/vibewand/unified/SpellLook.js | 644
 boot-chime.mp3 | /userdata/vibewand/assets/boot-chime.mp3 | 644
-spells/night/bg.png | /userdata/vibewand/assets/spells/night/bg.png | 644
-spells/night/card-lit.png | /userdata/vibewand/assets/spells/night/card-lit.png | 644
-spells/night/card-narrow-lit.png | /userdata/vibewand/assets/spells/night/card-narrow-lit.png | 644
-spells/night/card-narrow.png | /userdata/vibewand/assets/spells/night/card-narrow.png | 644
-spells/night/card.png | /userdata/vibewand/assets/spells/night/card.png | 644
-spells/night/cell-tall-lit.png | /userdata/vibewand/assets/spells/night/cell-tall-lit.png | 644
-spells/night/cell-wide-lit.png | /userdata/vibewand/assets/spells/night/cell-wide-lit.png | 644
-spells/night/frame-tall-lit.png | /userdata/vibewand/assets/spells/night/frame-tall-lit.png | 644
-spells/night/frame-tall.png | /userdata/vibewand/assets/spells/night/frame-tall.png | 644
-spells/night/frame-wide-lit.png | /userdata/vibewand/assets/spells/night/frame-wide-lit.png | 644
-spells/night/frame-wide.png | /userdata/vibewand/assets/spells/night/frame-wide.png | 644
-spells/night/sigil-capture.png | /userdata/vibewand/assets/spells/night/sigil-capture.png | 644
-spells/night/sigil-chat.png | /userdata/vibewand/assets/spells/night/sigil-chat.png | 644
-spells/night/sigil-dict.png | /userdata/vibewand/assets/spells/night/sigil-dict.png | 644
-spells/night/sigil-history.png | /userdata/vibewand/assets/spells/night/sigil-history.png | 644
-spells/night/sigil-memo.png | /userdata/vibewand/assets/spells/night/sigil-memo.png | 644
-spells/night/sigil-octave.png | /userdata/vibewand/assets/spells/night/sigil-octave.png | 644
-spells/night/sigil-radio.png | /userdata/vibewand/assets/spells/night/sigil-radio.png | 644
-spells/night/sigil-read.png | /userdata/vibewand/assets/spells/night/sigil-read.png | 644
-spells/night/sigil-record.png | /userdata/vibewand/assets/spells/night/sigil-record.png | 644
-spells/night/sigil-settings.png | /userdata/vibewand/assets/spells/night/sigil-settings.png | 644
-spells/night/sigil-translate.png | /userdata/vibewand/assets/spells/night/sigil-translate.png | 644
-spells/night/sigil-tuner.png | /userdata/vibewand/assets/spells/night/sigil-tuner.png | 644
-spells/night/sigil-voicefx.png | /userdata/vibewand/assets/spells/night/sigil-voicefx.png | 644
-spells/night/sigil-wifi.png | /userdata/vibewand/assets/spells/night/sigil-wifi.png | 644
-spells/night/sigil-words.png | /userdata/vibewand/assets/spells/night/sigil-words.png | 644
+home/frame.png | /userdata/vibewand/assets/home/frame.png | 644
+home/glow-capture.png | /userdata/vibewand/assets/home/glow-capture.png | 644
+home/glow-chat.png | /userdata/vibewand/assets/home/glow-chat.png | 644
+home/glow-dict.png | /userdata/vibewand/assets/home/glow-dict.png | 644
+home/glow-history.png | /userdata/vibewand/assets/home/glow-history.png | 644
+home/glow-memo.png | /userdata/vibewand/assets/home/glow-memo.png | 644
+home/glow-octave.png | /userdata/vibewand/assets/home/glow-octave.png | 644
+home/glow-radio.png | /userdata/vibewand/assets/home/glow-radio.png | 644
+home/glow-read.png | /userdata/vibewand/assets/home/glow-read.png | 644
+home/glow-record.png | /userdata/vibewand/assets/home/glow-record.png | 644
+home/glow-settings.png | /userdata/vibewand/assets/home/glow-settings.png | 644
+home/glow-translate.png | /userdata/vibewand/assets/home/glow-translate.png | 644
+home/glow-tuner.png | /userdata/vibewand/assets/home/glow-tuner.png | 644
+home/glow-voicefx.png | /userdata/vibewand/assets/home/glow-voicefx.png | 644
+home/glow-words.png | /userdata/vibewand/assets/home/glow-words.png | 644
+home/halo-40.png | /userdata/vibewand/assets/home/halo-40.png | 644
+home/halo-48.png | /userdata/vibewand/assets/home/halo-48.png | 644
+home/label-capture.png | /userdata/vibewand/assets/home/label-capture.png | 644
+home/label-chat.png | /userdata/vibewand/assets/home/label-chat.png | 644
+home/label-dict.png | /userdata/vibewand/assets/home/label-dict.png | 644
+home/label-history.png | /userdata/vibewand/assets/home/label-history.png | 644
+home/label-memo.png | /userdata/vibewand/assets/home/label-memo.png | 644
+home/label-octave.png | /userdata/vibewand/assets/home/label-octave.png | 644
+home/label-radio.png | /userdata/vibewand/assets/home/label-radio.png | 644
+home/label-read.png | /userdata/vibewand/assets/home/label-read.png | 644
+home/label-record.png | /userdata/vibewand/assets/home/label-record.png | 644
+home/label-settings.png | /userdata/vibewand/assets/home/label-settings.png | 644
+home/label-translate.png | /userdata/vibewand/assets/home/label-translate.png | 644
+home/label-tuner.png | /userdata/vibewand/assets/home/label-tuner.png | 644
+home/label-voicefx.png | /userdata/vibewand/assets/home/label-voicefx.png | 644
+home/label-words.png | /userdata/vibewand/assets/home/label-words.png | 644
+home/light.png | /userdata/vibewand/assets/home/light.png | 644
+home/line-radio.png | /userdata/vibewand/assets/home/line-radio.png | 644
+home/line-voicefx.png | /userdata/vibewand/assets/home/line-voicefx.png | 644
+home/med-26-lit.png | /userdata/vibewand/assets/home/med-26-lit.png | 644
+home/med-30-lit.png | /userdata/vibewand/assets/home/med-30-lit.png | 644
+home/med-30.png | /userdata/vibewand/assets/home/med-30.png | 644
+home/med-36-lit.png | /userdata/vibewand/assets/home/med-36-lit.png | 644
+home/med-36.png | /userdata/vibewand/assets/home/med-36.png | 644
+home/plate-lit.png | /userdata/vibewand/assets/home/plate-lit.png | 644
+home/plate-narrow-lit.png | /userdata/vibewand/assets/home/plate-narrow-lit.png | 644
+home/plate-narrow.png | /userdata/vibewand/assets/home/plate-narrow.png | 644
+home/plate.png | /userdata/vibewand/assets/home/plate.png | 644
+home/sig-capture.png | /userdata/vibewand/assets/home/sig-capture.png | 644
+home/sig-chat.png | /userdata/vibewand/assets/home/sig-chat.png | 644
+home/sig-dict.png | /userdata/vibewand/assets/home/sig-dict.png | 644
+home/sig-history.png | /userdata/vibewand/assets/home/sig-history.png | 644
+home/sig-memo.png | /userdata/vibewand/assets/home/sig-memo.png | 644
+home/sig-octave.png | /userdata/vibewand/assets/home/sig-octave.png | 644
+home/sig-radio.png | /userdata/vibewand/assets/home/sig-radio.png | 644
+home/sig-read.png | /userdata/vibewand/assets/home/sig-read.png | 644
+home/sig-record.png | /userdata/vibewand/assets/home/sig-record.png | 644
+home/sig-settings.png | /userdata/vibewand/assets/home/sig-settings.png | 644
+home/sig-translate.png | /userdata/vibewand/assets/home/sig-translate.png | 644
+home/sig-tuner.png | /userdata/vibewand/assets/home/sig-tuner.png | 644
+home/sig-voicefx.png | /userdata/vibewand/assets/home/sig-voicefx.png | 644
+home/sig-wifi.png | /userdata/vibewand/assets/home/sig-wifi.png | 644
+home/sig-words.png | /userdata/vibewand/assets/home/sig-words.png | 644

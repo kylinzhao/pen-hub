@@ -1,14 +1,16 @@
 #!/bin/bash
-# tools/ui_preview/render_pen.sh LOOK PAGE OUT.png [LIT]
+# tools/ui_preview/render_pen.sh PAGE OUT.png [LIT]
 #
 # The home screen drawn by the pen's own Qt 5.9.4, fonts and rasteriser, from
 # the pen's RAM: nothing under /userdata is touched. The pen is not on the
 # Mac's network, so everything goes over USB adb: each file is pushed on its
 # own and kept under 49 KB (one bigger transfer wedges adbd until a replug),
-# and the picture comes back in 32 KB pieces. Other sessions share the pen:
-# before every adb call this waits for no other adb client to be running.
+# and the picture comes back in 32 KB pieces. A file already staged on the
+# pen with the same bytes is not pushed again, so a second render takes
+# seconds. Other sessions share the pen: before every adb call this waits for
+# no other adb client to be running.
 #
-# Needs the pen awake on the cable and tools/pull_server.py is not needed.
+# Needs the pen awake on the cable. tools/pull_server.py is not needed.
 set -uo pipefail
 
 ADB="${ADB:-$HOME/android-sdk/platform-tools/adb}"
@@ -18,10 +20,9 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 BUILD="/tmp/ui-preview-pen"
 R=/tmp/ui-preview
 PIECE=32768
-LOOK="${1:?a look: night, glass or letter}"
-PAGE="${2:?a page: 0 or 1}"
-OUT="${3:?an output png}"
-LIT="${4:-}"
+PAGE="${1:?a page: 0 or 1}"
+OUT="${2:?an output png}"
+LIT="${3:-}"
 
 sh_() { "$ADB" -s "$SERIAL" shell "$@" </dev/null 2>&1 | tr -d '\r'; }
 quiet() { while pgrep -f '[p]latform-tools/adb -s' >/dev/null; do sleep 2; done; }
@@ -29,23 +30,30 @@ push() { # push <local> <remote>
     quiet
     "$ADB" -s "$SERIAL" push "$1" "$2" </dev/null >/dev/null 2>&1 || { echo "push failed: $1" >&2; exit 3; }
 }
+stage() { # stage <local> <remote>: only when the pen has not these bytes already
+    if ! grep -q "^$(shasum -a 256 "$1" | cut -c1-64) $2\$" "$BUILD/on-pen.txt" 2>/dev/null; then
+        push "$1" "$2"
+        pushed=$((pushed + 1))
+    fi
+}
 
 python3 "$HERE/prepare.py" "$BUILD" --fonts pen >/dev/null
-printf 'import QtQuick 2.7\n\nShot { page: "unified/CastleHome.qml"; setup: "loader.item.look = '"'"'%s'"'"'; loader.item.page = %s%s"; saveTo: "%s/out.png" }\n' \
-    "$LOOK" "$PAGE" "${LIT:+; loader.item.lit = '$LIT'}" "$R" >"$BUILD/go.qml"
+printf 'import QtQuick 2.7\n\nShot { page: "unified/CastleHome.qml"; setup: "loader.item.page = %s%s"; saveTo: "%s/out.png" }\n' \
+    "$PAGE" "${LIT:+; loader.item.lit = '$LIT'}" "$R" >"$BUILD/go.qml"
 
 quiet
-sh_ "rm -rf $R; mkdir -p $R/unified $R/stubs $R/assets/spells/$LOOK" >/dev/null
-for f in "$BUILD/Shot.qml" "$BUILD/go.qml"; do push "$f" "$R/$(basename "$f")"; done
-for f in "$BUILD"/stubs/*; do push "$f" "$R/stubs/$(basename "$f")"; done
-for f in "$BUILD"/unified/*; do push "$f" "$R/unified/$(basename "$f")"; done
-count=0
-for f in "$ROOT/pen-ui/assets/spells/$LOOK"/*.png; do
+sh_ "rm -rf $R/out.png; mkdir -p $R/unified $R/stubs $R/assets/home" >/dev/null
+sh_ "cd $R && find . -type f ! -name out.png | xargs sha256sum 2>/dev/null" | sed 's|  \./| |' >"$BUILD/on-pen.txt"
+pushed=0
+for f in "$BUILD/Shot.qml" "$BUILD/go.qml"; do stage "$f" "$R/$(basename "$f")"; done
+for f in "$BUILD"/stubs/*; do stage "$f" "$R/stubs/$(basename "$f")"; done
+for f in "$BUILD"/unified/*; do stage "$f" "$R/unified/$(basename "$f")"; done
+for f in "$ROOT"/pen-ui/assets/home/*.png; do
     size=$(wc -c <"$f")
     [ "$size" -lt 49152 ] || { echo "$f is $size bytes: too big for one push" >&2; exit 3; }
-    push "$f" "$R/assets/spells/$LOOK/$(basename "$f")"
-    count=$((count + 1))
+    stage "$f" "$R/assets/home/$(basename "$f")"
 done
+stage "$ROOT/pen-ui/assets/boot-chime.mp3" "$R/assets/boot-chime.mp3"
 
 quiet
 echo "pen: $(sh_ "cd $R && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QMLSCENE_DEVICE=softwarecontext timeout 15 /usr/bin/qmlscene go.qml 2>&1 | head -20; ls -la $R/out.png 2>&1" | tr '\n' ' ')"
@@ -62,10 +70,8 @@ while [ "$i" -lt "$pieces" ]; do
     "$ADB" -s "$SERIAL" pull "$R/part" "$BUILD/part$i" </dev/null >/dev/null || { echo "pull $i failed" >&2; exit 3; }
     i=$((i + 1))
 done
-quiet
-sh_ "rm -rf $R" >/dev/null
 cat "$BUILD"/part* >"$OUT"
 # Qt 5.9's software scenegraph writes grabToImage PNGs upside down.
 sips -f vertical "$OUT" >/dev/null 2>&1 || true
-echo "saved $OUT ($(wc -c <"$OUT" | tr -d ' ') bytes, $pieces pieces, $count pictures pushed)"
+echo "saved $OUT ($(wc -c <"$OUT" | tr -d ' ') bytes, $pieces pieces, $pushed files pushed)"
 uv run --offline --project "$ROOT" --with pillow python "$HERE/blowup.py" "$OUT" 4

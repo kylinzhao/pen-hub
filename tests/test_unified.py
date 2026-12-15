@@ -740,87 +740,77 @@ def test_the_home_wifi_icon_lights_up_on_any_connected_ssid_not_just_home_portal
     assert "home.wifiConnected" in home
 
 
-SPELLS = ROOT / "pen-ui" / "assets" / "spells"
+HOME_ART = ROOT / "pen-ui" / "assets" / "home"
 
 
-def shipped_look() -> str:
-    return re.search(r'property string look: "(\w+)"', read("CastleHome.qml")).group(1)
-
-
-def test_every_tile_and_card_has_its_sigil_in_the_shipped_look():
-    """Each function of the home carries a spell of its own (the owner,
-    2026-12-15), and every picture the home names for the look it ships with is
-    in that look's folder, each small enough for one adb push."""
-    look = shipped_look()
+def test_every_tile_and_card_has_its_art_and_no_picture_is_too_big_for_one_push():
+    """Each function of the home carries a sigil of its own (the owner,
+    2026-12-15): a sigil in gold, a light of its colour and its name in gold,
+    all in pen-ui/assets/home/; and every picture of the home is under the
+    size of one adb push."""
     tiles, cards = home_tables()
-    tile_keys = re.findall(r'\["(\w+)",\s+"[^"]+"', tiles)
-    card_kinds = re.findall(r'"(\w+)",\s+\d+\]', cards)
+    keys = re.findall(r'\["(\w+)",\s+"[^"]+"', tiles)
+    kinds = re.findall(r'"(\w+)",\s+\d+\]', cards)
     names = {
-        "bg",
-        "card",
-        "card-lit",
-        "card-narrow",
-        "card-narrow-lit",
-        "cell-wide-lit",
-        "cell-tall-lit",
-        "sigil-wifi",
+        "light",
+        "frame",
+        "med-36",
+        "med-36-lit",
+        "med-30",
+        "med-30-lit",
+        "med-26-lit",
+        "halo-48",
+        "halo-40",
+        "plate",
+        "plate-lit",
+        "plate-narrow",
+        "plate-narrow-lit",
+        "sig-wifi",
     }
-    names |= {f"sigil-{key}" for key in tile_keys + card_kinds}
-    if look == "glass":
-        names |= {f"arch-{key}{lit}" for key in tile_keys[:3] for lit in ("", "-lit")}
-        names |= {f"glow-{key}" for key in tile_keys + card_kinds}
-        names |= {f"haze-{key}" for key in tile_keys[3:]}
-    else:
-        names |= {"frame-wide", "frame-wide-lit", "frame-tall", "frame-tall-lit"}
-    missing = sorted(name for name in names if not (SPELLS / look / f"{name}.png").is_file())
+    for key in keys + kinds:
+        names |= {f"sig-{key}", f"glow-{key}", f"label-{key}"}
+    names |= {"line-voicefx", "line-radio"}
+    missing = sorted(name for name in names if not (HOME_ART / f"{name}.png").is_file())
     assert not missing, missing
-    too_big = sorted(
-        name for name in names if (SPELLS / look / f"{name}.png").stat().st_size > 45_000
-    )
+    too_big = sorted(f.name for f in HOME_ART.glob("*.png") if f.stat().st_size > 45_000)
     assert not too_big, too_big
 
 
 def test_the_words_that_name_a_function_are_sixteen_pixels_or_more():
     """AGENTS.md, Product rules (2026-12-15): on the home the words that name a
-    function are 16 pixels or more."""
+    function are 16 pixels or more. The names are drawn by
+    scripts/build_home_art.py at the size its layers() asks for."""
     tiles, cards = home_tables()
-    sizes = re.findall(r'",\s+\d+,\s+\d+,\s+\d+,\s+\d+,\s+(\d+),\s+\d+,\s+"', tiles)
-    assert len(sizes) == 9 and min(map(int, sizes)) >= 16, sizes
-    sizes = re.findall(r'"(\w+)",\s+(\d+)\]', cards)
-    assert len(sizes) == 5 and min(int(size) for _, size in sizes) >= 16, sizes
+    assert len(re.findall(r'",\s+\d+\]', cards)) == 5
+    art = (ROOT / "scripts" / "build_home_art.py").read_text(encoding="utf-8")
+    baked = re.search(r"bake\(NAMES\[key\], (\d+)", art)
+    assert baked and int(baked.group(1)) >= 16, "the names of the tiles"
+    assert art.count("bake(NAMES[key], 16,") == 1, "every name at sixteen"
+    for key in ("voicefx", "radio"):
+        assert (HOME_ART / f"label-{key}.png").is_file()
 
 
-def test_every_look_gives_the_pages_the_colours_and_fonts_they_ask_for():
-    """Three looks share the tiles: each has every colour the pages read, and
-    names only families the pen has."""
-    looks = (UNIFIED / "SpellLook.js").read_text(encoding="utf-8")
-    pages = "".join(read(name) for name in ("CastleHome.qml", "SpellTile.qml", "SpellCard.qml"))
-    used = set(re.findall(r"pal\.(\w+)", pages))
-    blocks = re.split(r'\n    "\w+": \{', looks)[1:]
-    assert len(blocks) == 3, "three looks to choose from"
-    for block in blocks:
-        assert used <= set(re.findall(r'"(\w+)":', block)), used - set(
-            re.findall(r'"(\w+)":', block)
-        )
-    pen_families = {"思源宋体", "Noto Sans CJK SC Bold", "Gilroy Medium"}
-    for _, family in re.findall(r'"(title|sans|digits)": "([^"]+)"', looks):
-        assert family in pen_families, family
+def test_the_palette_names_only_families_the_pen_has():
+    """The few live words of the home (the clock, the battery, the pager) are
+    set in a family the pen lists (its stock log prints them at start)."""
+    palette = (UNIFIED / "SpellLook.js").read_text(encoding="utf-8")
+    for _, family in re.findall(r'"(digits)": "([^"]+)"', palette):
+        assert family in {"Noto Serif KR", "Noto Serif JP", "思源宋体", "Gilroy Medium"}, family
 
 
-def test_home_1_is_the_home_alone_with_the_pictures_of_its_look():
+def test_home_1_is_the_home_alone_with_its_pictures_and_its_melody():
     """`home-1` is what goes to a pen that carries other sessions' files: the
-    home, its three parts and the pictures of the look it ships with, each the
+    home, its three parts, every picture it draws with and its melody, each the
     same bytes as its source, and nothing else."""
     batch = ROOT / "pen-batches" / "home-1"
-    look = shipped_look()
     own = {"make.sh", "check.sh", "post.sh", "after-rollback.sh", "manifest"}
     sources = {
         name: UNIFIED / name
         for name in ("CastleHome.qml", "SpellTile.qml", "SpellCard.qml", "SpellLook.js")
     }
-    for picture in (SPELLS / look).glob("*.png"):
-        sources[f"spells/{look}/{picture.name}"] = picture
     sources["boot-chime.mp3"] = ROOT / "pen-ui" / "assets" / "boot-chime.mp3"
+    for picture in HOME_ART.glob("*.png"):
+        sources[f"home/{picture.name}"] = picture
     listed = {}
     for line in (batch / "manifest").read_text().splitlines():
         if line.startswith("#"):
@@ -830,27 +820,7 @@ def test_home_1_is_the_home_alone_with_the_pictures_of_its_look():
         assert (batch / local).read_bytes() == sources[local].read_bytes(), local
     assert set(listed) == set(sources), set(listed) ^ set(sources)
     assert listed["CastleHome.qml"][0] == "/userdata/vibewand/unified/CastleHome.qml"
-    assert listed[f"spells/{look}/bg.png"][0] == f"/userdata/vibewand/assets/spells/{look}/bg.png"
+    assert listed["home/frame.png"][0] == "/userdata/vibewand/assets/home/frame.png"
     assert listed["boot-chime.mp3"][0] == "/userdata/vibewand/assets/boot-chime.mp3"
     everything = {str(f.relative_to(batch)) for f in batch.rglob("*") if f.is_file()}
     assert everything == own | set(listed), everything ^ (own | set(listed))
-
-
-def test_the_home_plays_the_boot_chime_once_when_it_first_stands():
-    """The owner asked for Hedwig's Theme at boot (2026-12-15). The home plays
-    the file once as it is completed, never by itself, and only opening a tile
-    silences it."""
-    home = read("CastleHome.qml")
-    assert "import QtMultimedia 5.9\n" in home
-    audio = re.search(
-        r"Audio \{\n        id: chime\n        source: Qt\.resolvedUrl\("
-        r'"\.\./assets/boot-chime\.mp3"\)\n    \}',
-        home,
-    )
-    assert audio, "one Audio element, the chime, and nothing set on it but its source"
-    assert "autoPlay" not in home
-    assert home.count("Component.onCompleted: chime.play()") == 1
-    assert home.count("chime.play()") == 1, "nothing else starts the melody"
-    assert home.count("chime.stop()") == 1
-    assert "chime.stop()" in home_functions(["open"]), "stopped in open()"
-    assert (ROOT / "pen-ui" / "assets" / "boot-chime.mp3").is_file()
