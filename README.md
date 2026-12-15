@@ -274,19 +274,22 @@ body (a question, or a WAV from the pen's microphone) is written to a file first
 so no child's words pass through a shell.
 
 **The keys come first** (the owner's word, 2026-12-15). The pen has the tip switch
-(`KEY_CAMERA`), 音量+ and 音量− (`KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`), 返回 (`KEY_ESC`) and
-电源, read by the factory app's `DevManager`, which turns the two volume keys into
-signals (`volUp`, `volDown`, `longVolUpPressed`, `longVolUpReleased`, `longVolDownPressed`,
-`longVolDownReleased`; its symbols in the factory binary, and its log shows the short
-press acting on the release). `pen-unified/VolumeKeys.qml` binds them for each of our
-pages: a volume key held down talks (press, speak, release), a tap steps to the next or
-the previous thing, and the back key, when it reaches the page, goes back. While one of
-our pages is shown the factory volume change and its slider stay out of the way. With
-the castle the wrapper no longer runs the upstream return-gesture watcher, which read a
-volume key held three seconds (or four taps) as "back to the old launcher": the pen tip
-still opens 查词典 on the castle, as the factory home page does. Not measured on the pen
-yet: how long the factory app takes to call a press a long one, and whether the back key
-reaches a page.
+(`KEY_CAMERA`), 音量+ and 音量− (`KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`) and 电源, read by the
+factory app's `DevManager`, which turns the two volume keys into signals (`volUp`,
+`volDown`, `longVolUpPressed`, `longVolUpReleased`, `longVolDownPressed`,
+`longVolDownReleased`; its symbols in the factory binary). Measured on the pen on
+2026-12-15 with presses written to the key device: a press is a long one after 0.48 s,
+`volDown` and `volUp` are announced when a short press ends and never for a long one,
+and the volume steps down or up at that same moment. `pen-unified/VolumeKeys.qml` binds
+them for each of our pages: a volume key held down talks (press, speak, release), a tap
+steps to the next or the previous thing, and the volume the factory app stepped is put
+back at once; the factory volume slider stays away while one of our pages is shown.
+With the castle the wrapper no longer runs the upstream return-gesture watcher, which
+read a volume key held three seconds (or four taps) as "back to the old launcher": the
+pen tip still opens 查词典 on the castle, as the factory home page does. Not measured
+yet: a back key. The pen's key device also names `KEY_ESC`, `KEY_NEXT` and
+`KEY_PREVIOUS`, but a press of each written to it was neither logged by the factory
+app nor delivered to a page, so which key is "back", and whether there is one, is open.
 
 | Page | A volume key held down | A tap on 音量− / 音量+ |
 | --- | --- | --- |

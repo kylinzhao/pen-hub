@@ -3,9 +3,15 @@
 //
 // Held down, a volume key talks: press, speak, release. The factory translation
 // page works this way, and the factory app's DevManager reads both keys and
-// turns them into signals, so no key event comes to QML for them. Tapped, a key
-// steps to the next thing (the key nearer the tip, "down") or to the previous
-// one ("up"). The back key, when it reaches the page as a key event, goes back.
+// turns them into signals, so no key event comes to QML for them. Measured on
+// the pen (2026-12-15, docs/verification.md): a press is a long one after about
+// 0.48 s, and "volDown" or "volUp" is announced when a short press ends, never
+// for a long one. So a tap is known the moment it is announced, and a long press
+// begins talking half a second after the key went down.
+//
+// Tapped, a key steps to the next thing (the key nearer the tip, "down") or to
+// the previous one ("up"). The back key, if the pen has one and it reaches the
+// page as a key event, goes back; that is not measured yet.
 //
 // A page declares one:
 //   VolumeKeys {
@@ -15,15 +21,14 @@
 //       onTapped: chat.stepBy(key === "down" ? 1 : -1)
 //       onBack: chat.goBack()
 //   }
-// The keys act only while "page" is the page shown, and while it is, the
-// volume itself does not change and the factory volume slider stays away.
-//
-// The factory app announces a key as "volDown" too, and whether that is at the
-// press or at the end of a short one is measured on the pen (docs/verification.md).
-// So a tap is not announced at once: it waits "holdMs", and a long press inside
-// that time cancels it; what comes while a key is held, or just after a talk
-// ended, is never a tap.
+// The keys act only while "page" is the page shown. The factory app steps the
+// volume as a short press ends, so the level it had is put back at once, and
+// the factory volume slider stays away. (DevManager's setVolumeEnabled is not
+// used: it does not stop that step, and calling it from a page that is being
+// pushed stopped the whole page: measured on the pen, 2026-12-15.)
 import QtQuick 2.9
+
+import "qrc:/sogou/qmls/settings"
 
 import "VolumeKeys.js" as Holders
 
@@ -35,10 +40,9 @@ Item {
 
     // The page these keys belong to; null while the page is not on the stack.
     property Item page: null
-    readonly property bool active: page !== null && PenSettings.pageStack !== null
-                                    && PenSettings.pageStack.currentItem === page
-    // A little longer than the factory app takes to call a press a long one.
-    property int holdMs: 800
+    // Shown, as the factory page stack shows a page: it keeps the pages under
+    // the top one invisible.
+    readonly property bool active: page !== null && page.visible
 
     signal talkPressed(string key)
     signal talkReleased(string key)
@@ -49,22 +53,19 @@ Item {
     property bool _sliderWasShown: true
     property bool _downHeld: false
     property bool _upHeld: false
-    property double _talkEndedAt: -10000
+    property int _level: 0
 
     function _take() {
+        keys._level = configManager.volume
         if (!keys._held) {
             keys._held = true
             keys._sliderWasShown = PenSettings.showVolumeSlider
             Holders.holders += 1
         }
-        devManager.setVolumeEnabled(false)
         PenSettings.showVolumeSlider = false
-        keys.forceActiveFocus()
     }
 
     function _giveBack() {
-        tapDown.stop()
-        tapUp.stop()
         keys._downHeld = false
         keys._upHeld = false
         if (keys._held) {
@@ -72,33 +73,27 @@ Item {
             Holders.holders -= 1
             if (Holders.holders <= 0) {
                 Holders.holders = 0
-                devManager.setVolumeEnabled(true)
                 PenSettings.showVolumeSlider = keys._sliderWasShown
             }
         }
     }
 
+    // A short press has just ended: its tap acts at once, now that the long
+    // press it might have become is known not to have come.
     function _announced(key) {
-        if (!keys.active)
+        if (!keys.active || keys._downHeld || keys._upHeld)
             return
-        if (keys._downHeld || keys._upHeld || Date.now() - keys._talkEndedAt < 700)
-            return
-        if (key === "down")
-            tapDown.restart()
-        else
-            tapUp.restart()
+        devManager.setVolume(keys._level)
+        keys.tapped(key)
     }
 
     function _hold(key) {
         if (!keys.active)
             return
-        if (key === "down") {
-            tapDown.stop()
+        if (key === "down")
             keys._downHeld = true
-        } else {
-            tapUp.stop()
+        else
             keys._upHeld = true
-        }
         keys.talkPressed(key)
     }
 
@@ -109,32 +104,26 @@ Item {
             keys._upHeld = false
         if (keys.active)
             keys.talkReleased(key)
-        keys._talkEndedAt = Date.now()
     }
 
     onActiveChanged: {
-        if (keys.active)
+        if (keys.active) {
             keys._take()
-        else
+            // After the factory stack has put the page in place, the keys take
+            // the focus, so that a key event (the back key) comes here.
+            Qt.callLater(keys.forceActiveFocus)
+        } else {
             keys._giveBack()
+        }
     }
     Component.onCompleted: if (keys.active) keys._take()
     Component.onDestruction: keys._giveBack()
 
-    Keys.onEscapePressed: {
-        if (keys.active) {
-            keys.back()
+    Keys.onPressed: {
+        if (keys.active && event.key === Qt.Key_Escape) {
             event.accepted = true
+            keys.back()
         }
-    }
-
-    property Timer tapDown: Timer {
-        interval: keys.holdMs
-        onTriggered: if (keys.active) keys.tapped("down")
-    }
-    property Timer tapUp: Timer {
-        interval: keys.holdMs
-        onTriggered: if (keys.active) keys.tapped("up")
     }
 
     Connections {

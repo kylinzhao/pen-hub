@@ -403,19 +403,31 @@ def test_every_own_page_puts_the_pen_s_side_keys_first():
         "onLongVolUpReleased:",
         "onVolDown:",
         "onVolUp:",
-        "devManager.setVolumeEnabled(false)",
         "PenSettings.showVolumeSlider = false",
-        "devManager.setVolumeEnabled(true)",
+        "onActiveChanged:",
+        "Component.onCompleted: if (keys.active) keys._take()",
+        "Component.onDestruction: keys._giveBack()",
+        "PenSettings.showVolumeSlider = false",
+        "PenSettings.showVolumeSlider = keys._sliderWasShown",
+        # a tap is not about the volume: the factory step is put back at once
+        "devManager.setVolume(keys._level)",
+        "keys._level = configManager.volume",
         "signal talkPressed(string key)",
         "signal talkReleased(string key)",
         "signal tapped(string key)",
         "signal back()",
-        "Keys.onEscapePressed:",
+        "Keys.onPressed:",
+        "Qt.Key_Escape",
+        'import "qrc:/sogou/qmls/settings"',
     ]:
         assert kept in keys, kept
-    # The keys act only on the page shown, and a tap waits for the long press.
-    assert "PenSettings.pageStack.currentItem === page" in keys
-    assert "if (!keys.active)" in keys and "property int holdMs:" in keys
+    # The keys act only while their page is shown, and "shown" is the page's
+    # own visibility, not the factory stack's currentItem.
+    assert "readonly property bool active: page !== null && page.visible" in keys
+    assert "PenSettings.pageStack" not in keys
+    assert "Qt.callLater(keys.forceActiveFocus)" in keys
+    assert "devManager.setVolumeEnabled" not in keys
+    assert "if (!keys.active)" in keys
     assert ".pragma library" in read("VolumeKeys.js")
 
     # (page, its id, what the keys do there: "press" acts when a key is held
