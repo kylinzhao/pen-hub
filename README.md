@@ -392,8 +392,12 @@ a voice, and the pen's player and microphone take its bytes; the tuner's meter
 writes frames 0.36 s after its start; the voice changer records the speaker
 while it sounds; OCTAVE's metronome beats and its settings stay; the radio plays
 中国之声 in 1.9 s and 动感101 in 2.0 s. The pen's microphone is one device: a
-second recorder is refused until the first is gone. The pages' look waits for a
-photograph; `docs/verification.md` ("The music plays") holds the numbers.
+second recorder is refused until the first is gone. The batch is on the pen's
+flash since 2026-12-15 07:50: through the hook every verb answers and
+`GET /state` reads in under 3 ms at the 95th percentile at 12 Hz. The seventeen
+pages were rendered off screen by the pen's own Qt 5.9.4
+(`docs/evidence/2026-12-15T0810-music-pages-*.png`); nobody has tapped them
+yet. `docs/verification.md` ("The music plays") holds the numbers.
 
 The music room goes on the pen as `music-1`: the files the single system's batch
 does not have, and the three where the music room added its entry. Three

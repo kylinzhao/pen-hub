@@ -292,7 +292,7 @@ VERIFIED in 252.4 s (`docs/evidence/2026-12-14T0826-203-restart-live.txt`):
 - `kickstart -k` (08:34:36): hub pid 49743, gateway pid 49753, all six TCP ports + UDP 8767, `/healthz` `{"hermes": "ok"}`, gateway probe HTTP 204.
 - Auto-reconnect verified 5 s later from LAN: `GET http://192.168.50.203:8790/api/status` -> `{"pen_connected": true, "battery": 100}`.
 
-## The music plays (2026-12-15): everything runs on the pen from its RAM; the pages not seen
+## The music plays (2026-12-15): on the pen's flash since 07:50, every verb and state read through the hook, the pages rendered off screen
 
 **On the real pen, over the USB cable, from RAM until the batch is applied.** `tools/pen_batch.sh
 check music-1` stages the 36 files of the batch in `/tmp/pen-batch/music-1/` and runs the engine
@@ -311,8 +311,8 @@ and what was found on the way:
 | OCTAVE | VERIFIED IN RAM | `octave-start {"tool":"metro","bpm":120}` → `{"ok":true,"t0":…}` and `octave-metro.json` holds `{"seq":1,"beat":1,"bar":1,"beats":4,"sub":1,"bpm":120.0,"t":0.500}`; `octave-stop` `{"ok":true}`; `octave-db` keeps `home_last` and reads it back (`{"ok":true,"values":{"home_last":"beat"}}`: the pen's `sqlite3` has the JSON functions) |
 | The radio, a transport stream | VERIFIED IN RAM | `radio-start nat-01` (中国之声): playing after 1.9 s, the scope sees sound (`"on":1,"f":120.00…`), `radio-stop` leaves nothing |
 | The radio, bare AAC | VERIFIED IN RAM | `radio-start sh-04` (动感101): playing after 2.0 s (`"rms":0.2630`), stop leaves nothing |
-| `GET /state` and the stock app under a 12 Hz poll | NOT VERIFIED | Needs the new hook on flash |
-| The pages on the pen | NOT SEEN | 19 QML pages are staged and load nothing here; their look and their touch wait for a photograph |
+| `GET /state` and the stock app under a 12 Hz poll | VERIFIED ON FLASH | 07:59, with the stock app restarted on the new hook (pid 12011): 200 reads of `/state/tuner` at 12 Hz while the meter ran, p50 1.9 ms, p95 2.7 ms, max 6.9 ms (the contract asks for p95 under 30 ms); a read of a name that has no file is 404 with `no_state`; the stock app took 12.9 % of a core under the poll (about 17 % idle before), the meter's `pentools` 25 % |
+| The pages on the pen | RENDERED OFF SCREEN, NOT TOUCHED | 08:04: the pen's own `qmlscene` (Qt 5.9.4, software renderer, off screen) loaded all 17 music pages beside stubs for the stock app's singletons, with the pen's font: every one made a 320×170 picture (`docs/evidence/2026-12-15T0810-music-pages-{1..6}.png`, four pages to a sheet). What it found: the hold page called `setLineDash`, which the Qt 5.9 canvas does not have (the target line is dashed by hand now); the range page said `undefined 个半音` before a test (now `--`); the settings page's help ran off its box (two lines now). What it cannot show: a tap, the stock page stack, and the stock app's own rendering on the GPU |
 
 **Why the radio took the morning.** Three things, each found on the pen and nowhere else:
 1. `audioresample` refuses `format=S16_LE`; the name is `S16LE` (06:02).
@@ -342,9 +342,39 @@ background is ended by it. None of the plays ends the engine by name any more (a
 also another play's tracker). The recorder branch has made the stock speech stop only its own
 recorder; the plays should follow.
 
-**What is not on the pen's flash yet.** The batch `music-1` (36 files: the engine, the music
-room and its four plays, and the castle home, the dispatcher and the hook where the music room
-added its entry) passed its pre-flight; its apply is recorded below once it happened.
+**On the pen's flash.** `music-1` was applied three times over the USB cable, each time 36 files
+verified by sha256 after the write, with nothing else on the pen changed:
+- 07:50:20, the first apply. Before it, the pen's three shared files had the hashes the branch
+  expects (`CastleHome.qml` the recorder branch's newest, `pen_cmd.sh` and `libqthook.so` the
+  trunk's 73056dd), the newest directories under `/userdata/vibewand/pen-hub-bak/` were the other
+  sessions' (`unified-1` 06:44, `recorder-2` 06:49), and no other adb client was running.
+- 07:58, after the hook's fix. Through the hook from flash every verb of the four plays answered
+  and every state file read, except that `GET /state/<name>` said `no_state` for every file,
+  one made by hand included: a diagnostic build of the hook printed
+  `path=/tmp/vibewand-pen-cmd/robe.json fd=-1`. The hook counted twelve letters in `GET /state/`,
+  which has eleven, and took the name's first letter off. It counts the prefix now
+  (`text_len`), and `tests/test_unified.py` holds the fact; nothing on this Mac runs the hook's
+  server, so only the pen could show it.
+- 08:13:55, with the three corrected OCTAVE pages (QML files are read when a page opens; the
+  app was not restarted for them).
+
+Backups of the three files that existed are in `/userdata/vibewand/pen-hub-bak/music-1/` on the
+pen and in `sogou-wand/pen-backups/music-1/` on the Mac, both from the first apply.
+Rollback, one command: `tools/pen_batch.sh rollback music-1` (it puts the castle home, the
+dispatcher and the trunk's hook back and takes the music room's 33 files away; the recorder and
+the speech stay). After the hook changes the stock app must be restarted to load it: kill the
+pid of `/oem/bin/dicpen`; the wrapper starts it again in under a second (pid 2395 → 1387 →
+12011), and `stock_dicpen.log` shows `[pen-hub preload] pen server listening on 127.0.0.1:18791`.
+
+**What the other sessions should know.** The trunk (73056dd) does not hold the music room: an
+`unified-1` applied from a branch without `poteto/music-tools` merged in would take the 音乐
+pill, the play lines and `GET /state` off the pen again, as it took the recorder's pill off at
+06:44. `poteto/music-tools` holds the trunk, the recorder's lift of its pill and the music room;
+merging it into the trunk makes one castle of the three.
+
+**Still not seen by a human.** A tap on any page; the stock page stack pushing and popping the
+music pages; the stock app's GPU rendering of them; the sound as heard (that the microphone
+hears the speaker is a number, not an ear); the tuner against a real guitar.
 
 The rows below were measured on the development Mac with the engine built for the Mac from the pen's
 sources (`tests/conftest.py`, fixture `pentools_host`). The engine is the same code; they are not
@@ -359,9 +389,10 @@ evidence about the pen's microphone, speaker or clock.
 | The long tone and the range | MEASURED ON THE MAC | A steady tone scores 100 from two seconds on; a vibrato of 5, 6.5 or 7 Hz is reported to a quarter of a Hz and leaves 99; a slide of 30 cents over four seconds reads 450 cents a minute and scores 49; a wander at 1 Hz is 26 cents of wobble and 62; under two seconds is not judged; breath is not a note. A chromatic climb from A2 registers each semitone held 0.45 s, none held 0.12 s, and names 男高音 |
 | The scope | MEASURED ON THE MAC | 25 frames a second; a sine of 0.5 reads −9.4 dBFS; onsets are counted at the start and after a pause and not inside a steady tone; ten major and minor triads are named right; the bands fall away in 180 ms |
 
-`uv run pytest` on this branch at 18d8690: 82 passed in `tests/test_pentools.py` and 24 in
-`tests/test_unified.py`; ruff and its formatter clean. The pages, helpers and tests of the four
-plays are recorded here once they are merged and run on the pen.
+`uv run pytest` on this branch at the end (08:23): 1,058 passed, ruff and its formatter
+clean. One of the recorder's tests, `test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed`,
+failed once in a full run under load (07:49) and passed alone, with its file (21 of 21) and in the
+last two full runs: it measures seconds against the clock.
 
 ## What is on the pen now (2026-12-14 08:15)
 
