@@ -285,12 +285,14 @@ Item {
             ctx.clearRect(0, 0, width, height)
             ctx.strokeStyle = "#ffd35e"
             ctx.lineWidth = 1
-            ctx.setLineDash([4, 4])
+            // The target line, dashed by hand: the Qt 5.9 canvas has no setLineDash
+            // (found on the pen on 2026-12-15).
             ctx.beginPath()
-            ctx.moveTo(0, page.centre - page.bandTop + 0.5)
-            ctx.lineTo(width, page.centre - page.bandTop + 0.5)
+            for (var dash = 0; dash < width; dash += 8) {
+                ctx.moveTo(dash, page.centre - page.bandTop + 0.5)
+                ctx.lineTo(Math.min(dash + 4, width), page.centre - page.bandTop + 0.5)
+            }
             ctx.stroke()
-            ctx.setLineDash([])
             var points = page.frame.track
             if (!(points instanceof Array) || points.length < 2)
                 return
