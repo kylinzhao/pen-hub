@@ -50,6 +50,8 @@ def patched(text: str, mac: bool) -> str:
     if mac:
         for pen, mac_name in MAC_FAMILIES.items():
             text = text.replace(f'"{pen}"', f'"{mac_name}"')
+        # The melody is not played on a Mac: every render would sound it.
+        text = text.replace("Component.onCompleted: chime.play()", 'Component.onCompleted: console.log("ui_preview: the melody would play")')
     return text
 
 

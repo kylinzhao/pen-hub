@@ -594,6 +594,34 @@ with its file's other 53). One of the recorder's tests, `test_the_state_tells_wh
 failed once in a full run under load (07:49) and passed alone, with its file (21 of 21) and in the
 last two full runs: it measures seconds against the clock.
 
+## The spell home and its melody (2026-12-15 12:05 to 13:55): three looks drawn by the pen's own Qt, the owner to pick; nothing on flash
+
+**Three looks, one home.** The owner found the castle home ugly and childish and asked for a refined look
+with a spell of an icon on every button (2026-12-15, about 12:00). The home was rebuilt on
+`poteto/ui-spells`: the same nine tiles, the four plays and the recorder's card, the same gestures and
+places, and a sigil for each function, drawn by `scripts/build_spell_assets.py` into
+`pen-ui/assets/spells/<look>/`. Three looks share the tiles and differ in ink, glow, frame and ground:
+`night` (星空金线), `glass` (哥特彩窗) and `letter` (羊皮纸墨线). Each was drawn from the pen's RAM by its own
+Qt 5.9.4 with its own fonts (`tools/ui_preview/render_pen.sh`, about 5 s a picture, no QML error):
+`docs/evidence/2026-12-15T1245-pen-night-p0.png`, `2026-12-15T1245-pen-glass-p0.png`,
+`2026-12-15T1245-pen-letter-p0.png` and `2026-12-15T1245-pen-night-p1.png` (the second page). Shown to the
+owner at 13:00 with a question; **no pick yet at 13:55, so none of it is on the pen.** The labels that name
+a function are 16 pixels or more, as the product rule of that day asks.
+
+**The melody starts with the home and runs to its end on the pen.** 13:51 and 13:53, from RAM
+(`tools/ui_preview/chime_pen.sh`, `docs/evidence/2026-12-15T1353-home-chime-probe.txt`): the staged home
+carries `Audio { id: chime }` and `Component.onCompleted: chime.play()`; the probe found the element in
+`loader.item.data` (an Audio is no Item, so `children` does not list it), and it read playbackState 1,
+status 6, error 0 at once, and playbackState 0, status 7 (end of media) 9.50 s after the first sample for
+the 9.665 s file. The file itself and its first probe are the background worker's:
+`docs/evidence/2026-12-15T1309-boot-chime-probe.txt` (the pen's QtMultimedia decodes it with
+`mpg123audiodec0`; the speaker ran 10.1 to 10.6 s in the one run at 20 % volume).
+
+**Not verified.** The owner's pick. Loudness: the pen's volume was 0 all afternoon (the stock app logs
+`setvolumn:0` after each start; whether that is the owner's setting or another session's volume-key test was
+not checked, and it was left as found), so nobody has heard the melody. Playback inside the stock app (only
+`qmlscene` was probed), a cold boot, and a tap on any tile by a finger.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x

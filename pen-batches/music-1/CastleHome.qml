@@ -12,6 +12,13 @@
 // pen-ui/assets/spells/<look>/ by scripts/build_spell_assets.py and shipped to
 // /userdata/vibewand/assets/spells/<look>/. The header carries the pager, the
 // clock, the Wi-Fi mark and the battery.
+//
+// The melody: when the home first stands (at boot, and at every later start of
+// the app) it plays the opening of Hedwig's Theme once, pen-ui/assets/boot-chime.mp3,
+// and anything opened from the home silences it. The factory app plays its
+// silence.mp3 as it starts, six seconds before the home appears, so the pen's
+// sound is free by then. At volume zero nothing is heard, as nothing else is.
+import QtMultimedia 5.9
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/AppUI"
@@ -146,6 +153,7 @@ Item {
 
     function open(key) {
         var i, tile
+        chime.stop()
         for (i = 0; i < home.tiles.length; i++) {
             tile = home.tiles[i]
             if (tile[0] === key) {
@@ -171,6 +179,13 @@ Item {
         // The ground is the look's: a new look must not show the last one's sky.
         cache: false
     }
+
+    Audio {
+        id: chime
+        source: Qt.resolvedUrl("../assets/boot-chime.mp3")
+    }
+
+    Component.onCompleted: chime.play()
 
     // The pager in the middle of the header: back, the pages as diamonds (the
     // one shown is bright, and a tap on a diamond shows it), forward. The strip

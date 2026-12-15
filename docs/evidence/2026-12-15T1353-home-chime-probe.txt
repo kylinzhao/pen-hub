@@ -1,0 +1,32 @@
+TR205 pen, the home's melody from RAM: raw output of tools/ui_preview/chime_pen.sh
+The home (pen-unified/CastleHome.qml with its parts, look night) was staged in /tmp/ui-chime with
+pen-ui/assets/boot-chime.mp3 beside its pictures and loaded by /usr/bin/qmlscene off screen.
+Twice a second ChimeProbe.qml printed the Audio element's playbackState (1 is playing), status
+(6 is buffered, 7 is end of media) and error. The times are the pen's epoch milliseconds.
+The pen's volume was 0 (as another session's test left it), so the speaker stayed closed: this
+shows that the home starts the melody and the pen's QtMultimedia carries it to its end, not loudness.
+
+pen clock at the run: 1797314041
+qml: chime-probe 1797314043000 playbackState 1 status 6 error 0
+qml: chime-probe 1797314043500 playbackState 1 status 6 error 0
+qml: chime-probe 1797314043998 playbackState 1 status 6 error 0
+qml: chime-probe 1797314044500 playbackState 1 status 6 error 0
+qml: chime-probe 1797314044999 playbackState 1 status 6 error 0
+qml: chime-probe 1797314045500 playbackState 1 status 6 error 0
+qml: chime-probe 1797314045999 playbackState 1 status 6 error 0
+qml: chime-probe 1797314046500 playbackState 1 status 6 error 0
+qml: chime-probe 1797314046998 playbackState 1 status 6 error 0
+qml: chime-probe 1797314047500 playbackState 1 status 6 error 0
+qml: chime-probe 1797314047999 playbackState 1 status 6 error 0
+qml: chime-probe 1797314048499 playbackState 1 status 6 error 0
+qml: chime-probe 1797314048999 playbackState 1 status 6 error 0
+qml: chime-probe 1797314049499 playbackState 1 status 6 error 0
+qml: chime-probe 1797314049999 playbackState 1 status 6 error 0
+qml: chime-probe 1797314050499 playbackState 1 status 6 error 0
+qml: chime-probe 1797314050999 playbackState 1 status 6 error 0
+qml: chime-probe 1797314051500 playbackState 1 status 6 error 0
+qml: chime-probe 1797314051999 playbackState 1 status 6 error 0
+qml: chime-probe 1797314052499 playbackState 0 status 7 error 0
+Rga built version:version:+2017-09-28 10:12:42 
+exit 0
+closed

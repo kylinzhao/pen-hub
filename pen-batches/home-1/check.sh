@@ -23,4 +23,6 @@ for f in bg sigil-wifi; do
   [ -s "$b/spells/$look/$f.png" ] || { echo "MISSING in the batch: spells/$look/$f.png"; missing=1; }
 done
 [ "$missing" = 0 ] || exit 1
+[ -s "$b/boot-chime.mp3" ] || { echo "MISSING in the batch: boot-chime.mp3, the melody of the home"; exit 1; }
+echo "the melody is staged: $(wc -c <"$b/boot-chime.mp3" | tr -d ' ') bytes"
 echo "the look $look is staged: $(ls "$b/spells/$look" | wc -l | tr -d ' ') pictures, $(du -sk "$b/spells/$look" | cut -f1) KB"

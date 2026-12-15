@@ -175,6 +175,8 @@ var PenSettings = {
     page_new_words_book: "page_new_words_book", page_history: "page_history",
     page_sys_settings: "page_sys_settings" }
 var home = { pageCount: 2, page: 0, pressX: 0, dragX: 0, dragging: false, lit: "" }
+// The home's melody: whatever opens from the home silences it.
+var chime = { stops: 0, stop: function() { chime.stops++ } }
 home.tiles = %s
 home.cards = %s
 %s
@@ -187,6 +189,7 @@ function same(got, want, what) {
 // A tap on the first page: the stock dictionary, then our chat page.
 home.press(60, 40); home.release(60, 40)
 same(opened, ["page_dictionary_main"], "a tap on 查词典")
+same(chime.stops, 1, "opening a tile silences the melody")
 home.press(60, 100); home.release(60, 100)
 same(opened.slice(1), ["ChatPage.qml"], "a tap on AI 聊天")
 // A finger that moves less than 12 pixels is still a tap; one that moves more is a drag.
@@ -231,7 +234,8 @@ home.goTo(1); var before = opened.length
 same(home.tileAt(160, 100), "", "the gap between the rows")
 same(home.tileAt(108, 70), "", "the gap between two cards of a row")
 home.press(160, 100); home.release(160, 100)
-same(opened.length, before, "a tap on the gap opens nothing")
+same([opened.length, chime.stops], [before, before],
+    "every card opened silenced the melody once, and no drag or tap on nothing did")
 """
     done = subprocess.run(
         [
@@ -816,6 +820,7 @@ def test_home_1_is_the_home_alone_with_the_pictures_of_its_look():
     }
     for picture in (SPELLS / look).glob("*.png"):
         sources[f"spells/{look}/{picture.name}"] = picture
+    sources["boot-chime.mp3"] = ROOT / "pen-ui" / "assets" / "boot-chime.mp3"
     listed = {}
     for line in (batch / "manifest").read_text().splitlines():
         if line.startswith("#"):
@@ -826,5 +831,26 @@ def test_home_1_is_the_home_alone_with_the_pictures_of_its_look():
     assert set(listed) == set(sources), set(listed) ^ set(sources)
     assert listed["CastleHome.qml"][0] == "/userdata/vibewand/unified/CastleHome.qml"
     assert listed[f"spells/{look}/bg.png"][0] == f"/userdata/vibewand/assets/spells/{look}/bg.png"
+    assert listed["boot-chime.mp3"][0] == "/userdata/vibewand/assets/boot-chime.mp3"
     everything = {str(f.relative_to(batch)) for f in batch.rglob("*") if f.is_file()}
     assert everything == own | set(listed), everything ^ (own | set(listed))
+
+
+def test_the_home_plays_the_boot_chime_once_when_it_first_stands():
+    """The owner asked for Hedwig's Theme at boot (2026-12-15). The home plays
+    the file once as it is completed, never by itself, and only opening a tile
+    silences it."""
+    home = read("CastleHome.qml")
+    assert "import QtMultimedia 5.9\n" in home
+    audio = re.search(
+        r"Audio \{\n        id: chime\n        source: Qt\.resolvedUrl\("
+        r'"\.\./assets/boot-chime\.mp3"\)\n    \}',
+        home,
+    )
+    assert audio, "one Audio element, the chime, and nothing set on it but its source"
+    assert "autoPlay" not in home
+    assert home.count("Component.onCompleted: chime.play()") == 1
+    assert home.count("chime.play()") == 1, "nothing else starts the melody"
+    assert home.count("chime.stop()") == 1
+    assert "chime.stop()" in home_functions(["open"]), "stopped in open()"
+    assert (ROOT / "pen-ui" / "assets" / "boot-chime.mp3").is_file()

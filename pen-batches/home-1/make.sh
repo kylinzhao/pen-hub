@@ -38,11 +38,15 @@ line() { echo "$1 | $2 | $3"; }
     echo "# The home alone, for a pen that carries other sessions' batches: a whole"
     echo "# unified-1 from this branch would put their pages back. On the home the"
     echo "# recorder is the first card of the second page, not a pill (the owner, 2026-12-15),"
-    echo "# and every tile has its sigil: the pictures of the look $look go with it."
+    echo "# and every tile has its sigil: the pictures of the look $look go with it, and
+# # the melody the home plays at boot (pen-ui/assets/boot-chime.mp3)."
     for f in CastleHome.qml SpellTile.qml SpellCard.qml SpellLook.js; do
         line "$f" "$U/$f" 644
         cp "$SRC/$f" "$HERE/$f"
     done
+    # The melody the home plays when it first stands.
+    line boot-chime.mp3 /userdata/vibewand/assets/boot-chime.mp3 644
+    cp "$ROOT/pen-ui/assets/boot-chime.mp3" "$HERE/boot-chime.mp3"
     mkdir -p "$HERE/spells/$look"
     for f in "$ROOT/pen-ui/assets/spells/$look"/*.png; do
         n="$(basename "$f")"
@@ -50,5 +54,5 @@ line() { echo "$1 | $2 | $3"; }
         cp "$f" "$HERE/spells/$look/$n"
     done
 } >"$HERE/manifest"
-chmod 644 "$HERE"/*.qml "$HERE"/*.js "$HERE/spells/$look"/*.png
+chmod 644 "$HERE"/*.qml "$HERE"/*.js "$HERE"/*.mp3 "$HERE/spells/$look"/*.png
 echo "home-1 filled: $(grep -cvE '^(#|$)' "$HERE/manifest") files, the look $look, CastleHome.qml $(shasum -a 256 "$HERE/CastleHome.qml" | cut -c1-12)"

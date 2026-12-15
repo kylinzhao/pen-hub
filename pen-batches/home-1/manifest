@@ -3,11 +3,13 @@
 # The home alone, for a pen that carries other sessions' batches: a whole
 # unified-1 from this branch would put their pages back. On the home the
 # recorder is the first card of the second page, not a pill (the owner, 2026-12-15),
-# and every tile has its sigil: the pictures of the look night go with it.
+# and every tile has its sigil: the pictures of the look night go with it, and
+# # the melody the home plays at boot (pen-ui/assets/boot-chime.mp3).
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 SpellTile.qml | /userdata/vibewand/unified/SpellTile.qml | 644
 SpellCard.qml | /userdata/vibewand/unified/SpellCard.qml | 644
 SpellLook.js | /userdata/vibewand/unified/SpellLook.js | 644
+boot-chime.mp3 | /userdata/vibewand/assets/boot-chime.mp3 | 644
 spells/night/bg.png | /userdata/vibewand/assets/spells/night/bg.png | 644
 spells/night/card-lit.png | /userdata/vibewand/assets/spells/night/card-lit.png | 644
 spells/night/card-narrow-lit.png | /userdata/vibewand/assets/spells/night/card-narrow-lit.png | 644
