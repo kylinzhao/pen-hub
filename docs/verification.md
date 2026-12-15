@@ -334,6 +334,45 @@ removed the test recording and left the owner's `20261215T010246.mp3`. The music
 music session's three shared files and its thirty-two others. The backups are the first ones, from
 06:44 and 07:50; as no byte changed, there is nothing to roll back to.
 
+**The recorder as a card of the home, and the rule for a child's screen (12:05 to 12:37 on
+2026-12-15).** The owner: “把你的功能加到首页正常入口里，不要搞一个小按钮，点也点不到 … 这个笔是给孩子用
+的，字按钮都要尽量大 … 以后新的功能不要搞个一丁点儿按钮”. The rule is in `AGENTS.md`, Product rules:
+every word and every tappable thing as large as the screen allows; a new function is a regular tile
+of the home, the size of the others, never a pill or a strip over a tile; where the grid is full,
+the home gets a page; 16 px or more on the home and 14 in a page for words that name a thing or an
+action, 44 px or more for anything tapped; nobody here has a finger, so a layout is verified only
+after a person has tapped it. Three places for the recorder were offered (the first card of the
+second page; a 2×3 grid of six on it; a tile of the first page in place of 朗读) and none was
+chosen: the first was built. `CastleHome.qml`: the 34×15 pill is gone; the second page holds five
+cards, 录音 first (98×64 at (8, 34), a red disc, the label 20 px), then 调音器 and 音乐工具箱 in cards
+as narrow, and 变声魔法 and 城市电台 below at 150×64 as before, since at the height of a tile the
+screen has no room for five of one width and no card is smaller than the first page's smallest
+tile; the pager's buttons went from 16 to 24 wide, its arrows from 12 to 14 px, and it moved to x
+106 to clear the moon. `tests/test_unified.py` holds the five cards to those floors, to the screen
+and to each other, and runs the home's JavaScript under Node (a tap at (57, 66) opens
+`RecorderPage.qml`, the gaps open nothing); `tests/test_recorder.py` holds the recorder's card to
+the same floors and the home to no pill. `tools/pen_home_shot.sh` is new: the home drawn by the
+pen's own Qt 5.9.4 off screen over the cable, beside stubs for the stock app's singletons, the
+pictures back in 32 KB pieces. It printed nothing of its own, and its two pages are
+`docs/evidence/2026-12-15T1236-home-recorder-card-page1.png` and `-page2.png` (the second: the red
+disc and 录音 under it in the first card, three narrow cards in a row, the two wide ones below; the
+first: no pill, the pager between 查词典 and the moon).
+
+On the pen: 12:31:51 `check home-1` in RAM (the staged file `15b71791ccb4`, the five pages of the
+second page on flash, the pager lifted); 12:32:52 `apply home-1`, one file verified, every other
+file under `unified/` as it was (the two QML caches cleared); the home that was there,
+`d980455abd52`, is backed up under `pen-hub-bak/home-1/`, and `tools/pen_batch.sh rollback home-1`
+puts it back. Then a mistake: at 12:34:37 the restart step killed pid 17808, which was not the
+wrapper's app. Another session had stopped the wrapper `/userdata/system/dicpen` (pid 25597, state
+`T`) at about 12:33 and started the stock app by hand; the quiet checks see no such thing. Nothing
+relaunches an app while the wrapper is stopped, so the screen stayed off until 12:36:00, when the
+wrapper was resumed (`kill -CONT 25597`): it started the app (18250), which compiled the new home
+(`CastleRoot.qmlc` and `CastleHome.qmlc` 12:36:07), logged `[pen-hub preload] load ->
+…/CastleRoot.qml` and no QML error. `AGENTS.md`'s rule for the pen now says to look at who runs the
+app first. Not done: a finger on the 录音 card and on the pager.
+`uv run pytest` on `poteto/recorder-entry` with the trunk `4b50ba1` merged in: 1072 passed in
+518 s; `ruff check` and `ruff format --check` clean.
+
 ## The server (R8, server half + live checks)
 
 All deploys and remote checks ran on 192.168.50.203 through Hermes with `scripts/hermes_run.py`. A run is

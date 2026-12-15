@@ -31,6 +31,10 @@ with a time: a screenshot, a video time point, or real command output.
   `/userdata/vibewand/pen-hub-bak/` tell whether another session wrote there,
   and a branch that does not hold the trunk's version of `unified-1` would take
   the other session's files off the pen (it happened on 2026-12-15, 06:00 to 06:44).
+  Before the stock app is restarted, look at who runs it: `/userdata/system/dicpen`
+  in state `T` and an app that is not its child mean another session is testing
+  by hand; leave both alone (2026-12-15, 12:34: an app another session had started
+  was killed, and the screen stayed off until the wrapper was resumed).
 - The key for Hermes lives in a file and is read into an environment variable.
   It never goes into the repository, a memory, or a chat message.
 
