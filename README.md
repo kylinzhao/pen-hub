@@ -288,8 +288,10 @@ steps to the next or the previous thing, and the volume the factory app stepped 
 back at once; the factory volume slider stays away while one of our pages is shown.
 With the castle the wrapper no longer runs the upstream return-gesture watcher, which
 read a volume key held three seconds (or four taps) as "back to the old launcher": the
-pen tip still opens 查词典 on the castle, as the factory home page does. Not measured
-yet: a back key. The pen's key device also names `KEY_ESC`, `KEY_NEXT` and
+pen tip still opens 查词典 on the castle, as the factory home page does. The six pages
+changed that day are brought to the rule for a child's screen (`AGENTS.md`, Product rules): words
+of 14 px or more and targets of 44 px or more, the back key's target 56 by 44 with its pill as
+the picture; `tests/test_unified.py` holds them to it. Not measured yet: a back key. The pen's key device also names `KEY_ESC`, `KEY_NEXT` and
 `KEY_PREVIOUS`, but a press of each written to it was neither logged by the factory
 app nor delivered to a page, so which key is "back", and whether there is one, is open.
 

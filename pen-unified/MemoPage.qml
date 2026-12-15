@@ -89,7 +89,10 @@ Item {
         }
     }
 
+    // Header bar; the back key's target is 56 by 44, the pill only its picture.
     Item {
+        x: 0
+        y: 0
         width: parent.width
         height: 28
 
@@ -106,23 +109,26 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "返回"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 font.bold: true
                 color: "#ffe9ad"
             }
+        }
 
-            MouseArea {
-                id: backArea
-                anchors.fill: parent
-                onClicked: memo.goBack()
-            }
+        MouseArea {
+            id: backArea
+            x: 0
+            y: 0
+            width: 56
+            height: 44
+            onClicked: memo.goBack()
         }
 
         Text {
             x: 66
             anchors.verticalCenter: parent.verticalCenter
             text: "语音速记"
-            font.pixelSize: 15
+            font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
         }
@@ -137,11 +143,13 @@ Item {
     }
 
     Text {
-        x: 10
+        x: 60
         y: 32
-        width: parent.width - 20
+        width: parent.width - 68
+        height: 20
+        verticalAlignment: Text.AlignVCenter
         text: memo.status
-        font.pixelSize: 12
+        font.pixelSize: 14
         font.bold: true
         color: memo.busy ? "#ffd35e" : "#8b94c8"
         elide: Text.ElideRight
@@ -149,9 +157,9 @@ Item {
 
     Rectangle {
         x: 8
-        y: 50
+        y: 54
         width: parent.width - 16
-        height: 66
+        height: 64
         radius: 8
         color: "#111638"
         border.color: memo.busy ? "#ffd35e" : "#3f4882"
@@ -170,10 +178,10 @@ Item {
 
     Rectangle {
         x: 8
-        y: 120
+        y: 122
         width: parent.width - 16
-        height: 38
-        radius: 19
+        height: 44
+        radius: 22
         color: memo.recording ? "#e5a92e" : (talkArea.pressed ? "#e5a92e" : "#ffd35e")
         border.color: memo.recording ? "#fff7df" : "#ffd35e"
         border.width: memo.recording ? 2 : 1
@@ -181,7 +189,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: memo.recording ? "松开，记下这句话" : (memo.busy ? "请稍等..." : "按住说话（音量键也行）")
-            font.pixelSize: 15
+            font.pixelSize: 16
             font.bold: true
             color: "#0a0d22"
         }

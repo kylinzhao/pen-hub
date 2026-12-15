@@ -114,7 +114,10 @@ Item {
         }
     }
 
+    // Header bar; the back key's target is 56 by 44, the pill only its picture.
     Item {
+        x: 0
+        y: 0
         width: parent.width
         height: 28
 
@@ -131,23 +134,26 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "返回"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 font.bold: true
                 color: "#ffe9ad"
             }
+        }
 
-            MouseArea {
-                id: backArea
-                anchors.fill: parent
-                onClicked: recorder.goBack()
-            }
+        MouseArea {
+            id: backArea
+            x: 0
+            y: 0
+            width: 56
+            height: 44
+            onClicked: recorder.goBack()
         }
 
         Text {
             x: 66
             anchors.verticalCenter: parent.verticalCenter
             text: "录音笔"
-            font.pixelSize: 15
+            font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
         }
@@ -162,15 +168,17 @@ Item {
     }
 
     Text {
-        x: 10
+        x: 60
         y: 32
-        width: parent.width - 20
+        width: parent.width - 68
+        height: 20
+        verticalAlignment: Text.AlignVCenter
         text: recorder.notice !== "" ? recorder.notice
               : (recorder.busy ? "请稍等..."
                  : (recorder.recording ? "正在录音 " + recorder.clock(recorder.sec)
                     : (recorder.count > 0 ? "笔上存着 " + recorder.count + " 条录音 · " + recorder.sizeText(recorder.totalBytes)
-                       : "还没有录音")))
-        font.pixelSize: 12
+                       : "按音量键或下面的按钮，开始录音")))
+        font.pixelSize: 14
         font.bold: true
         color: recorder.recording ? "#ff9b8f" : "#8b94c8"
         elide: Text.ElideRight
@@ -178,7 +186,7 @@ Item {
 
     Rectangle {
         x: 8
-        y: 52
+        y: 54
         width: 132
         height: 44
         radius: 22
@@ -189,7 +197,7 @@ Item {
 
         Text {
             anchors.centerIn: parent
-            text: recorder.recording ? "停止录音" : "开始录音（也可按音量键）"
+            text: recorder.recording ? "停止录音" : "开始录音"
             font.pixelSize: 17
             font.bold: true
             color: "#0a0d22"
@@ -217,7 +225,7 @@ Item {
 
     Rectangle {
         x: 148
-        y: 52
+        y: 54
         width: 164
         height: 44
         radius: 8
@@ -227,9 +235,9 @@ Item {
 
         Text {
             anchors.fill: parent
-            anchors.margins: 6
+            anchors.margins: 4
             text: "剩余 " + recorder.sizeText(recorder.freeBytes) + "\n约还能录 " + Math.floor(recorder.freeBytes / 245760) + " 分钟"
-            font.pixelSize: 13
+            font.pixelSize: 14
             color: "#8b94c8"
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignHCenter
@@ -238,10 +246,10 @@ Item {
 
     Rectangle {
         x: 8
-        y: 110
-        width: 74
-        height: 26
-        radius: 13
+        y: 104
+        width: 110
+        height: 44
+        radius: 22
         color: shareArea.pressed ? "#303a72" : "#1a214a"
         border.color: recorder.shareOn ? "#ffd35e" : "#5b659e"
         border.width: recorder.shareOn ? 2 : 1
@@ -249,7 +257,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: recorder.shareOn ? "关闭传输" : "传到手机"
-            font.pixelSize: 13
+            font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
         }
@@ -270,35 +278,39 @@ Item {
     }
 
     Text {
-        x: 90
+        x: 126
         y: 106
-        width: parent.width - 98
+        width: parent.width - 134
+        height: 18
         visible: recorder.shareOn
         text: "手机浏览器打开"
-        font.pixelSize: 11
+        font.pixelSize: 14
         color: "#8b94c8"
     }
 
     Text {
-        x: 90
-        y: 120
-        width: parent.width - 98
+        x: 126
+        y: 122
+        width: parent.width - 134
+        height: 22
         visible: recorder.shareOn
         text: recorder.shareUrl.replace("http://", "")
-        font.pixelSize: 16
-        font.bold: true
+        font.pixelSize: 14
         color: "#ffd35e"
         elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter
     }
 
     Text {
-        x: 90
-        y: 112
-        width: parent.width - 98
+        x: 126
+        y: 104
+        width: parent.width - 134
+        height: 44
+        verticalAlignment: Text.AlignVCenter
         visible: !recorder.shareOn
         text: recorder.shareError === "no_wifi" ? "笔没有连 Wi-Fi：先让它连上手机的热点"
               : (recorder.shareError === "no_server" ? "笔上还没有传输功能" : "笔和手机连同一个 Wi-Fi，再点传到手机")
-        font.pixelSize: 13
+        font.pixelSize: 14
         color: "#fff7df"
         wrapMode: Text.Wrap
     }

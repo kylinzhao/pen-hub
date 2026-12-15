@@ -61,10 +61,10 @@ Item {
         read.call("readaloud", "", function(status, data) {
             if (status === 200 && data && data.ok) {
                 read.items = data.items
-                read.status = data.items.length > 0 ? "按音量键换一条，笔就读；也可以点" : "还没有推送的文字，请家长在后台贴一段"
+                read.status = data.items.length > 0 ? "按音量键换一条，也可以点" : "还没有推送的文字"
             } else {
                 read.items = []
-                read.status = "没有连上家里服务器，朗读要用家里的网络"
+                read.status = "没有连上家里服务器"
             }
         })
     }
@@ -79,7 +79,11 @@ Item {
         }
     }
 
+    // Header bar; the back key's target is 56 by 44 and the reload's 68 by 44,
+    // the pills only their pictures.
     Item {
+        x: 0
+        y: 0
         width: parent.width
         height: 28
 
@@ -96,31 +100,34 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "返回"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 font.bold: true
                 color: "#ffe9ad"
             }
+        }
 
-            MouseArea {
-                id: backArea
-                anchors.fill: parent
-                onClicked: read.goBack()
-            }
+        MouseArea {
+            id: backArea
+            x: 0
+            y: 0
+            width: 56
+            height: 44
+            onClicked: read.goBack()
         }
 
         Text {
             x: 66
             anchors.verticalCenter: parent.verticalCenter
             text: "朗读"
-            font.pixelSize: 15
+            font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
         }
 
         Rectangle {
-            x: 230
+            x: 250
             y: 3
-            width: 84
+            width: 56
             height: 22
             radius: 11
             color: reloadArea.pressed ? "#303a72" : "#1f2756"
@@ -130,16 +137,19 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "重新取"
-                font.pixelSize: 12
+                font.pixelSize: 14
                 font.bold: true
                 color: "#ffe9ad"
             }
+        }
 
-            MouseArea {
-                id: reloadArea
-                anchors.fill: parent
-                onClicked: read.load()
-            }
+        MouseArea {
+            id: reloadArea
+            x: 244
+            y: 0
+            width: 68
+            height: 44
+            onClicked: read.load()
         }
 
         Rectangle {
@@ -152,50 +162,52 @@ Item {
     }
 
     Text {
-        x: 10
-        y: 31
-        width: parent.width - 20
+        x: 60
+        y: 32
+        width: 178
+        height: 20
+        verticalAlignment: Text.AlignVCenter
         text: read.status
-        font.pixelSize: 11
+        font.pixelSize: 14
         color: "#8b94c8"
         elide: Text.ElideRight
     }
 
-    Column {
+    // One text a row, 44 high for a finger; the rows scroll when there are many.
+    ListView {
         x: 8
-        y: 48
+        y: 54
         width: parent.width - 16
+        height: parent.height - 58
+        clip: true
         spacing: 4
+        model: read.items
 
-        Repeater {
-            model: read.items
+        delegate: Rectangle {
+            width: parent.width
+            height: 44
+            radius: 8
+            color: read.readingId === modelData.id ? "#3a2f14" : (rowArea.pressed ? "#303a72" : "#161c44")
+            border.color: read.readingId === modelData.id ? "#ffd35e" : "#3f4882"
+            border.width: 1
 
-            Rectangle {
-                width: parent.width
-                height: 26
-                radius: 6
-                color: read.readingId === modelData.id ? "#3a2f14" : (rowArea.pressed ? "#303a72" : "#161c44")
-                border.color: read.readingId === modelData.id ? "#ffd35e" : "#3f4882"
-                border.width: 1
+            Text {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                verticalAlignment: Text.AlignVCenter
+                text: modelData.text
+                font.pixelSize: 14
+                color: "#fff7df"
+                elide: Text.ElideRight
+            }
 
-                Text {
-                    anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
-                    verticalAlignment: Text.AlignVCenter
-                    text: modelData.text
-                    font.pixelSize: 12
-                    color: "#fff7df"
-                    elide: Text.ElideRight
-                }
-
-                MouseArea {
-                    id: rowArea
-                    anchors.fill: parent
-                    onClicked: {
-                        read.readingId = modelData.id
-                        read.call("readaloud-read", modelData.id, function() {})
-                    }
+            MouseArea {
+                id: rowArea
+                anchors.fill: parent
+                onClicked: {
+                    read.readingId = modelData.id
+                    read.call("readaloud-read", modelData.id, function() {})
                 }
             }
         }

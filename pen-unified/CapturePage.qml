@@ -157,7 +157,7 @@ Item {
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             text: globalManager.curTime + "  " + globalManager.batPercent + "%"
-            font.pixelSize: 12
+            font.pixelSize: 14
             font.bold: true
             color: "#c9cff2"
         }

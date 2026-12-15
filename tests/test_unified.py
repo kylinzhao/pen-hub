@@ -111,6 +111,82 @@ def test_the_qml_parses(name):
     assert not re.search(r"\((ERROR|MISSING|UNEXPECTED)", run.stdout), run.stdout
 
 
+# The pages changed since the rule for a child's screen (AGENTS.md, Product rules:
+# 14 px or more for words, 44 px or more for anything tapped). A page built before
+# it is brought up to it when it is next changed, and then it joins this list.
+PAGES_TO_THE_RULE = [
+    "CapturePage.qml",
+    "ChatPage.qml",
+    "MemoPage.qml",
+    "ReadaloudPage.qml",
+    "RecorderPage.qml",
+    "TranslatePage.qml",
+]
+
+
+def qml_tree(source: str, start: int = 0) -> tuple[list[dict], int]:
+    """The blocks of a QML file as a tree: each with its head line, its span and its children."""
+    nodes = []
+    while True:
+        opens = source.find("{", start)
+        closes = source.find("}", start)
+        if closes != -1 and (opens == -1 or closes < opens):
+            return nodes, closes + 1
+        if opens == -1:
+            return nodes, len(source)
+        children, end = qml_tree(source, opens + 1)
+        nodes.append(
+            {
+                "head": source[source.rfind("\n", 0, opens) + 1 : opens].strip(),
+                "span": (opens + 1, end - 1),
+                "children": children,
+            }
+        )
+        start = end
+
+
+def own_lines(source: str, node: dict) -> str:
+    """The lines of a block that are not inside the blocks it holds."""
+    at, end = node["span"]
+    parts = []
+    for child in node["children"]:
+        parts.append(source[at : child["span"][0] - 1])
+        at = child["span"][1] + 1
+    parts.append(source[at:end])
+    return "".join(parts)
+
+
+def tappables(
+    source: str, nodes: list[dict], parent: dict | None = None
+) -> list[tuple[str, int | None]]:
+    """Every MouseArea with its height: its own, or the height of what it fills."""
+    found = []
+    for node in nodes:
+        if node["head"].startswith("MouseArea"):
+            lines = own_lines(source, node)
+            size = re.search(r"^\s*height:\s*(\d+)\s*$", lines, re.M)
+            if size:
+                found.append((node["head"], int(size.group(1))))
+            elif "anchors.fill: parent" in lines and parent is not None:
+                outer = re.search(r"^\s*height:\s*(\d+)\s*$", own_lines(source, parent), re.M)
+                found.append((node["head"], int(outer.group(1)) if outer else None))
+            else:
+                found.append((node["head"], None))
+        found.extend(tappables(source, node["children"], node))
+    return found
+
+
+@pytest.mark.parametrize("name", PAGES_TO_THE_RULE)
+def test_a_child_can_read_and_tap_the_pages_made_to_the_rule(name):
+    source = read(name)
+    sizes = [int(n) for n in re.findall(r"font\.pixelSize:\s*(\d+)", source)]
+    assert sizes and min(sizes) >= 14, "every word on a page is 14 px or more"
+    areas = tappables(source, qml_tree(source)[0])
+    assert len(areas) >= 2, "a page has its back key and more for a finger"
+    for head, height in areas:
+        assert height is not None and height >= 44, f"{head}: 44 px or more high"
+
+
 def home_functions(wanted):
     """Functions of the castle home as JavaScript 5 text, to run outside QML."""
     text = read("CastleHome.qml")

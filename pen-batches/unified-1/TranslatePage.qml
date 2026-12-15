@@ -25,7 +25,7 @@ Item {
     property string dir: ""
     property string lastIn: ""
     property string lastOut: ""
-    property string status: "按住音量减说中文，音量加说外语；轻按换语言"
+    property string status: "按住音量键说话，松开就翻译"
     property bool busy: false
     property bool recording: false
 
@@ -125,8 +125,10 @@ Item {
         }
     }
 
-    // Header
+    // Header bar; the back key's target is 56 by 44, the pill only its picture.
     Item {
+        x: 0
+        y: 0
         width: parent.width
         height: 28
 
@@ -143,23 +145,26 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "返回"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 font.bold: true
                 color: "#ffe9ad"
             }
+        }
 
-            MouseArea {
-                id: backArea
-                anchors.fill: parent
-                onClicked: tr.goBack()
-            }
+        MouseArea {
+            id: backArea
+            x: 0
+            y: 0
+            width: 56
+            height: 44
+            onClicked: tr.goBack()
         }
 
         Text {
             x: 66
             anchors.verticalCenter: parent.verticalCenter
             text: "对话翻译"
-            font.pixelSize: 15
+            font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
         }
@@ -173,102 +178,98 @@ Item {
         }
     }
 
-    // The pair: Chinese on the left, the other language on the right; a tap on a key moves it on.
-    Item {
-        y: 30
-        width: parent.width
-        height: 26
-
-        Rectangle {
-            id: zhChip
-            x: 8
-            width: 56
-            height: 22
-            radius: 11
-            color: "#1f2756"
-            border.color: "#5b659e"
-            border.width: 1
-
-            Text {
-                anchors.centerIn: parent
-                text: "中文"
-                font.pixelSize: 13
-                font.bold: true
-                color: "#ffe9ad"
-            }
-        }
+    // The pair of languages, as one button for a finger: a tap moves the other
+    // language on, the same as a tap on a volume key.
+    Rectangle {
+        x: 8
+        y: 32
+        width: 150
+        height: 44
+        radius: 22
+        color: pairArea.pressed ? "#3a2f14" : "#2a2410"
+        border.color: "#ffd35e"
+        border.width: 1
 
         Text {
-            x: 66
-            anchors.verticalCenter: parent.verticalCenter
-            text: "＞"
-            font.pixelSize: 14
+            anchors.centerIn: parent
+            text: "中文 ＞ " + tr.otherName()
+            font.pixelSize: 16
             font.bold: true
-            color: "#8b94c8"
+            color: "#ffd35e"
         }
 
-        Rectangle {
-            id: otherChip
-            x: 84
-            width: 64
-            height: 22
-            radius: 11
-            color: otherArea.pressed ? "#3a2f14" : "#2a2410"
-            border.color: "#ffd35e"
-            border.width: 1
-
-            Text {
-                anchors.centerIn: parent
-                text: tr.otherName()
-                font.pixelSize: 13
-                font.bold: true
-                color: "#ffd35e"
-            }
-
-            MouseArea {
-                id: otherArea
-                anchors.fill: parent
-                onClicked: tr.nextLanguage()
-            }
-        }
-
-        Text {
-            x: 154
-            anchors.verticalCenter: parent.verticalCenter
-            text: "轻按音量键换语言"
-            font.pixelSize: 11
-            color: "#8b94c8"
+        MouseArea {
+            id: pairArea
+            anchors.fill: parent
+            onClicked: tr.nextLanguage()
         }
     }
 
     Text {
+        x: 166
+        y: 32
+        width: parent.width - 174
+        height: 44
+        verticalAlignment: Text.AlignVCenter
+        text: "轻按音量键换语言"
+        font.pixelSize: 14
+        color: "#8b94c8"
+        wrapMode: Text.Wrap
+    }
+
+    // What was said, and what it is in the other language; the status until then.
+    Rectangle {
         x: 8
-        y: 58
+        y: 80
         width: parent.width - 16
-        text: tr.status
-        font.pixelSize: 12
-        font.bold: true
-        color: tr.busy ? "#ffd35e" : "#8b94c8"
-        elide: Text.ElideRight
-        visible: text !== ""
+        height: 38
+        radius: 8
+        color: "#111638"
+        border.color: tr.busy ? "#ffd35e" : "#3f4882"
+        border.width: 1
+
+        Text {
+            x: 8
+            y: 2
+            width: parent.width - 16
+            height: 18
+            verticalAlignment: Text.AlignVCenter
+            text: tr.status !== "" ? tr.status
+                  : (tr.lastIn !== "" ? tr.lastIn : (tr.recording ? "请说话..." : "译文会显示在这里"))
+            font.pixelSize: 14
+            color: tr.busy || tr.recording ? "#ffd35e" : (tr.lastIn !== "" ? "#8b94c8" : "#c9cff2")
+            elide: Text.ElideRight
+        }
+
+        Text {
+            x: 8
+            y: 19
+            width: parent.width - 16
+            height: 17
+            verticalAlignment: Text.AlignVCenter
+            text: tr.lastOut
+            font.pixelSize: 14
+            color: "#fff7df"
+            elide: Text.ElideRight
+        }
     }
 
     // The two ways of the talk, each the same as holding its key.
     Row {
-        y: 76
+        y: 122
         x: 8
         spacing: 8
 
         Rectangle {
             width: 148
-            height: 42
-            radius: 21
+            height: 44
+            radius: 22
             color: tr.recording && tr.dir === "zh>" + tr.otherCode() ? "#e5a92e" : (zhTalk.pressed ? "#e5a92e" : "#ffd35e")
 
             Text {
                 anchors.centerIn: parent
-                text: "按住音量减 说中文"
-                font.pixelSize: 14
+                text: "音量减：说中文"
+                font.pixelSize: 16
                 font.bold: true
                 color: "#0a0d22"
             }
@@ -285,14 +286,14 @@ Item {
 
         Rectangle {
             width: 148
-            height: 42
-            radius: 21
+            height: 44
+            radius: 22
             color: tr.recording && tr.dir === tr.otherCode() + ">zh" ? "#e5a92e" : (otherTalk.pressed ? "#e5a92e" : "#ffd35e")
 
             Text {
                 anchors.centerIn: parent
-                text: "按住音量加 说" + tr.otherName()
-                font.pixelSize: 14
+                text: "音量加：说" + tr.otherName()
+                font.pixelSize: 16
                 font.bold: true
                 color: "#0a0d22"
             }
@@ -305,41 +306,6 @@ Item {
                 onReleased: tr.stopTalk()
                 onCanceled: tr.stopTalk()
             }
-        }
-    }
-
-    // What was said, and what it is in the other language.
-    Rectangle {
-        x: 8
-        y: 122
-        width: parent.width - 16
-        height: 42
-        radius: 8
-        color: "#111638"
-        border.color: tr.busy ? "#ffd35e" : "#3f4882"
-        border.width: 1
-
-        Text {
-            x: 8
-            y: 3
-            width: parent.width - 16
-            text: tr.lastIn
-            font.pixelSize: 11
-            color: "#8b94c8"
-            elide: Text.ElideRight
-        }
-
-        Text {
-            x: 8
-            y: 17
-            width: parent.width - 16
-            height: 22
-            text: tr.lastOut !== "" ? tr.lastOut : (tr.recording ? "请说话..." : "译文会显示在这里")
-            font.pixelSize: 14
-            color: tr.lastOut !== "" ? "#fff7df" : "#8b94c8"
-            wrapMode: Text.Wrap
-            elide: Text.ElideRight
-            verticalAlignment: Text.AlignTop
         }
     }
 
