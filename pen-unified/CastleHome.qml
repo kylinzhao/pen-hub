@@ -1,23 +1,24 @@
-// CastleHome.qml: the spell home screen of /oem/bin/dicpen.
-// Two pages under one header. The first holds the nine tiles of the brief,
-// each with its sigil: stock functions open on PenSettings.pageStack with no
-// mode switch; 识图朗读, AI 聊天, 语音速记 and 朗读 open our own pages on the same
-// stack. The second holds five cards: the recorder first, then the four music
-// plays of docs/research/plays/, each opened on the same stack. Every function
-// is a tile or a card the size of the others (AGENTS.md, Product rules). A
-// finger dragged along the tiles turns the page, and so does the pager in the
-// header; a tap on a tile opens it.
+// CastleHome.qml: the gilt home screen of /oem/bin/dicpen.
+// Four pages under one header, three or four cards on each, so that every name
+// has room round it (the owner, 2026-12-15: not a screenful of buttons, and
+// nothing cut off). 学习 holds the pen's own work: 查词典, 对话翻译 and 识图朗读;
+// 说与听 the pages that talk and listen; 记录与设置 the records and 设置; 音乐 the
+// four plays of docs/research/plays/. Stock functions open on
+// PenSettings.pageStack with no mode switch; our own pages on the same stack.
+// A finger dragged along the cards turns the page, and so does the pager at the
+// foot; a tap on a card opens it. Every card is at least 95 by 44.
 //
 // The screen is a gilded object on midnight blue (SpellLook.js): its art is
 // drawn by scripts/build_home_art.py into pen-ui/assets/home/, shipped to
-// /userdata/vibewand/assets/home/. The header carries the pager, the clock, the
-// Wi-Fi mark and the battery.
+// /userdata/vibewand/assets/home/. The header carries the name of the page, the
+// clock, the Wi-Fi mark and the battery.
 //
 // The melody: when the home first stands (at boot, and at every later start of
-// the app) it plays the opening of Hedwig's Theme once, pen-ui/assets/boot-chime.mp3,
-// and anything opened from the home silences it. The factory app plays its
-// silence.mp3 as it starts, six seconds before the home appears, so the pen's
-// sound is free by then. At volume zero nothing is heard, as nothing else is.
+// the app) it plays the opening of Hedwig's Theme once,
+// pen-ui/assets/boot-chime.mp3, and anything opened from the home silences it.
+// The factory app plays its silence.mp3 as it starts, six seconds before the
+// home appears, so the pen's sound is free by then. At volume zero nothing is
+// heard, as nothing else is.
 import QtMultimedia 5.9
 import QtQuick 2.9
 
@@ -33,7 +34,7 @@ Item {
 
     width: AppTheme.currentTheme.var_screen_width
     height: AppTheme.currentTheme.var_screen_height
-    // Only the page shown is inside the home: the other one is slid out of it.
+    // Only the page shown is inside the home: the other ones are slid out of it.
     clip: true
     property bool slidePopEnabled: false
     property bool hideStockStatusBar: true
@@ -44,59 +45,47 @@ Item {
     readonly property var pal: Look.palette
     readonly property string art: "../assets/home/"
 
-    // key, label, x, y, w, h, fontSize, labelCenterY (relative to tile), actionKind, stockPageId
+    // key, name, page, x, y, w, h, kind of sigil, actionKind, target. No card says more
+    // than its name (the owner, 2026-12-15: nothing needs explaining).
     readonly property var tiles: [
-        ["dict",      "查词典",   0,   0,   130, 82, 17, 69, "stock", PenSettings.page_dictionary_main],
-        ["translate", "对话翻译", 130, 0,   95,  82, 17, 69, "stock", PenSettings.page_dialogue_trans],
-        ["capture",   "识图朗读", 225, 0,   95,  82, 17, 69, "page",  "CapturePage.qml"],
-        ["chat",      "AI 聊天",  0,   82,  130, 44, 16, 33, "page",  "ChatPage.qml"],
-        ["memo",      "语音速记", 130, 82,  95,  44, 16, 33, "page",  "MemoPage.qml"],
-        ["read",      "朗读",     225, 82,  95,  44, 16, 33, "page",  "ReadaloudPage.qml"],
-        ["words",     "生词本",   0,   126, 130, 44, 16, 33, "stock", PenSettings.page_new_words_book],
-        ["history",   "历史记录", 130, 126, 95,  44, 16, 33, "stock", PenSettings.page_history],
-        ["settings",  "设置",     225, 126, 95,  44, 16, 33, "stock", PenSettings.page_sys_settings]
-    ]
-
-    // The second page: five cards, the recorder first, then the four music
-    // plays, each opened on the same stack, and each with a back pill of its
-    // own that returns here. Three narrow cards stand over two wide ones: at
-    // the height of a tile the screen has no room for five of one width, and
-    // a card is never made smaller than the smallest tile, 95×44. A narrow
-    // card has no room for a line under its name.
-    // page, label, line under the label, x, y, w, h, kind of sigil, size of the label
-    readonly property var cards: [
-        ["RecorderPage.qml", "录音",       "",           8,   34,  98,  64, "record",    20],
-        ["TunerPage.qml",    "调音器",     "",           111, 34,  98,  64, "tuner",    17],
-        ["OctaveHome.qml",   "音乐工具箱", "",           214, 34,  98,  64, "octave",   16],
-        ["VoiceFxPage.qml",  "变声魔法",   "十三种嗓音", 8,   102, 150, 64, "voicefx",  17],
-        ["RadioPage.qml",    "城市电台",   "四座城市",   162, 102, 150, 64, "radio",    17]
+        // 学习: three tall cards, the pen's own work.
+        ["dict",      "查词典",   0, 10,  24, 96, 124, "dict",     "stock", PenSettings.page_dictionary_main],
+        ["translate", "对话翻译", 0, 112, 24, 96, 124, "translate", "stock", PenSettings.page_dialogue_trans],
+        ["capture",   "识图朗读",   0, 214, 24, 96, 124, "capture",   "page",  "CapturePage.qml"],
+        // 说与听: four wide cards.
+        ["chat",   "AI 聊天", 1, 8,   24, 148, 58, "chat",   "page", "ChatPage.qml"],
+        ["memo",   "语音速记",   1, 160, 24, 148, 58, "memo",   "page", "MemoPage.qml"],
+        ["read",   "朗读", 1, 8,   88, 148, 58, "read",   "page", "ReadaloudPage.qml"],
+        ["record", "录音",   1, 160, 88, 148, 58, "record", "page", "RecorderPage.qml"],
+        // 记录与设置: three tall cards.
+        ["words",    "生词本",   2, 10,  24, 96, 124, "words",    "stock", PenSettings.page_new_words_book],
+        ["history",  "历史记录",   2, 112, 24, 96, 124, "history",  "stock", PenSettings.page_history],
+        ["settings", "设置", 2, 214, 24, 96, 124, "settings", "stock", PenSettings.page_sys_settings],
+        // 音乐: four wide cards, the plays.
+        ["tuner",   "调音器", 3, 8,   24, 148, 58, "tuner",   "page", "TunerPage.qml"],
+        ["octave",  "音乐工具箱", 3, 160, 24, 148, 58, "octave",  "page", "OctaveHome.qml"],
+        ["voicefx", "变声魔法", 3, 8,   88, 148, 58, "voicefx", "page", "VoiceFxPage.qml"],
+        ["radio",   "城市电台",    3, 160, 88, 148, 58, "radio",   "page", "RadioPage.qml"]
     ]
 
     // The page shown; where a finger went down and how far it has carried the
-    // pages from their place; and the tile under the finger, which lights while
+    // pages from their place; and the card under the finger, which lights while
     // the finger rests on it.
-    readonly property int pageCount: 2
+    readonly property int pageCount: 4
     property int page: 0
     property real pressX: 0
     property real dragX: 0
     property bool dragging: false
     property string lit: ""
 
-    // The tile of the page shown that lies under a point of the home, "" when none does.
+    // The card of the page shown that lies under a point of the home, "" when none does.
     function tileAt(px, py) {
         var i, tile
-        if (home.page === 0) {
-            for (i = 0; i < home.tiles.length; i++) {
-                tile = home.tiles[i]
-                if (px >= tile[2] && px < tile[2] + tile[4] && py >= tile[3] && py < tile[3] + tile[5])
-                    return tile[0]
-            }
-        } else {
-            for (i = 0; i < home.cards.length; i++) {
-                tile = home.cards[i]
-                if (px >= tile[3] && px < tile[3] + tile[5] && py >= tile[4] && py < tile[4] + tile[6])
-                    return tile[0]
-            }
+        for (i = 0; i < home.tiles.length; i++) {
+            tile = home.tiles[i]
+            if (tile[2] === home.page && px >= tile[3] && px < tile[3] + tile[5]
+                    && py >= tile[4] && py < tile[4] + tile[6])
+                return tile[0]
         }
         return ""
     }
@@ -163,15 +152,10 @@ Item {
                 return
             }
         }
-        for (i = 0; i < home.cards.length; i++) {
-            if (home.cards[i][0] === key) {
-                PenSettings.pageStack.push(Qt.resolvedUrl(home.cards[i][0]))
-                return
-            }
-        }
     }
 
-    // The ground: midnight blue, lighter at the top; the frame and its stars over it.
+    // The ground: midnight blue, lighter at the top; a soft light, and the frame
+    // with its stars, over it.
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
@@ -205,96 +189,23 @@ Item {
 
     Component.onCompleted: chime.play()
 
-    // The pager in the middle of the header: back, the pages as diamonds (the
-    // one shown is bright, and a tap on a diamond shows it), forward. The strip
-    // is eighteen pixels high, so the buttons are made wide, 24 and not 12. z
-    // lifts it above the area that takes a drag on the tiles.
-    Row {
-        z: 1
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 3
-        height: 15
-        spacing: 2
-
-        // The chevron is small; the thing tapped is the whole strip it sits in.
-        Item {
-            width: 24
-            height: 16
-
-            Text {
-                anchors.fill: parent
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                text: "<"
-                font.family: home.pal.digits
-                font.pixelSize: 14
-                color: backArea.pressed || home.page === 0 ? home.pal.dim : home.pal.goldLight
-            }
-
-            MouseArea {
-                id: backArea
-                anchors.fill: parent
-                enabled: home.page > 0
-                onClicked: home.goTo(home.page - 1)
-            }
-        }
-
-        Repeater {
-            model: home.pageCount
-
-            Item {
-                // The diamond is small; the thing tapped is this taller strip around it.
-                property int which: index
-                width: 16
-                height: 16
-
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 7
-                    height: 7
-                    rotation: 45
-                    color: home.page === which ? home.pal.goldLight : home.pal.dim
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: home.goTo(which)
-                }
-            }
-        }
-
-        Item {
-            width: 24
-            height: 16
-
-            Text {
-                anchors.fill: parent
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                text: ">"
-                font.family: home.pal.digits
-                font.pixelSize: 14
-                color: forwardArea.pressed || home.page === home.pageCount - 1 ? home.pal.dim : home.pal.goldLight
-            }
-
-            MouseArea {
-                id: forwardArea
-                anchors.fill: parent
-                enabled: home.page < home.pageCount - 1
-                onClicked: home.goTo(home.page + 1)
-            }
-        }
+    // The name of the page, at the left of the header, clear of the scroll in
+    // the corner of the frame.
+    Image {
+        x: 28
+        y: 5
+        source: Qt.resolvedUrl(home.art + "title-" + home.page + ".png")
     }
 
-    // The clock, the Wi-Fi mark and the battery, at the right of the header.
+    // The clock, the Wi-Fi mark and the battery, at the right of the header and
+    // clear of its corner scroll, which reaches 19 pixels in.
     Row {
         z: 1
-        // Clear of the scroll in the corner of the frame, which reaches 19 pixels in.
         anchors.top: parent.top
-        anchors.topMargin: 4
+        anchors.topMargin: 2
         anchors.right: parent.right
-        anchors.rightMargin: 27
-        spacing: 5
+        anchors.rightMargin: 30
+        spacing: 4
 
         Text {
             text: globalManager.curTime
@@ -315,7 +226,7 @@ Item {
                 y: 1
                 width: 14
                 height: 14
-                source: Qt.resolvedUrl(home.art + "sigil-wifi.png")
+                source: Qt.resolvedUrl(home.art + "sig-wifi.png")
                 opacity: home.wifiConnected ? 1.0 : 0.35
             }
 
@@ -375,8 +286,8 @@ Item {
         }
     }
 
-    // The two pages side by side. One item moves, and only when a page is turned
-    // or a finger carries it: nothing of the GPU is asked for at rest.
+    // The pages side by side. One item moves, and only when a page is turned or
+    // a finger carries it: nothing of the GPU is asked for at rest.
     Item {
         id: pages
         y: 0
@@ -393,37 +304,103 @@ Item {
             }
         }
 
-        // The first page: the nine tiles, each with its sigil.
         Repeater {
             model: home.tiles
 
-            SpellTile {
+            HomeTile {
                 tile: modelData
                 lit: home.lit === tile[0]
-                x: tile[2]
-                y: tile[3]
-                width: tile[4]
-                height: tile[5]
-            }
-        }
-
-        // The second page: the recorder and the four plays, in cards.
-        Repeater {
-            model: home.cards
-
-            SpellCard {
-                card: modelData
-                lit: home.lit === card[0]
-                x: home.width + card[3]
-                y: card[4]
-                width: card[5]
-                height: card[6]
+                x: home.width * tile[2] + tile[3]
+                y: tile[4]
+                width: tile[5]
+                height: tile[6]
             }
         }
     }
 
-    // One area takes every touch that reaches the tiles: a drag turns the page,
-    // a tap opens the tile under it. The pager and the status strip lie above it
+    // The pager at the foot, in the middle: back, the pages as diamonds (the
+    // one shown is bright, and a tap on a diamond shows it), forward. The strip
+    // is sixteen pixels high, so the buttons are made wide, 24 and not 12. z
+    // lifts it above the area that takes a drag on the cards.
+    Row {
+        z: 1
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 150
+        height: 16
+        spacing: 6
+
+        // The chevron is small; the thing tapped is the whole strip it sits in.
+        Item {
+            width: 24
+            height: 16
+
+            Text {
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: "<"
+                font.family: home.pal.digits
+                font.pixelSize: 14
+                color: backArea.pressed || home.page === 0 ? home.pal.dim : home.pal.goldLight
+            }
+
+            MouseArea {
+                id: backArea
+                anchors.fill: parent
+                enabled: home.page > 0
+                onClicked: home.goTo(home.page - 1)
+            }
+        }
+
+        Repeater {
+            model: home.pageCount
+
+            Item {
+                // The diamond is small; the thing tapped is this taller strip around it.
+                property int which: index
+                width: 12
+                height: 16
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 7
+                    height: 7
+                    rotation: 45
+                    color: home.page === which ? home.pal.goldLight : home.pal.dim
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: home.goTo(which)
+                }
+            }
+        }
+
+        Item {
+            width: 24
+            height: 16
+
+            Text {
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: ">"
+                font.family: home.pal.digits
+                font.pixelSize: 14
+                color: forwardArea.pressed || home.page === home.pageCount - 1 ? home.pal.dim : home.pal.goldLight
+            }
+
+            MouseArea {
+                id: forwardArea
+                anchors.fill: parent
+                enabled: home.page < home.pageCount - 1
+                onClicked: home.goTo(home.page + 1)
+            }
+        }
+    }
+
+    // One area takes every touch that reaches the cards: a drag turns the page,
+    // a tap opens the card under it. The pager and the status strip lie above it
     // (z: 1) and take their own.
     MouseArea {
         anchors.fill: parent

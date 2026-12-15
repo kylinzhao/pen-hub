@@ -604,16 +604,17 @@ def test_the_page_asks_the_pen_only_and_opens_from_a_card_of_the_home():
     assert 'rec-*)\n        exec "$UNIFIED/recorder_once.sh" "$verb"\n' in dispatcher
 
     home = (UNIFIED / "CastleHome.qml").read_text(encoding="utf-8")
-    # The recorder is the first card of the home's second page, the size of a
-    # tile: the owner rejected its 34×15 pill on 2026-12-15 (“点也点不到”).
+    # The recorder is a card of the home like any other, the size of the others:
+    # the owner rejected its 34×15 pill on 2026-12-15 (“点也点不到”).
     card = re.search(
-        r'\["RecorderPage\.qml",\s+"录音",\s+"",\s+\d+,\s+\d+,\s+(\d+),\s+(\d+),\s+"record",\s+(\d+)\]',
+        r'\["record",\s+"录音",\s+\d+,\s+\d+,\s+\d+,\s+(\d+),\s+(\d+),'
+        r'\s+"record",\s+"page",\s+"RecorderPage\.qml"\]',
         home,
     )
-    assert card, "a card of the second page"
-    w, h, size = (int(group) for group in card.groups())
-    assert w >= 95 and h >= 44 and size >= 16, (w, h, size)
-    assert "PenSettings.pageStack.push(Qt.resolvedUrl(home.cards[i][0]))" in home
+    assert card, "a card of the home"
+    w, h = (int(group) for group in card.groups())
+    assert w >= 95 and h >= 44, (w, h)
+    assert "PenSettings.pageStack.push(Qt.resolvedUrl(tile[9]))" in home
     assert not re.search(r"Rectangle \{\n        x: 42\n        y: 3\n", home), "no pill"
 
 

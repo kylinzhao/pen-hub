@@ -12,15 +12,17 @@ letterspaced serif names in gold. So the home is drawn as a gilded object:
   light.png      a soft light from the top middle of the ground, drawn small
   frame.png      the border of the whole screen: a double gold rule, a scroll at
                  each corner, faint stars, the rule under the header
-  med-36, 30    a medallion: a beaded gold ring round a dark glass disc; -lit
-  med-26-lit    the same, lit, as the two lower rows show while a finger rests
-  halo-48, 40   a breath of gold light round a tile a finger rests on
+  med-46, 36    a medallion: a beaded gold ring round a dark glass disc; -lit
+  plate-tall,   the cards: dark glass in a double gold rule, 96 by 124 and
+  plate-wide    148 by 58; -lit when a finger rests on the card
+  halo-54, 44   a breath of gold light round a card a finger rests on
   glow-<key>    the light of one colour inside a medallion, different for each
                  function (amber for the dictionary, sapphire for translation...)
   sig-<key>     the sigil of one function, drawn in gold with a sheen and a shadow
   label-<key>   the name of a function, baked in Noto Serif SC SemiBold, in gold
-                 with a rim of light and a shadow, two pixels between the letters
-  plate*.png    the cards of the second page, and their lit state
+                 with a rim of light and a shadow, letterspaced; twenty pixels on
+                 a tall card, sixteen on a wide one. No card says more
+  title-<page>  the name of a page, in the header at the left
 
 Everything but the labels is SVG shot by headless Chrome at exactly the panel's
 size; the labels are drawn with Pillow at that size, letter by letter. The
@@ -38,6 +40,7 @@ import io
 import math
 import os
 import random
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -76,8 +79,8 @@ HUES = {
     "voicefx": "#ffe08a",
     "radio": "#ff9fb8",
 }
-TILES = ("dict", "translate", "capture", "chat", "memo", "read", "words", "history", "settings")
-CARDS = ("record", "tuner", "octave", "voicefx", "radio")
+TALL = ("dict", "translate", "capture", "words", "history", "settings")
+WIDE = ("chat", "memo", "read", "record", "tuner", "octave", "voicefx", "radio")
 NAMES = {
     "dict": "查词典",
     "translate": "对话翻译",
@@ -94,7 +97,7 @@ NAMES = {
     "voicefx": "变声魔法",
     "radio": "城市电台",
 }
-LINES = {"voicefx": "十三种嗓音", "radio": "四座城市"}
+TITLES = ("学习", "说与听", "记录与设置", "音乐")
 
 
 def f(value: float) -> str:
@@ -555,11 +558,7 @@ def svg_frame() -> str:
             "translate(320 170) scale(-1 -1)",
         )
     )
-    mid = (
-        f'<path d="{spark_path(160, 166.5, 2.6)}" fill="url(#gold)" '
-        f'stroke="{INK}" stroke-width="0.4"/>'
-        + "".join(f'<circle cx="{x}" cy="85" r="1" fill="url(#gold)"/>' for x in (4, 316))
-    )
+    mid = "".join(f'<circle cx="{x}" cy="85" r="1" fill="url(#gold)"/>' for x in (4, 316))
     return "".join(
         (
             SVG_HEAD.format(w=320, h=170),
@@ -582,8 +581,6 @@ def svg_frame() -> str:
             mid,
             stars,
             '<rect x="8" y="18" width="304" height="1" fill="url(#hr)"/>',
-            f'<path d="{spark_path(160, 18.5, 2.4)}" fill="url(#gold)" '
-            f'stroke="{INK}" stroke-width="0.4"/>',
             "</svg>",
         )
     )
@@ -666,41 +663,41 @@ Layer = tuple[bytes | str, tuple[int, int, bool] | None]
 def layers() -> dict[str, Layer]:
     """Every picture of the home.
 
-    The first row wears medallions of 36 with a sigil of 26; the two rows under
-    them a sigil of 24 in a light of its own, and a ring of 26 only while a
-    finger rests on it; the cards a medallion of 30 with a sigil of 22.
+    A tall card (96 by 124) stands a medallion of 46 over its name, in twenty
+    pixels; a wide card (148 by 58) has a medallion of 36 beside its name, in
+    sixteen, with a sigil of 34 and of 26. No card says more than its name: the
+    owner asked for no line under the names (2026-12-15). A finger resting on a
+    card lights its plate and a breath of gold round the medallion. The names of
+    the pages are thirteen.
     """
+    gold = ("#f9e7b0", "#b8892e")
     out: dict[str, Layer] = {}
     out["light"] = (svg_light(), (80, 43, True))
     out["frame"] = (svg_frame(), (320, 170, True))
     for lit in (False, True):
-        for d in (36, 30):
+        for d in (46, 36):
             out[f"med-{d}{'-lit' if lit else ''}"] = (svg_medallion(d, lit), (d, d, True))
-    out["med-26-lit"] = (svg_medallion(26, True), (26, 26, True))
-    for d in (48, 40):
+        out[f"plate-tall{'-lit' if lit else ''}"] = (svg_plate(96, 124, lit), (96, 124, True))
+        out[f"plate-wide{'-lit' if lit else ''}"] = (svg_plate(148, 58, lit), (148, 58, True))
+    for d in (54, 44):
         out[f"halo-{d}"] = (svg_halo(d), (d, d, True))
-    for key in TILES[:3]:
-        out[f"glow-{key}"] = (svg_glow(30, HUES[key]), (30, 30, True))
-        out[f"sig-{key}"] = (svg_sigil(key, 26, 2.4), (26, 26, True))
-    for key in TILES[3:]:
-        out[f"glow-{key}"] = (svg_glow(30, HUES[key]), (30, 30, True))
-        out[f"sig-{key}"] = (svg_sigil(key, 24, 2.6), (24, 24, True))
-    for key in CARDS:
-        out[f"glow-{key}"] = (svg_glow(26, HUES[key]), (26, 26, True))
-        out[f"sig-{key}"] = (svg_sigil(key, 22, 2.6), (22, 22, True))
-    for key in TILES + CARDS:
-        gold = ("#f9e7b0", "#b8892e")
-        out[f"label-{key}"] = (bake(NAMES[key], 16, 2, gold, True), None)
-    for key, text in LINES.items():
-        out[f"line-{key}"] = (bake(text, 12, 1, ("#b9c1e6", "#8d95c2"), False), None)
-    for name, w in (("plate", 150), ("plate-narrow", 98)):
-        for lit in (False, True):
-            out[f"{name}{'-lit' if lit else ''}"] = (svg_plate(w, 64, lit), (w, 64, True))
+    sizes = [(k, 40, 34, 2.1) for k in TALL] + [(k, 30, 26, 2.4) for k in WIDE]
+    for key, d, size, stroke in sizes:
+        out[f"glow-{key}"] = (svg_glow(d, HUES[key]), (d, d, True))
+        out[f"sig-{key}"] = (svg_sigil(key, size, stroke), (size, size, True))
+    for key in TALL:
+        out[f"label-{key}"] = (bake(NAMES[key], 20, 2, gold, True), None)
+    for key in WIDE:
+        out[f"label-{key}"] = (bake(NAMES[key], 16, 1.5, gold, True), None)
+    for page, title in enumerate(TITLES):
+        out[f"title-{page}"] = (bake(title, 13, 2, gold, True), None)
     out["sig-wifi"] = (svg_sigil("wifi", 14, 2.6), (14, 14, True))
     return out
 
 
 def draw(chrome: str, work: Path) -> dict[str, bytes]:
+    """Draw every layer; a screenshot that hangs or fails is tried twice more,
+    because headless Chrome now and then hangs on one page."""
     (work / "profile").mkdir()
     made: dict[str, bytes] = {}
     for name, (art, size) in layers().items():
@@ -709,7 +706,14 @@ def draw(chrome: str, work: Path) -> dict[str, bytes]:
             continue
         svg = work / f"{name}.svg"
         svg.write_text(art, encoding="utf-8")  # type: ignore[arg-type]
-        made[f"{name}.png"] = render(chrome, svg, size, work)  # type: ignore[arg-type]
+        for attempt in range(3):
+            try:
+                made[f"{name}.png"] = render(chrome, svg, size, work)  # type: ignore[arg-type]
+                break
+            except (RuntimeError, subprocess.TimeoutExpired) as error:
+                if attempt == 2:
+                    raise
+                print(f"{name}: {type(error).__name__}, drawing it again", file=sys.stderr)
     return made
 
 

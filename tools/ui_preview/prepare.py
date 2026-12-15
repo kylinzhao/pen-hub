@@ -4,7 +4,7 @@
     tools/ui_preview/prepare.py BUILD_DIR [--fonts mac]
 
 BUILD_DIR holds what the grabber (Shot.qml) loads: a copy of
-pen-unified/CastleHome.qml and its Spell* parts in unified/ whose stock `qrc:`
+pen-unified/CastleHome.qml and its parts (HomeTile.qml, SpellLook.js) in unified/ whose stock `qrc:`
 imports point at stubs/ (singletons with the stock names, made of plain QML),
 the stubs themselves, Shot.qml and a go.qml. `assets` is a link to pen-ui/assets, so the
 page's `../assets/...` resolve as they do on the pen. With `--fonts mac` the
@@ -72,7 +72,7 @@ def stage(build: Path, mac: bool) -> None:
     shutil.copy2(HERE / "Shot.qml", build / "Shot.qml")
     (build / "assets").symlink_to(ROOT / "pen-ui" / "assets")
     (build / "unified" / "CastleHome.qml").write_text(patched(QML.read_text(), mac), "utf-8")
-    for part in sorted((ROOT / "pen-unified").glob("Spell*")):
+    for part in sorted((ROOT / "pen-unified").glob("HomeTile.qml")) + sorted((ROOT / "pen-unified").glob("Spell*")):
         text = part.read_text("utf-8")
         if mac:
             for pen, mac_name in MAC_FAMILIES.items():

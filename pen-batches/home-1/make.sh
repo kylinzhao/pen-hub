@@ -2,8 +2,7 @@
 # Fill pen-batches/home-1/ from pen-unified/, pen-ui/assets/home/ and the
 # melody: the home alone.
 #
-# The home is CastleHome.qml with its three parts (SpellTile.qml, SpellCard.qml
-# and SpellLook.js), the pictures it draws with (scripts/build_home_art.py),
+# The home is CastleHome.qml with its two parts (HomeTile.qml and SpellLook.js), the pictures it draws with (scripts/build_home_art.py),
 # under home/ as the page finds them at ../assets/home/, and the melody it
 # plays when it first stands. The batch is for a pen that carries other
 # sessions' files: a whole unified-1 from this branch would put their pages
@@ -30,11 +29,11 @@ line() { echo "$1 | $2 | $3"; }
     echo "# file in this directory | path on the pen | mode"
     echo "# Written by make.sh from pen-unified/ and pen-ui/assets/: do not edit by hand."
     echo "# The home alone, for a pen that carries other sessions' batches: a whole"
-    echo "# unified-1 from this branch would put their pages back. On the home the"
-    echo "# recorder is the first card of the second page, not a pill (the owner, 2026-12-15),"
-    echo "# and every tile has its sigil: the pictures of the home go with it, and the"
+    echo "# unified-1 from this branch would put their pages back. The home has four"
+    echo "# pages, three or four cards on each, and no card says more than its name"
+    echo "# (the owner, 2026-12-15): the pictures of the home go with it, and the"
     echo "# melody it plays when it first stands (pen-ui/assets/boot-chime.mp3)."
-    for f in CastleHome.qml SpellTile.qml SpellCard.qml SpellLook.js; do
+    for f in CastleHome.qml HomeTile.qml SpellLook.js; do
         line "$f" "$U/$f" 644
         cp "$SRC/$f" "$HERE/$f"
     done

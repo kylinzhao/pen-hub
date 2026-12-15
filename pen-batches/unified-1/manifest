@@ -27,6 +27,7 @@ CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
 ChatPage.qml | /userdata/vibewand/unified/ChatPage.qml | 644
 ChordPage.qml | /userdata/vibewand/unified/ChordPage.qml | 644
+HomeTile.qml | /userdata/vibewand/unified/HomeTile.qml | 644
 MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
 OctaveBeatPage.qml | /userdata/vibewand/unified/OctaveBeatPage.qml | 644
 OctaveChordPage.qml | /userdata/vibewand/unified/OctaveChordPage.qml | 644
@@ -44,8 +45,6 @@ RadioCityPage.qml | /userdata/vibewand/unified/RadioCityPage.qml | 644
 RadioPage.qml | /userdata/vibewand/unified/RadioPage.qml | 644
 ReadaloudPage.qml | /userdata/vibewand/unified/ReadaloudPage.qml | 644
 RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
-SpellCard.qml | /userdata/vibewand/unified/SpellCard.qml | 644
-SpellTile.qml | /userdata/vibewand/unified/SpellTile.qml | 644
 TunerPage.qml | /userdata/vibewand/unified/TunerPage.qml | 644
 VoiceFxPage.qml | /userdata/vibewand/unified/VoiceFxPage.qml | 644
 PenKit.js | /userdata/vibewand/unified/PenKit.js | 644

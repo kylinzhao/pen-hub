@@ -16,6 +16,7 @@ import codecs
 import json
 import re
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -66,8 +67,7 @@ def c_string_define(source: str, name: str) -> str:
     [
         "CastleRoot.qml",
         "CastleHome.qml",
-        "SpellTile.qml",
-        "SpellCard.qml",
+        "HomeTile.qml",
         "SpellLook.js",
         "PenKit.js",
         "CapturePage.qml",
@@ -93,76 +93,71 @@ def home_functions(wanted):
 
 
 def home_tables():
-    """The home's two tables as JavaScript text: its tiles and its cards."""
+    """The home's table as JavaScript text: its cards."""
     text = read("CastleHome.qml")
-    out = []
-    for name in ("tiles", "cards"):
-        found = re.search(rf"readonly property var {name}: (\[.*?\n    \])", text, re.S)
-        assert found, name
-        out.append(found.group(1))
-    return out
+    found = re.search(r"readonly property var tiles: (\[.*?\n    \])", text, re.S)
+    assert found, "tiles"
+    return found.group(1)
 
 
-def test_the_castle_home_has_two_pages_and_the_second_one_opens_the_recorder_and_the_plays():
-    """No room behind a pill: the owner asked for the plays on the home itself,
-    a page the fingers turn (2026-12-15), and the same day for the recorder as a
-    regular entry (“不要搞一个小按钮，点也点不到”)."""
+# A card as the table states it: key, name, page, x, y, w, h, sigil, kind, target.
+CARD = re.compile(
+    r'\["(\w+)",\s+"([^"]*)",\s+(\d+),\s+(\d+),\s+(\d+),\s+(\d+),\s+(\d+),'
+    r'\s+"(\w+)",\s+"(stock|page)",\s*(PenSettings\.\w+|"\w+\.qml")\]'
+)
+
+
+def cards_of(text: str) -> list:
+    return CARD.findall(text)
+
+
+def test_the_home_has_four_pages_with_room_round_every_card():
+    """“这版本可以，但是很多文字截断了，允许排列宽松点，不一定一个界面一大堆按钮”
+    (the owner, 2026-12-15): four pages, three or four cards on each. Every card is
+    at least 95 by 44, inside the screen and clear of the frame's corner scrolls,
+    and over no other card of its page."""
+    cards = cards_of(home_tables())
+    assert len(cards) == 14
+    by_page: dict = {}
+    for key, name, page, x, y, w, h, *_ in cards:
+        page, x, y, w, h = (int(value) for value in (page, x, y, w, h))
+        assert w >= 95 and h >= 44, (key, w, h)
+        # The frame's rules are at 3.5 and 316.5, 3.5 and 166.5; its corner scrolls
+        # reach 21 pixels in from the corners, and end 21 pixels below the top.
+        assert 8 <= x and x + w <= 312 and 21 < y and y + h <= 148, (key, x, y, w, h)
+        assert name, key
+        by_page.setdefault(page, []).append((x, y, w, h))
+    assert sorted(by_page) == [0, 1, 2, 3]
+    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 4, 3, 4]
+    for boxes in by_page.values():
+        for a in boxes:
+            for b in boxes:
+                if a is not b:
+                    assert (
+                        a[0] + a[2] <= b[0]
+                        or b[0] + b[2] <= a[0]
+                        or a[1] + a[3] <= b[1]
+                        or b[1] + b[3] <= a[1]
+                    ), (a, b)
     home = read("CastleHome.qml")
-    assert not (UNIFIED / "CastleMusic.qml").exists()
-    assert 'text: "音乐"\n' not in home, "the 音乐 pill is gone"
-    pages = re.findall(r'\["(\w+\.qml)",\s+"([^"]+)"', home)
-    assert [page for page, _ in pages] == [
-        "RecorderPage.qml",
-        "TunerPage.qml",
-        "OctaveHome.qml",
-        "VoiceFxPage.qml",
-        "RadioPage.qml",
-    ]
-    assert [label for _, label in pages] == ["录音", "调音器", "音乐工具箱", "变声魔法", "城市电台"]
-    # Every card is at least the smallest tile of the first page (95×44) and its
-    # label at least as large as that page's (16): AGENTS.md, Product rules.
-    # None leaves the screen or lies over another.
-    cards = re.search(r"readonly property var cards: (\[.*?\n    \])", home, re.S).group(1)
-    boxes = []
-    for x, y, w, h, size in re.findall(
-        r'(\d+),\s+(\d+),\s+(\d+),\s+(\d+),\s+"\w+",\s+(\d+)', cards
-    ):
-        assert int(w) >= 95 and int(h) >= 44, (x, y, w, h)
-        assert int(size) >= 16, size
-        assert int(x) + int(w) <= 320 and int(y) + int(h) <= 170, (x, y, w, h)
-        boxes.append((int(x), int(y), int(w), int(h)))
-    assert len(boxes) == 5, boxes
-    for a in boxes:
-        for b in boxes:
-            if a is not b:
-                assert (
-                    a[0] + a[2] <= b[0]
-                    or b[0] + b[2] <= a[0]
-                    or a[1] + a[3] <= b[1]
-                    or b[1] + b[3] <= a[1]
-                ), (a, b)
-    assert "readonly property int pageCount: 2" in home
-    assert "PenSettings.pageStack.push(Qt.resolvedUrl(home.cards[i][0]))" in home
-    # The second page's cards start one screen to the right of the first page.
-    assert "x: home.width + card[3]" in home
+    assert "readonly property int pageCount: 4" in home
+    # A card of a later page stands that many screens to the right of the first.
+    assert "x: home.width * tile[2] + tile[3]" in home
     assert "x: -home.page * home.width + home.dragX" in home
     assert "property bool hideStockStatusBar: true" in home
     assert "Timer" not in home, "nothing runs on its own at rest"
-    # The recorder has no pill of its own any more: it is a card, opened like the plays.
     assert home.count("RecorderPage.qml") == 1
     assert not re.search(r"Rectangle \{\n        x: 42\n        y: 3\n", home), "no pill"
     # The pager takes its own touches: it is declared with z: 1, and the area
-    # that takes a drag on the tiles is the last thing.
+    # that takes a drag on the cards is the last thing.
     gesture = home.index("onPressed: home.press(mouse.x, mouse.y)")
     assert home.rindex("z: 1") < gesture
     assert home.index("onClicked: home.goTo(home.page + 1)") < gesture
-    # The drag's area is the last MouseArea of the file: nothing above it but z: 1.
     assert home.rindex("MouseArea {") < gesture
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node to run the page's JavaScript")
-def test_a_tap_opens_a_tile_and_a_drag_turns_the_home_page():
-    tiles, cards = home_tables()
+def test_a_tap_opens_a_card_and_a_drag_turns_the_home_page():
     script = """
 var opened = []
 var Qt = { resolvedUrl: function(url) { return url } }
@@ -174,11 +169,10 @@ var PenSettings = {
     page_dictionary_main: "page_dictionary_main", page_dialogue_trans: "page_dialogue_trans",
     page_new_words_book: "page_new_words_book", page_history: "page_history",
     page_sys_settings: "page_sys_settings" }
-var home = { pageCount: 2, page: 0, pressX: 0, dragX: 0, dragging: false, lit: "" }
+var home = { pageCount: 4, page: 0, pressX: 0, dragX: 0, dragging: false, lit: "" }
 // The home's melody: whatever opens from the home silences it.
 var chime = { stops: 0, stop: function() { chime.stops++ } }
 home.tiles = %s
-home.cards = %s
 %s
 home.tileAt = tileAt; home.press = press; home.move = move; home.release = release
 home.cancel = cancel; home.goTo = goTo; home.open = open
@@ -186,55 +180,80 @@ function same(got, want, what) {
     if (JSON.stringify(got) !== JSON.stringify(want))
         throw new Error(what + ": " + JSON.stringify(got) + " is not " + JSON.stringify(want))
 }
-// A tap on the first page: the stock dictionary, then our chat page.
-home.press(60, 40); home.release(60, 40)
+// 学习: three tall cards, a finger put in the middle of each.
+home.press(56, 60); home.release(56, 60)
 same(opened, ["page_dictionary_main"], "a tap on 查词典")
-same(chime.stops, 1, "opening a tile silences the melody")
-home.press(60, 100); home.release(60, 100)
-same(opened.slice(1), ["ChatPage.qml"], "a tap on AI 聊天")
+same(chime.stops, 1, "opening a card silences the melody")
+home.press(160, 60); home.release(160, 60)
+same(opened.slice(1), ["page_dialogue_trans"], "a tap on 对话翻译")
+home.press(264, 60); home.release(264, 60)
+same(opened.slice(2), ["CapturePage.qml"], "a tap on 识图朗读")
+// Between two cards, above them and in the corner of the frame there is nothing.
+same([home.tileAt(108, 60), home.tileAt(56, 20), home.tileAt(2, 2)], ["", "", ""], "the gaps")
+home.press(108, 60); home.release(108, 60)
+same([opened.length, chime.stops], [3, 3],
+    "a tap on nothing opens nothing and stops nothing")
 // A finger that moves less than 12 pixels is still a tap; one that moves more is a drag.
-home.press(200, 100); home.move(192, 100)
-same([home.dragging, home.lit], [false, "memo"], "8 pixels along: still a tap on 语音速记")
-home.move(170, 100)
-same([home.dragging, home.dragX, home.lit], [true, -30, ""],
-    "30 pixels along: a drag, and no tile lit")
-home.release(140, 100)
-same([home.page, home.dragging, home.dragX, opened.length], [1, false, 0, 2],
+home.press(160, 60); home.move(166, 60)
+same([home.dragging, home.lit], [false, "translate"], "6 pixels along: still a tap on 对话翻译")
+home.move(140, 60)
+same([home.dragging, home.dragX, home.lit], [true, -20, ""],
+    "20 pixels along: a drag, and no card lit")
+home.release(100, 60)
+same([home.page, home.dragging, home.dragX, opened.length], [1, false, 0, 3],
     "60 pixels: the second page, nothing opened")
 // A drag too short to turn springs back.
-home.press(80, 60); home.move(50, 60); home.release(52, 60)
+home.press(80, 50); home.move(50, 50); home.release(52, 50)
 same(home.page, 1, "28 pixels back does not turn")
-// A tap on the second page opens the card under it: the recorder is the first.
-home.press(57, 66); home.release(57, 66)
-same(opened.slice(2), ["RecorderPage.qml"], "a tap on 录音")
+// 说与听: four wide cards.
+home.press(80, 50); home.release(80, 50)
+same(opened.slice(3), ["ChatPage.qml"], "a tap on AI 聊天")
+home.press(240, 50); home.release(240, 50)
+same(opened.slice(4), ["MemoPage.qml"], "a tap on 语音速记")
+home.press(80, 116); home.release(80, 116)
+same(opened.slice(5), ["ReadaloudPage.qml"], "a tap on 朗读")
+home.press(240, 116); home.release(240, 116)
+same(opened.slice(6), ["RecorderPage.qml"], "a tap on 录音")
+same([home.tileAt(158, 50), home.tileAt(80, 86)], ["", ""], "the gaps between four cards")
+// A drag turns to 记录与设置.
+home.press(80, 50); home.move(30, 50); home.release(30, 50)
+same(home.page, 2, "a drag of 50 pixels turns")
+home.press(56, 60); home.release(56, 60)
+same(opened.slice(7), ["page_new_words_book"], "a tap on 生词本")
 home.press(160, 60); home.release(160, 60)
-same(opened.slice(3), ["TunerPage.qml"], "a tap on 调音器")
-home.press(240, 60); home.release(240, 60)
-same(opened.slice(4), ["OctaveHome.qml"], "a tap on 音乐工具箱")
-home.press(80, 134); home.release(80, 134)
-same(opened.slice(5), ["VoiceFxPage.qml"], "a tap on 变声魔法")
+same(opened.slice(8), ["page_history"], "a tap on 历史记录")
+home.press(264, 60); home.release(264, 60)
+same(opened.slice(9), ["page_sys_settings"], "a tap on 设置")
+// On to 音乐: one card for each play.
+home.press(80, 50); home.move(30, 50); home.release(30, 50)
+same(home.page, 3, "the fourth page")
+home.press(80, 50); home.release(80, 50)
+home.press(240, 50); home.release(240, 50)
+home.press(80, 116); home.release(80, 116)
+home.press(240, 116); home.release(240, 116)
+same(opened.slice(10), ["TunerPage.qml", "OctaveHome.qml", "VoiceFxPage.qml", "RadioPage.qml"],
+    "the four plays")
 // Past the last page a drag meets resistance: a third of its way.
 home.press(200, 100); home.move(140, 100)
 same([home.dragging, Math.round(home.dragX)], [true, -20], "resistance at the end")
 home.release(100, 100)
-same(home.page, 1, "nothing past the last page")
-// Back to the first page.
-home.press(80, 60); home.move(110, 60); home.release(150, 60)
-same(home.page, 0, "a drag to the right turns back")
+same(home.page, 3, "nothing past the last page")
+// A drag to the right turns back, and before the first page it meets resistance.
+home.press(80, 50); home.move(110, 50); home.release(150, 50)
+same(home.page, 2, "a drag to the right turns back")
+home.goTo(0)
 home.press(100, 100); home.move(130, 100)
 same(Math.round(home.dragX), 10, "resistance before the first page")
 home.cancel()
 same([home.dragging, home.dragX, home.lit], [false, 0, ""], "a cancelled touch leaves nothing")
-// A dot can only name a page there is.
-same([home.goTo(5), home.page], [undefined, 1], "the fifth page is the second")
-same([home.goTo(-1), home.page], [undefined, 0], "before the first is the first")
-// On the second page, between the cards, there is nothing to open: between
-// the two rows, and between the recorder and the tuner.
-home.goTo(1); var before = opened.length
-same(home.tileAt(160, 100), "", "the gap between the rows")
-same(home.tileAt(108, 70), "", "the gap between two cards of a row")
-home.press(160, 100); home.release(160, 100)
-same([opened.length, chime.stops], [before, before],
+// A diamond can only name a page there is.
+same([home.goTo(9), home.page], [undefined, 3], "the ninth page is the fourth")
+same([home.goTo(-1), home.page], [undefined, 0], "before the first page is the first")
+// No card of another page lies under a finger: the foot of 查词典's card, where
+// on the fourth page there is nothing.
+home.goTo(3)
+same([home.tileAt(56, 147), home.tileAt(2, 2)], ["", ""], "only the page shown has cards")
+same(chime.stops, opened.length,
     "every card opened silenced the melody once, and no drag or tap on nothing did")
 """
     done = subprocess.run(
@@ -243,8 +262,7 @@ same([opened.length, chime.stops], [before, before],
             "-e",
             script
             % (
-                tiles,
-                cards,
+                home_tables(),
                 home_functions(
                     (
                         "tileAt",
@@ -295,22 +313,28 @@ def test_the_root_is_the_stock_main_with_the_castle_first():
         assert kept in root, kept
 
 
-def test_the_castle_has_the_nine_tiles_of_the_brief_in_order():
+def test_the_nine_functions_of_the_brief_come_first_in_order():
     home = read("CastleHome.qml")
-
-    labels = re.findall(r'\["\w+",\s+"([^"]+)"', home)
-    assert labels == TILES
+    # The pages group the cards by what they are for, so the recorder stands between
+    # 朗读 and 生词本; among themselves the nine keep the brief's order.
+    names = [name for _, name, *_ in cards_of(home_tables())]
+    assert [name for name in names if name in TILES] == TILES
+    assert [name for name in names if name not in TILES] == [
+        "录音",
+        "调音器",
+        "音乐工具箱",
+        "变声魔法",
+        "城市电台",
+    ]
     assert "property bool slidePopEnabled: false" in home
     assert "Timer" not in home, "nothing runs on its own at rest"
 
 
-def test_each_tile_opens_the_stock_page_or_our_own_page():
+def test_each_card_opens_the_stock_page_or_our_own_page():
     home = read("CastleHome.qml")
-
-    tile = re.compile(
-        r'\["(\w+)",\s+"([^"]+)",[^]]*?"(stock|page)",\s*(PenSettings\.\w+|"\w+\.qml")\]'
-    )
-    actions = {key: (kind, target) for key, _, kind, target in tile.findall(home)}
+    actions = {
+        key: (kind, target) for key, _, _, _, _, _, _, _, kind, target in cards_of(home_tables())
+    }
     assert actions["dict"] == ("stock", "PenSettings.page_dictionary_main")
     assert actions["translate"] == ("stock", "PenSettings.page_dialogue_trans")
     assert actions["words"] == ("stock", "PenSettings.page_new_words_book")
@@ -320,12 +344,19 @@ def test_each_tile_opens_the_stock_page_or_our_own_page():
     assert actions["chat"] == ("page", '"ChatPage.qml"')
     assert actions["memo"] == ("page", '"MemoPage.qml"')
     assert actions["read"] == ("page", '"ReadaloudPage.qml"')
+    assert actions["record"] == ("page", '"RecorderPage.qml"')
+    assert actions["tuner"] == ("page", '"TunerPage.qml"')
+    assert actions["octave"] == ("page", '"OctaveHome.qml"')
+    assert actions["voicefx"] == ("page", '"VoiceFxPage.qml"')
+    assert actions["radio"] == ("page", '"RadioPage.qml"')
     for kind, target in actions.values():
         if kind == "stock":
             assert target.removeprefix("PenSettings.") in STOCK_PAGES, target
+        else:
+            assert (UNIFIED / target.strip('"')).is_file(), target
     assert "PenSettings.pageStack.pushPage(tile[9])" in home
     assert "PenSettings.pageStack.push(Qt.resolvedUrl(tile[9]))" in home
-    assert "soon" not in home, "every tile does something now"
+    assert "soon" not in home, "every card does something now"
 
 
 def test_the_capture_page_asks_the_pen_and_never_the_stock_speech():
@@ -741,53 +772,56 @@ def test_the_home_wifi_icon_lights_up_on_any_connected_ssid_not_just_home_portal
 
 
 HOME_ART = ROOT / "pen-ui" / "assets" / "home"
+WIDE, TALL = 148, 96
 
 
-def test_every_tile_and_card_has_its_art_and_no_picture_is_too_big_for_one_push():
-    """Each function of the home carries a sigil of its own (the owner,
-    2026-12-15): a sigil in gold, a light of its colour and its name in gold,
-    all in pen-ui/assets/home/; and every picture of the home is under the
-    size of one adb push."""
-    tiles, cards = home_tables()
-    keys = re.findall(r'\["(\w+)",\s+"[^"]+"', tiles)
-    kinds = re.findall(r'"(\w+)",\s+\d+\]', cards)
-    names = {
-        "light",
-        "frame",
-        "med-36",
-        "med-36-lit",
-        "med-30",
-        "med-30-lit",
-        "med-26-lit",
-        "halo-48",
-        "halo-40",
-        "plate",
-        "plate-lit",
-        "plate-narrow",
-        "plate-narrow-lit",
-        "sig-wifi",
-    }
-    for key in keys + kinds:
+def png_width(path: Path) -> int:
+    """The width a PNG declares in its IHDR chunk."""
+    return struct.unpack(">I", path.read_bytes()[16:20])[0]
+
+
+def test_every_card_has_its_art_and_no_picture_is_too_big_for_one_push():
+    """Each card of the home carries a sigil of its own (the owner, 2026-12-15):
+    a sigil in gold, a light of its colour and its name in gold, all in
+    pen-ui/assets/home/; and every picture of the home is under the size of
+    one adb push."""
+    cards = cards_of(home_tables())
+    names = {"light", "frame", "sig-wifi"}
+    names |= {f"{what}{lit}" for what in ("med-46", "med-36") for lit in ("", "-lit")}
+    names |= {f"{what}{lit}" for what in ("plate-tall", "plate-wide") for lit in ("", "-lit")}
+    names |= {"halo-54", "halo-44"}
+    names |= {f"title-{page}" for page in range(4)}
+    for key, *_ in cards:
         names |= {f"sig-{key}", f"glow-{key}", f"label-{key}"}
-    names |= {"line-voicefx", "line-radio"}
     missing = sorted(name for name in names if not (HOME_ART / f"{name}.png").is_file())
     assert not missing, missing
     too_big = sorted(f.name for f in HOME_ART.glob("*.png") if f.stat().st_size > 45_000)
     assert not too_big, too_big
 
 
+def test_no_name_is_wider_than_the_room_its_card_gives_it():
+    """“很多文字截断了” (the owner, 2026-12-15): on a wide card the name starts
+    50 pixels in and stops 8 short of the rule; on a tall card it is centred
+    with 4 to spare on either side."""
+    for key, _, _, _, _, w, _, *_ in cards_of(home_tables()):
+        if int(w) == TALL:
+            room = TALL - 8
+        else:
+            assert int(w) == WIDE, (key, w)
+            room = WIDE - 58
+        assert png_width(HOME_ART / f"label-{key}.png") <= room, key
+    assert not list(HOME_ART.glob("line-*.png")), "no card says more than its name"
+
+
 def test_the_words_that_name_a_function_are_sixteen_pixels_or_more():
     """AGENTS.md, Product rules (2026-12-15): on the home the words that name a
-    function are 16 pixels or more. The names are drawn by
-    scripts/build_home_art.py at the size its layers() asks for."""
-    tiles, cards = home_tables()
-    assert len(re.findall(r'",\s+\d+\]', cards)) == 5
+    function are 16 pixels or more, and nothing a child must read is under 12.
+    The names and the lines are drawn by scripts/build_home_art.py at the sizes
+    its layers() asks for."""
     art = (ROOT / "scripts" / "build_home_art.py").read_text(encoding="utf-8")
-    baked = re.search(r"bake\(NAMES\[key\], (\d+)", art)
-    assert baked and int(baked.group(1)) >= 16, "the names of the tiles"
-    assert art.count("bake(NAMES[key], 16,") == 1, "every name at sixteen"
-    for key in ("voicefx", "radio"):
-        assert (HOME_ART / f"label-{key}.png").is_file()
+    assert "bake(NAMES[key], 20, 2, gold, True)" in art, "the names of the tall cards"
+    assert "bake(NAMES[key], 16, 1.5, gold, True)" in art, "the names of the wide cards"
+    assert "bake(title, 13, 2, gold, True)" in art, "the names of the pages"
 
 
 def test_the_palette_names_only_families_the_pen_has():
@@ -800,14 +834,11 @@ def test_the_palette_names_only_families_the_pen_has():
 
 def test_home_1_is_the_home_alone_with_its_pictures_and_its_melody():
     """`home-1` is what goes to a pen that carries other sessions' files: the
-    home, its three parts, every picture it draws with and its melody, each the
-    same bytes as its source, and nothing else."""
+    home, its parts, every picture it draws with and its melody, each the same
+    bytes as its source, and nothing else."""
     batch = ROOT / "pen-batches" / "home-1"
     own = {"make.sh", "check.sh", "post.sh", "after-rollback.sh", "manifest"}
-    sources = {
-        name: UNIFIED / name
-        for name in ("CastleHome.qml", "SpellTile.qml", "SpellCard.qml", "SpellLook.js")
-    }
+    sources = {name: UNIFIED / name for name in ("CastleHome.qml", "HomeTile.qml", "SpellLook.js")}
     sources["boot-chime.mp3"] = ROOT / "pen-ui" / "assets" / "boot-chime.mp3"
     for picture in HOME_ART.glob("*.png"):
         sources[f"home/{picture.name}"] = picture
@@ -820,6 +851,7 @@ def test_home_1_is_the_home_alone_with_its_pictures_and_its_melody():
         assert (batch / local).read_bytes() == sources[local].read_bytes(), local
     assert set(listed) == set(sources), set(listed) ^ set(sources)
     assert listed["CastleHome.qml"][0] == "/userdata/vibewand/unified/CastleHome.qml"
+    assert listed["HomeTile.qml"][0] == "/userdata/vibewand/unified/HomeTile.qml"
     assert listed["home/frame.png"][0] == "/userdata/vibewand/assets/home/frame.png"
     assert listed["boot-chime.mp3"][0] == "/userdata/vibewand/assets/boot-chime.mp3"
     everything = {str(f.relative_to(batch)) for f in batch.rglob("*") if f.is_file()}
