@@ -1,0 +1,3 @@
+# The hook alone: its sockets close on exec, so no helper keeps the port when the app is restarted.
+# file in this directory | path on the pen | mode
+libqthook.so | /userdata/vibewand/unified/libqthook.so | 755
