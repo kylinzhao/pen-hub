@@ -408,6 +408,53 @@ So a long press begins 0.48 s after the key goes down; a short press is announce
 A new check parses every own QML file with the tree-sitter parser that `scripts/qml_syntax_check.sh` builds on this Mac, and it earned its place at once: the chat page had one brace too many after the edit, which the string checks did not see and the pen would have shown as a page that never loads.
 
 **Not measured while the panel was off:** the volume put back after a tap, the slider kept away, the focus after the push, and every line of the README's table. What was measured in the real app afterwards is in the section "The three units in the real app" below. The branch is not merged.
+
+## 对话翻译: our own page (2026-12-15, from 11:20)
+
+The owner's word at 10:5x: “首页上的对话翻译功能，点进去是原厂，在当前网络下还是用不了”. The factory
+page asks the home gateway (`api.zhiyin.sogou.com`, sent to 203 by `/etc/hosts`) and, before
+anything else, checks `globalManager.netAvailable`, which probes that same gateway: away from
+home it opens its “network” dialog and does nothing else. The castle's tile opened it
+(`PenSettings.page_dialogue_trans`) because R4 was verified against the factory page at home.
+
+**What was built** (branch `poteto/translate`, worktree `.worktrees/pen-hub-translate`, on top of
+the keys branch). `pen-unified/TranslatePage.qml` is our page and the tile opens it. The keys
+come first, in the factory page's own manner: 音量减 held down hears Chinese and answers in the
+other language, 音量加 held down hears the other language and answers in Chinese; a tap on either
+moves the other language on (英语, 日语, 法语); two buttons do the same for a finger.
+`translate_once.sh` takes `tr-start` and `tr-stop` with the direction as the body (`zh>en`,
+`en>zh`). At home the WAV goes to the hub's new `POST /api/pen/voice-translate?source=&target=`;
+away from home the plan's recogniser hears it (`hear_once.sh`, which `voice_once.sh` uses since
+too), GLM interprets with the gateway's interpreter prompt word for word, and the plan's voice
+says it: `speak_once.sh` takes a language now (`en_female_allison_uranus_bigtts`,
+`ja_female_minimi_uranus_bigtts`, `fr_female_fr_f47_uranus_bigtts`, else the Chinese voice), and
+the pen's own voice, which has Chinese only, steps in for Chinese alone. The hub's
+`POST /api/pen/translate` and `/api/pen/voice-translate` build the interpreter with the hub's
+settings (the gateway's `revival.translate_zhiyin_text` reads the gateway's own), and answer
+the gateway's failure sentence in the target language when the brain is down.
+
+**Measured from the Mac, 2026-12-15.** The plan's 2.0 voice model has 250 voices in 20
+languages (`en` 55, `zh` 91, `ja` 9, `fr` 4, …; the resource stays `seed-tts-2.0`, and the
+older `_mars_bigtts` voices are refused as “mismatched with speaker related resource”); English,
+Japanese and French each synthesised 2.4 to 3.2 s of sound in 0.7 to 2.4 s. Fed back to the
+plan's recogniser: the English sentence came back word for word, the Japanese one as romaji
+(“sim sim sen toshokan wa dokodesu.”), the French one wrong. So away from home the page hears
+Chinese and English speech; Japanese and French are answers, not questions, there. GLM
+(`glm-4.5-air`, the Anthropic Messages format, the helper's prompt) translated six pairs in 0.76 to
+1.13 s, all right, and translated “把客厅的灯关掉” instead of doing it.
+
+**Checked on this Mac:** `tests/e2e/test_pen_translate.py` (the two routes against the fake
+Hermes and the fake ear) and the page and helper tests in `tests/test_unified.py`; the page
+parses, is JavaScript 5 and uses no character the pen's font lacks. The whole suite on this
+branch: 1099 passed, 2 failed in 8 min 53 s, and neither failure was in this unit: the radio's
+dispatcher test counted the radio's name before the translation's recording stopped the radio
+too (the test now counts four), and the recorder's timing test, which fails under load
+(`tests/test_recorder.py::test_the_state_tells_whether_one_runs_for_how_long_and_what_is_filed`).
+The radio's sound test flaked once in the same way and passed six times in a row after.
+
+**Not measured on the pen at the time:** every line of it, while the panel was off (the keys
+section above). The hub's routes are not on 203 yet either.
+
 ## The server (R8, server half + live checks)
 
 All deploys and remote checks ran on 192.168.50.203 through Hermes with `scripts/hermes_run.py`. A run is

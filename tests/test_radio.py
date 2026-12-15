@@ -1057,10 +1057,15 @@ def test_the_hook_gets_one_radio_line_in_pen_cmd_and_nothing_else_changes():
     body = dispatcher[dispatcher.index('verb="${1:-health}"') :]
     assert body.index(line) < body.index("    *)\n"), "before the catch-all"
     # The one line names the radio twice; and, once the play was integrated, the
-    # speech's recording names radio_stop.sh once, because it stops the radio first.
-    assert body.count("radio") == 3, "the radio's own line, and radio_stop.sh before voice-start"
+    # speech's recording names radio_stop.sh once, because it stops the radio first,
+    # and the translation's recording does the same before its first recording.
+    assert body.count("radio") == 4, "the radio's line, radio_stop.sh before voice and tr starts"
     assert (
         '[ "$verb" != voice-start ] || { "$UNIFIED/radio_stop.sh" >/dev/null 2>&1; sleep 0.3; }'
+        in body
+    )
+    assert (
+        '[ "$verb" != tr-start ] || { "$UNIFIED/radio_stop.sh" >/dev/null 2>&1; sleep 0.3; }'
         in body
     )
 

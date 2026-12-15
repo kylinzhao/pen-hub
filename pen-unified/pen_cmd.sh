@@ -7,6 +7,7 @@
 #   capture | replay | stop         capture_once.sh (识图朗读)
 #   ask                             ask_once.sh with the typed question
 #   voice-start | voice-ask | voice-memo   voice_once.sh (the pen's microphone)
+#   tr-start | tr-stop                translate_once.sh (对话翻译; the body is "zh>en" or "en>zh")
 #   readaloud                       readaloud_once.sh: newest pushed texts
 #   readaloud-read                  readaloud_once.sh: speak one pushed text
 #   rec-*                           recorder_once.sh (录音笔: start, stop, state, list, delete, share-on, share-off)
@@ -38,6 +39,10 @@ case "$verb" in
         # once what was playing has let go of the speaker.
         [ "$verb" != voice-start ] || { "$UNIFIED/radio_stop.sh" >/dev/null 2>&1; sleep 0.3; }
         exec "$UNIFIED/voice_once.sh" "$verb"
+        ;;
+    tr-start|tr-stop)
+        [ "$verb" != tr-start ] || { "$UNIFIED/radio_stop.sh" >/dev/null 2>&1; sleep 0.3; }
+        exec "$UNIFIED/translate_once.sh" "$verb"
         ;;
     readaloud)
         exec "$UNIFIED/readaloud_once.sh" list

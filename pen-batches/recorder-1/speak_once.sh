@@ -1,7 +1,8 @@
 #!/bin/sh
-# speak_once.sh "<text>" — say `text` on the pen and exit when the last sound
-# has been played. Runs detached from the caller's stdio, so libqthook.so's
-# popen() never waits on it.
+# speak_once.sh "<text>" [lang] — say `text` on the pen and exit when the last
+# sound has been played. Runs detached from the caller's stdio, so libqthook.so's
+# popen() never waits on it. `lang` picks the voice: zh (the default), en, ja or
+# fr; the pen's own voice below speaks Chinese only.
 #
 # The Ark Agent Plan's voice (doubao-seed-tts-2.0) says the whole text in one
 # request, played by aplay as the sound arrives, when cloud.env holds the plan
@@ -29,6 +30,15 @@ mkdir -p "$WORK" 2>/dev/null
 [ -x "$TTS_BIN" ] || exit 0
 text="${1:-}"
 [ -n "$text" ] || exit 0
+lang="${2:-zh}"
+# Voices of the plan's 2.0 model, measured from the Mac on 2026-12-15 (the
+# model has 250 voices in 20 languages; the names end in _uranus_bigtts).
+case "$lang" in
+    en) speaker="en_female_allison_uranus_bigtts" ;;
+    ja) speaker="ja_female_minimi_uranus_bigtts" ;;
+    fr) speaker="fr_female_fr_f47_uranus_bigtts" ;;
+    *) speaker="zh_female_gaolengyujie_uranus_bigtts" ;;
+esac
 
 ARK_PLAN_API_KEY=""
 [ -r "$CLOUD_ENV" ] && . "$CLOUD_ENV"
@@ -43,7 +53,7 @@ trap 'rm -f "$PIDFILE" "$SAY_PCM" "$SAY_TXT" "$SAY_PIECES" "$WORK/tts_req.json"'
 plan_says() {
     rm -f "$SAY_PCM" "$WORK/tts_req.json"
     esc=$(printf '%s' "$1" | sed "s/'/''/g")
-    sqlite3 :memory: "select json_object('req_params', json_object('text', '$esc', 'speaker', 'zh_female_gaolengyujie_uranus_bigtts', 'audio_params', json_object('format', 'pcm', 'sample_rate', 16000, 'channel', 1, 'bits', 16)))" >"$WORK/tts_req.json" 2>/dev/null
+    sqlite3 :memory: "select json_object('req_params', json_object('text', '$esc', 'speaker', '$speaker', 'audio_params', json_object('format', 'pcm', 'sample_rate', 16000, 'channel', 1, 'bits', 16)))" >"$WORK/tts_req.json" 2>/dev/null
     curl -4 -sN --connect-timeout 4 -m 180 -X POST "$PLAN_TTS_URL" \
         -H "X-Api-Key: $ARK_PLAN_API_KEY" -H "X-Api-Resource-Id: seed-tts-2.0" -H "Content-Type: application/json" \
         --data-binary @"$WORK/tts_req.json" 2>/dev/null \
@@ -59,6 +69,10 @@ if [ "$cloud" = 1 ] && plan_says "$text"; then
     exit 0
 fi
 [ "$cloud" = 1 ] && sleep 0.3
+if [ "$lang" != "zh" ]; then
+    # The pen's own voice has Chinese only; the text stays on the screen.
+    exit 0
+fi
 
 # One piece per sentence ender (。！？；!?; and newline); a sentence longer
 # than 100 characters is cut at its first comma past the 60th, else at 100.

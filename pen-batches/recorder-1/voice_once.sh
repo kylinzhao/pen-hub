@@ -39,23 +39,6 @@ speak_async() {
     "$UNIFIED/speak_once.sh" "$1" >/dev/null 2>&1 </dev/null &
 }
 
-# ark_hear <wav>: what the plan heard in the WAV, on stdout; returns the ear's
-# exit code: 0 heard, 4 nothing, 6 the plan refused, 2 or 5 the link.
-ark_hear() {
-    attempt=0
-    while :; do
-        attempt=$((attempt + 1))
-        ear=0
-        heard=$(ARK_ASR_WAV="$1" ARK_PLAN_API_KEY="$ARK_PLAN_API_KEY" LD_PRELOAD="$UNIFIED/arkasr.so" /bin/true 2>"$WORK/asr.err") || ear=$?
-        case "$ear" in
-            2|5) [ "$attempt" -lt 2 ] && continue ;;
-        esac
-        break
-    done
-    printf '%s' "$heard"
-    return "$ear"
-}
-
 json_field() { # json_field <file> <path>; empty when the file is missing or not JSON
     [ -s "$1" ] || return 0
     esc=$(sed "s/'/''/g" "$1")
@@ -152,7 +135,9 @@ if [ -z "$ARK_PLAN_API_KEY" ] || [ ! -r "$UNIFIED/arkasr.so" ]; then
     exit 0
 fi
 
-ark_hear "$WAV" >"$WORK/asr.txt"
+# The key travels to the ear in the environment, never on a command line.
+export ARK_PLAN_API_KEY
+sh "$UNIFIED/hear_once.sh" "$WAV" >"$WORK/asr.txt" 2>"$WORK/asr.err"
 ear=$?
 question=$(cat "$WORK/asr.txt" 2>/dev/null)
 rm -f "$WAV" "$WORK/asr.err" "$WORK/asr.txt"

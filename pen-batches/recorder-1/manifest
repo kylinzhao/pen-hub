@@ -5,6 +5,8 @@ pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
 capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755
 ask_once.sh | /userdata/vibewand/unified/ask_once.sh | 755
 voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
+hear_once.sh | /userdata/vibewand/unified/hear_once.sh | 755
+translate_once.sh | /userdata/vibewand/unified/translate_once.sh | 755
 speak_once.sh | /userdata/vibewand/unified/speak_once.sh | 755
 stop_speech.sh | /userdata/vibewand/unified/stop_speech.sh | 755
 readaloud_once.sh | /userdata/vibewand/unified/readaloud_once.sh | 755
@@ -19,6 +21,7 @@ ChatPage.qml | /userdata/vibewand/unified/ChatPage.qml | 644
 MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
 ReadaloudPage.qml | /userdata/vibewand/unified/ReadaloudPage.qml | 644
 RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
+TranslatePage.qml | /userdata/vibewand/unified/TranslatePage.qml | 644
 share-index.html | /userdata/vibewand/unified/share-index.html | 644
 dicpen | /userdata/system/dicpen | 755
 dicpen | /userdata/vibewand/dicpen | 755

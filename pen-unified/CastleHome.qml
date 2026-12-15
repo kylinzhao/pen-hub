@@ -1,7 +1,7 @@
 // CastleHome.qml: V2 城堡夜景 as the native home screen of /oem/bin/dicpen.
 // Two pages under one status strip. The first holds the castle's nine tiles:
-// stock functions open on PenSettings.pageStack with no mode switch; 识图朗读,
-// AI 聊天, 语音速记 and 朗读 open our own pages on the same stack. The second
+// stock functions open on PenSettings.pageStack with no mode switch; 对话翻译,
+// 识图朗读, AI 聊天, 语音速记 and 朗读 open our own pages on the same stack. The second
 // holds five cards: the recorder first, then the four music plays of
 // docs/research/plays/, each opened on the same stack. Every function is a tile
 // or a card the size of the others (AGENTS.md, Product rules): a child taps
@@ -31,7 +31,7 @@ Item {
     // key, label, x, y, w, h, fontSize, labelCenterY (relative to tile), actionKind, stockPageId
     readonly property var tiles: [
         ["dict",      "查词典",   0,   0,   130, 82, 20, 24, "stock", PenSettings.page_dictionary_main],
-        ["translate", "对话翻译", 130, 0,   95,  82, 16, 71, "stock", PenSettings.page_dialogue_trans],
+        ["translate", "对话翻译", 130, 0,   95,  82, 16, 71, "page",  "TranslatePage.qml"],
         ["capture",   "识图朗读", 225, 0,   95,  82, 16, 71, "page",  "CapturePage.qml"],
         ["chat",      "AI 聊天",  0,   82,  130, 44, 16, 33, "page",  "ChatPage.qml"],
         ["memo",      "语音速记", 130, 82,  95,  44, 16, 33, "page",  "MemoPage.qml"],

@@ -94,6 +94,8 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `POST /api/pen/transcribe` | One WAV from the pen's microphone. Answers `{"ok": true, "text": "what was heard"}` |
 | `POST /api/pen/ask` | `{"text": "the question"}`. Hermes first, the fallback after, the conversation kept. Answers `{"ok": true, "text": "the answer"}` |
 | `POST /api/pen/voice-ask` | One WAV: heard, then answered like `/api/pen/ask`, with `question` added |
+| `POST /api/pen/translate` | `{"text": "...", "source": "zh", "target": "en"}` (codes `zh`, `en`, `ja`, `fr`): interpreted by the brain the factory translation page gets through the gateway, Hermes first and the fallback after, no tools |
+| `POST /api/pen/voice-translate` | One WAV with `?source=zh&target=en`: heard, then interpreted, with `heard` added |
 | `POST /api/pen/voice-memo` | One WAV: heard and filed as a memo. Honours `Idempotency-Key`. Answers `{"ok": true, "id", "text"}` |
 | `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
@@ -294,6 +296,7 @@ app nor delivered to a page, so which key is "back", and whether there is one, i
 | Page | A volume key held down | A tap on 音量− / 音量+ |
 | --- | --- | --- |
 | AI 聊天 | talk; releasing asks | the next / the previous ready question, asked at once |
+| 对话翻译 | 音量减: speak Chinese and hear the other language; 音量加: speak the other language and hear Chinese | moves the other language on: 英语, 日语, 法语 |
 | 语音速记 | talk; releasing files it | nothing |
 | 录音笔 | starts or stops the recording | starts or stops the recording |
 | 识图朗读 | takes the photo | takes the photo |
@@ -301,7 +304,8 @@ app nor delivered to a page, so which key is "back", and whether there is one, i
 
 | Tile | What happens |
 | --- | --- |
-| 查词典, 对话翻译, 生词本, 历史记录, 设置 | `PenSettings.pageStack.pushPage(...)`: the stock page opens on the same stack, and its back button returns to the castle. No second process |
+| 查词典, 生词本, 历史记录, 设置 | `PenSettings.pageStack.pushPage(...)`: the stock page opens on the same stack, and its back button returns to the castle. No second process |
+| 对话翻译 | `TranslatePage.qml`, our own page (the factory one asks the home gateway, so away from home it only says there is no network). Hold 音量减 and speak Chinese, or 音量加 and speak the other language (英语, 日语, 法语; a tap on a key moves it on); the pen shows and says it in the other language. At home `translate_once.sh` sends the WAV to `POST /api/pen/voice-translate`; away from home the plan's recogniser hears Chinese and English, GLM interprets with the gateway's interpreter prompt (measured from the Mac on 2026-12-15: six pairs in 0.8 to 1.1 s), and the plan's voice says it in the other language. Japanese or French speech is heard at home only |
 | 识图朗读 | `CapturePage.qml`. `capture_once.sh`: the lamp goes on and the camera gives a frame. At home the frame goes to `POST /api/pen/read-photo` (Vision on the server). Away from home, with `cloud.env` on the pen, it becomes a JPEG on the pen (`gst-launch-1.0 jpegenc`) and goes to GLM's vision model |
 | AI 聊天 | `ChatPage.qml`. Hold the button and talk: `arecord` on the pen, the WAV to `POST /api/pen/voice-ask` at home. Away from home the WAV is heard by the Ark Agent Plan's recogniser (`arkasr.so`) and the words go to `ask_once.sh`: GLM with a `web_search` tool on Tencent WSA SearchPro, used only when the model asks. Four ready questions work on any network |
 | 语音速记 | `MemoPage.qml`. Hold and talk; the WAV goes to `POST /api/pen/voice-memo` and is filed. Needs the home hub |
@@ -330,8 +334,10 @@ first.
 The hub's side for these pages: `POST /api/pen/read-photo` (one NV12 frame, the
 text read in it), `POST /api/pen/transcribe` (one WAV, the text heard),
 `POST /api/pen/ask` (`{"text": "the question"}`, answered by Hermes first and
-the fallback after, with the conversation kept), `POST /api/pen/voice-ask` (a
-WAV, heard then answered) and `POST /api/pen/voice-memo` (a WAV, filed).
+the fallback after, with the conversation kept), `POST /api/pen/voice-ask` (a WAV, heard then answered) and `POST /api/pen/voice-memo` (a WAV, filed).
+The translation page's two are `POST /api/pen/translate` (`{"text", "source", "target"}`)
+and `POST /api/pen/voice-translate` (a WAV with `?source=&target=`), both answered by
+the interpreter the factory page gets through the gateway.
 
 - Build the hook on a Mac: `pen-unified/build.sh`, and the ear with
   `pen-unified/build_arkasr.sh` (Apple clang with `--target=aarch64-linux-gnu`

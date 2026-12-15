@@ -68,6 +68,7 @@ def c_string_define(source: str, name: str) -> str:
         "CastleRoot.qml",
         "CastleHome.qml",
         "VolumeKeys.qml",
+        "TranslatePage.qml",
         "PenKit.js",
         "CapturePage.qml",
         "ChatPage.qml",
@@ -336,7 +337,9 @@ def test_each_tile_opens_the_stock_page_or_our_own_page():
     )
     actions = {key: (kind, target) for key, _, kind, target in tile.findall(home)}
     assert actions["dict"] == ("stock", "PenSettings.page_dictionary_main")
-    assert actions["translate"] == ("stock", "PenSettings.page_dialogue_trans")
+    # 对话翻译 opens our own page since 2026-12-15: the factory one needs the
+    # home network, and the owner met that away from home.
+    assert actions["translate"] == ("page", '"TranslatePage.qml"')
     assert actions["words"] == ("stock", "PenSettings.page_new_words_book")
     assert actions["history"] == ("stock", "PenSettings.page_history")
     assert actions["settings"] == ("stock", "PenSettings.page_sys_settings")
@@ -690,17 +693,20 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
         "api/pen/voice-ask",
         "api/pen/voice-memo",
         "/healthz",
-        'LD_PRELOAD="$UNIFIED/arkasr.so"',
         '"asr_unavailable"',
         '"no_speech"',
         '"offline"',
     ]:
         assert kept in voice, kept
     assert "paas/v4/audio/transcriptions" not in voice
-    # A stalled connection gets one new one; a spoken question gets a spoken answer.
-    assert '[ "$attempt" -lt 2 ]' in voice and 'ASK_SPEAK=1 exec "$UNIFIED/ask_once.sh"' in voice
-    # The ear's verdict comes back through a file: inside $(...) it could not.
-    assert 'ark_hear "$WAV" >"$WORK/asr.txt"\near=$?' in voice
+    # A spoken question gets a spoken answer.
+    assert 'ASK_SPEAK=1 exec "$UNIFIED/ask_once.sh"' in voice
+    # One script hears for every helper, and the verdict is its exit code.
+    assert 'sh "$UNIFIED/hear_once.sh" "$WAV" >"$WORK/asr.txt" 2>"$WORK/asr.err"\near=$?' in voice
+    assert "export ARK_PLAN_API_KEY" in voice
+    hear = read("hear_once.sh")
+    assert 'LD_PRELOAD="$UNIFIED/arkasr.so" ARK_ASR_WAV="$1" /bin/true' in hear
+    assert '[ "$attempt" -lt 2 ] && continue' in hear
     # The dispatcher names every verb the QML pages call.
     dispatcher = read("pen_cmd.sh")
     for verb in [
@@ -819,6 +825,67 @@ def test_every_fixed_json_line_the_helpers_print_is_well_formed():
             assert json.loads(line)["ok"] in (True, False), (name, line)
             checked += 1
     assert checked >= 8, checked
+
+
+def test_the_translation_page_is_ours_and_its_helper_works_at_home_and_away():
+    # The owner, 2026-12-15: “首页上的对话翻译功能，点进去是原厂，在当前网络下还是
+    # 用不了”. The factory page asks the home gateway, so the tile opens ours.
+    page = read("TranslatePage.qml")
+    assert "PenSettings.page_dialogue_trans" not in page
+    for kept in [
+        'tr.call("tr-start", tr.dir',
+        'tr.call("tr-stop", tr.dir',
+        # the key nearer the tip hears Chinese, the other key the foreign language;
+        # a tap moves the language on
+        'onTalkPressed: tr.startTalk(key === "down" ? "zh" : "other")',
+        "onTalkReleased: tr.stopTalk()",
+        "onTapped: tr.nextLanguage()",
+        "onBack: tr.goBack()",
+        '["en", "英语"], ["ja", "日语"], ["fr", "法语"]',
+    ]:
+        assert kept in page, kept
+    assert "对话翻译" in read("CastleHome.qml")
+
+    subprocess.run(["sh", "-n", str(UNIFIED / "translate_once.sh")], check=True)
+    helper = read("translate_once.sh")
+    for kept in [
+        "arecord -q -D default -f S16_LE -r 16000 -c 1 -d 12",
+        # at home: the hub hears and interprets
+        "api/pen/voice-translate?source=$source&target=$target",
+        "/healthz",
+        # away from home: the plan hears, GLM interprets (the gateway's prompt),
+        # the plan's voice says it
+        'sh "$UNIFIED/hear_once.sh" "$WAV"',
+        "real-time interpreter translating from",
+        "/v1/messages",
+        'speak_async "$(cat "$SAID")" "$target"',
+        # what the page is told
+        '"no_speech"',
+        "asr_unavailable",
+        "offline",
+        "brain_down",
+    ]:
+        assert kept in helper, kept
+    # Away from home the plan's recogniser has Chinese and English only (measured
+    # 2026-12-15: Japanese came back as romaji, French wrong).
+    refused_away = '*) rm -f "$WAV"; speak_async "出门在外还听不懂这种语言，在家才行" zh'
+    assert refused_away in helper
+    dispatcher = read("pen_cmd.sh")
+    assert (
+        "tr-start|tr-stop)" in dispatcher
+        and 'exec "$UNIFIED/translate_once.sh" "$verb"' in dispatcher
+    )
+
+    speak = read("speak_once.sh")
+    for voice in [
+        "en_female_allison_uranus_bigtts",
+        "ja_female_minimi_uranus_bigtts",
+        "fr_female_fr_f47_uranus_bigtts",
+        "zh_female_gaolengyujie_uranus_bigtts",
+    ]:
+        assert voice in speak, voice
+    # the pen's own voice has Chinese only
+    assert 'if [ "$lang" != "zh" ]; then' in speak
 
 
 def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
