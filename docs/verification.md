@@ -522,6 +522,70 @@ were stopped at 17:02 and the wrapper started one (`/oem/bin/dicpen` 14514, the 
 wake (another session found and cured that at 14:15): the app is to be restarted through its
 wrapper and left there.
 
+## The three units in the real app, and on the pen's flash (2026-12-15, 17:06 to 18:00)
+
+All of it with the wrapper as the launcher and a RAM directory bind-mounted over
+`/userdata/vibewand/unified/`; no app was started by hand again. The pen was on Wi-Fi `test1` again
+from about 17:05 (the home hub 203 is not reachable from there; GLM and the plan are). Raw outputs:
+`docs/evidence/2026-12-15T1800-three-units-in-the-app.txt`.
+
+**A page push is fine off Wi-Fi.** 17:06, the pen still off Wi-Fi, a blank page pushed eight seconds
+after a start: 40 ms, the probe's heartbeat every second after, the main thread in `poll`. The
+keys section above says what was wrong with the afternoon's instances.
+
+**The keys on the pages (17:27 to 17:46, four runs).** On AI 聊天, a tap of 音量− asks the next ready
+question and a tap of 音量+ the previous one; the factory app steps the volume as a short press
+ends (`setvolumn:0` in its log) and the key component puts it back at once (`setvolumn:30` in the
+same millisecond), on every one of the nine taps of those runs. A hold begins talking 0.48 s after
+the key goes down: `startRecording` ran at once, `voice-start` answered 0.44 s later, `arecord` was
+running 0.75 s after the key went down (measured every 0.15 s: 0 0 0 0 0 1; it was 0.92 s while the
+page still sent a stop-tts first), and on release `voice-ask` answered `no_speech` (the room was
+silent) after 3.4 s. The ready questions were answered by GLM in 3.7 s and 4.0 s, and the page spoke
+them. On 对话翻译 three taps of 音量+ were each announced and the volume put back, and a hold of
+音量+ started `arecord` and `translate.wav`. On 识图朗读 a tap took a new shot each time (the
+file's time moved to 17:32:41 and 17:35:30). After the page was popped, 420 ms later the key
+component let go and the factory volume slider was back (`PenSettings.showVolumeSlider` true);
+while a page of ours was shown it was false on every look.
+
+**The helpers on that network, through the hook.** `capture`: `{"ok":true,"text":"6 979169
+050352","error":"","source":"glm"}`, read by GLM from the pen's settled shot of whatever the pen lay
+on, at 17:34:41 and again from flash at 17:57. `tr-start zh>en`: `arecord` and 76,044 bytes after
+2.5 s; `tr-stop`: `no_speech`. `voice-ask`: `no_speech`. `ask` with 恐龙为什么会灭绝？: answered
+three times, and `glm_failed` twice (17:43, 17:45) while the same question got HTTP 200 from the pen
+a minute later, with and without the helper's tools: a refusal that passes, and `ask_once.sh` does
+not try again.
+
+**A hook bug, found by a teardown and fixed.** 17:39:24, the app killed while a sentence was being
+played: the next app logged `pen server: bind/listen on 127.0.0.1:18791 failed`, and until 17:41 the
+pen had no local server, so every page would have said 拍照服务没有回应. The hook's listening socket
+and every client socket were inherited by the helpers and by what they leave running. Both close on
+exec now (`fcntl(F_SETFD, FD_CLOEXEC)`, `libqthook.so` f3a6ebe05db2); with it the server came up
+after each of four restarts, one of them while a sentence was starting.
+
+**On the pen's flash**, each after `check` passed, each with its backup under
+`/userdata/vibewand/pen-hub-bak/` and `tools/pen_batch.sh rollback <name>` to undo it:
+17:52:53 `hook-1` (1 file), 17:54:20 `keys-1` (8 files: the key component, the six pages and
+the capture helper), 17:56:37 `translate-1` (7 files: our page, its helpers, the dispatcher and the
+home that opens the tile), each followed by a restart through the wrapper (6 to 8 s, the castle
+loaded, no QML problem, the panel on). From flash through the hook: `capture` read the same digits,
+`tr-start` recorded 76,044 bytes, `tr-stop`, `voice-ask` `no_speech`, `ask` answered, `stop-tts`
+`{"ok":true}`. 17:59 the wrapper: `/userdata/system/dicpen` and `/userdata/vibewand/dicpen`
+replaced by a rename (785d8112a0a6, the backups in `pen-hub-bak/wrapper-1/`), the old wrapper and
+what it ran stopped, `sg_launch.sh` started the new one: no `--watch-return` watcher runs any more,
+so a volume key held for three seconds is only a long question. The home on the pen opens 对话翻译
+on our page and still has the recorder's card.
+
+**Three things of this session on the pen, set right.** (1) 14:38 to 17:02 two apps ran, as the
+keys section says. (2) The afternoon's key probes left the pen's volume at 0; one tap of 音量+ on the
+castle put it back to 30 at 17:33:44, and every later tap on a page of ours put it back by itself.
+(3) The 17:39 restart above. The RAM of the pen holds what the runs staged (`/tmp/pen-hub-ram`,
+`/tmp/probe-push`, `/tmp/pen-hub-preload`, the probe scripts); it goes at the next boot.
+
+**Not measured:** a finger on any page; a back key (none of `KEY_ESC`, `KEY_NEXT`, `KEY_PREVIOUS`
+reaches a page); a translation of real speech (the room was silent: `no_speech` each time); a frame
+of real printed text under the tip (N8); the home hub's paths (away from home, and the routes are not
+on 203 yet). `glm_failed` once in five asks has no retry.
+
 ## The server (R8, server half + live checks)
 
 All deploys and remote checks ran on 192.168.50.203 through Hermes with `scripts/hermes_run.py`. A run is
