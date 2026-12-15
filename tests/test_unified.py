@@ -960,6 +960,85 @@ def test_the_standalone_brain_asks_the_home_hub_first_and_glm_with_search_after(
         assert tool in text, tool
 
 
+ASK_CURL_STANDIN = r"""#!{python}
+import json, os, sys
+# curl for the test: away from home, and GLM answers as told, one answer per call.
+args = sys.argv[1:]
+out = args[args.index("-o") + 1] if "-o" in args else None
+url = args[-1]
+if url.endswith("/v1/messages"):
+    counter = os.environ["FAKE_CALLS"]
+    calls = int(open(counter).read() or 0) if os.path.exists(counter) else 0
+    open(counter, "w").write(str(calls + 1))
+    code, _, text = os.environ["FAKE_GLM"].split(",")[min(calls, 99)].partition(":")
+    if out and code == "200":
+        open(out, "w").write(
+            json.dumps({"stop_reason": "end_turn", "content": [{"type": "text", "text": text}]})
+        )
+else:
+    code = "000"
+sys.stdout.write(code)
+"""
+
+
+def run_ask(tmp_path: Path, answers: str) -> tuple[dict, int]:
+    """The ask helper on this Mac, away from home, with GLM answering as told."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    curl = bin_dir / "curl"
+    curl.write_text(ASK_CURL_STANDIN.replace("{python}", sys.executable), encoding="utf-8")
+    curl.chmod(0o755)
+    (tmp_path / "cloud.env").write_text('GLM_API_KEY="a-key-for-the-test"\n', encoding="utf-8")
+    calls = tmp_path / "calls"
+    if calls.exists():
+        calls.unlink()
+    helper = tmp_path / "ask_once.sh"
+    helper.write_text(
+        read("ask_once.sh")
+        .replace("WORK=/tmp/vibewand-ask-once", f"WORK={tmp_path / 'work'}")
+        .replace("VW_DIR=/userdata/vibewand", f"VW_DIR={tmp_path}"),
+        encoding="utf-8",
+    )
+    run = subprocess.run(
+        ["sh", str(helper), "恐龙为什么会灭绝？"],
+        env={
+            **os.environ,
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "PEN_HUB_CLOUD_ENV": str(tmp_path / "cloud.env"),
+            "FAKE_CALLS": str(calls),
+            "FAKE_GLM": answers,
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert run.returncode == 0, run.stderr
+    made = int(calls.read_text()) if calls.exists() else 0
+    return json.loads(run.stdout.strip()), made
+
+
+def test_the_ask_helper_tries_a_passing_refusal_once_more(tmp_path):
+    answer, calls = run_ask(tmp_path, "200:因为一颗小行星撞上了地球")
+    assert answer == {
+        "ok": True,
+        "text": "因为一颗小行星撞上了地球",
+        "searched": False,
+        "source": "glm",
+        "error": "",
+    }
+    assert calls == 1, "an answer at once is not asked for twice"
+    # GLM refused twice in a row from the pen on 2026-12-15 and answered a minute later.
+    answer, calls = run_ask(tmp_path, "429,200:因为一颗小行星撞上了地球")
+    assert answer["ok"] is True and answer["text"] == "因为一颗小行星撞上了地球"
+    assert calls == 2
+    answer, calls = run_ask(tmp_path, "000")
+    assert answer["ok"] is False and answer["error"] == "glm_failed"
+    assert calls == 2, "a link that is down is tried once more, then given up"
+    answer, calls = run_ask(tmp_path, "401")
+    assert answer["ok"] is False and answer["error"] == "glm_failed"
+    assert calls == 1, "the key's own refusal is not tried again"
+
+
 def test_the_capture_helper_reads_through_the_home_hub_and_alone_through_glm_vision():
     script = UNIFIED / "capture_once.sh"
 
