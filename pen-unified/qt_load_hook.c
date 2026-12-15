@@ -19,6 +19,10 @@
  *      without a shell: a page polls it 10 to 20 times a second while a sound
  *      is running, and the helper that makes the sound rewrites that file whole
  *      (a temporary name and a rename), so no reader sees half of it.
+ *      The server's two sockets close on exec, so that no helper, and nothing a
+ *      helper leaves running, keeps the port: an app restarted while a sentence
+ *      was still being played came back without its server (2026-12-15 17:39,
+ *      bind refused; the playing children held the listening socket).
  *
  * Without these variables (or if the target file is missing), /oem/bin/dicpen
  * runs completely unchanged.
@@ -31,6 +35,7 @@ extern int open(const char *pathname, int flags, ...);
 extern long read(int fd, void *buf, unsigned long n);
 extern long write(int fd, const void *buf, unsigned long n);
 extern int close(int fd);
+extern int fcntl(int fd, int cmd, ...);
 extern int socket(int domain, int type, int protocol);
 extern int setsockopt(int fd, int level, int optname, const void *optval, unsigned int optlen);
 extern int bind(int fd, const void *addr, unsigned int addrlen);
@@ -303,6 +308,7 @@ static void *capture_server_loop(void *arg)
         say("pen server: socket() failed", (const char *)0);
         return (void *)0;
     }
+    (void)fcntl(srv, 2 /* F_SETFD */, 1 /* FD_CLOEXEC */);
     int one = 1;
     (void)setsockopt(srv, 1 /* SOL_SOCKET */, 2 /* SO_REUSEADDR */, &one, 4);
 
@@ -326,6 +332,7 @@ static void *capture_server_loop(void *arg)
         int cli = accept(srv, (void *)0, (unsigned int *)0);
         if (cli < 0)
             continue;
+        (void)fcntl(cli, 2 /* F_SETFD */, 1 /* FD_CLOEXEC */);
         /* A connection that says nothing for five seconds must not hold the one thread. */
         struct { long sec; long usec; } rcvtimeo = {5, 0};
         (void)setsockopt(cli, 1 /* SOL_SOCKET */, 20 /* SO_RCVTIMEO */, &rcvtimeo, sizeof(rcvtimeo));
