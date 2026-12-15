@@ -622,6 +622,33 @@ the 9.665 s file. The file itself and its first probe are the background worker'
 not checked, and it was left as found), so nobody has heard the melody. Playback inside the stock app (only
 `qmlscene` was probed), a cold boot, and a tap on any tile by a finger.
 
+## The home as a gilded object (2026-12-15 14:10 to 15:05): the three looks rejected, this one drawn by the pen's own Qt; nothing on flash
+
+**The three looks were not refined enough.** At 14:09 the owner wrote “还是太丑了，需要非常的精致，你参考一下原著的物料”.
+The stuff of the films' graphic design was read for what it does (MinaLima's Diagon
+Alley shopfronts and poster wall: deep saturated grounds, very fine gold ornament,
+warm light against cool dark, letterspaced serif names): the home was redrawn as a
+gilded object on midnight blue by `scripts/build_home_art.py`, and the three looks,
+with `scripts/build_spell_assets.py`, are gone (f1dffd9).
+
+**What the pen's Qt 5.9.4 draws from RAM** (`tools/ui_preview/render_pen.sh`, about 7 s a
+picture, no QML error): `docs/evidence/2026-12-15T1500-pen-home-p1.png` (the first page:
+a double gold rule with a scroll at each corner, a soft light from the top, three beaded
+medallions lit in amber, sapphire and emerald, six sigils in their own light, the names
+baked in gold at 16 pixels), `2026-12-15T1500-pen-home-p2.png` (the second page: five
+cards of dark glass in a double rule, the recorder first) and
+`2026-12-15T1500-pen-home-pressed.png` (a finger resting on 查词典: its ring lights and a
+breath of gold round it). The sheets of three times that size are under `docs/design/home/`
+(ignored by git).
+
+**Pre-flight from the pen's RAM, 15:02:** `tools/pen_batch.sh check home-1` passed: 63
+files arrived flat in `/tmp/pen-batch/home-1` with their hashes (58 pictures, the home and
+its three parts, the melody of 38,661 bytes), the five pages of the second page on flash.
+**Nothing of this is on the pen: the owner has not seen it yet.**
+
+**Not verified.** The owner's eye. A tap by a finger. The melody heard (the pen's volume
+stayed at 0 all afternoon).
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x
