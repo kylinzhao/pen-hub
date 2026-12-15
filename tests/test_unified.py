@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -361,12 +362,28 @@ def test_the_capture_page_asks_the_pen_and_never_the_stock_speech():
     assert 'xhr.open("POST", "http://127.0.0.1:18791/capture", true)' in page
     assert '"/replay"' in page and '"/stop-tts"' in page
     assert "ttsManager.play(" not in page, "the pen speaks through capture_once.sh"
-    for shown in ["没有连上家里服务器", "没有拍到画面", "没有看清，请再拍一次", "超时了"]:
+    # Each way of failing has its own words; nothing says "not clear" when the
+    # camera was covered, had no network, or saw no text.
+    for shown in [
+        "没有拍到画面",
+        "太暗了",
+        "没看到字",
+        "家里服务器没有回应",
+        "现在没有网络",
+        "没有看清，请再拍一次",
+        "超时了",
+    ]:
         assert shown in page, shown
+    # The shot the camera took is on the page, read again each time.
+    assert "file:///tmp/vibewand-capture-once/last.jpg" in page
+    assert "cache: false" in page
+    assert 'shot.source = ""' in page
+    # A finger's three targets are 44 high at least (AGENTS.md, product rules).
+    assert page.count("height: 44") == 3
     assert "PenSettings.pageStack.pop()" in page
 
 
-def test_the_helper_takes_one_frame_and_reads_it_aloud(tmp_path):
+def test_the_helper_waits_for_the_exposure_and_keeps_the_shot():
     script = UNIFIED / "capture_once.sh"
 
     subprocess.run(["sh", "-n", str(script)], check=True)
@@ -374,16 +391,181 @@ def test_the_helper_takes_one_frame_and_reads_it_aloud(tmp_path):
     for kept in [
         "/dev/video1",
         "/sys/class/leds/camera-led/brightness",
-        "--stream-count=4",
+        # twenty frames are thrown away, then the one kept: the exposure climbs
+        # for about eleven frames (measured on the pen, 2026-12-15)
+        "FRAMES=21",
+        'num-buffers="$FRAMES"',
+        "tee name=t",
+        'SHOT="$WORK/last.jpg"',
         "trap 'lamp_back' EXIT INT TERM HUP",
         "/api/pen/read-photo",
         "$(cfg api_token)",
         # speech is stopped through the one script that knows what to stop
         'sh "$UNIFIED/stop_speech.sh"',
         '"camera_failed"',
+        '"too_dark"',
+        '"empty"',
+        '"hub_down"',
         '"offline"',
+        # GLM answers an empty string for a frame without text; it does not think first
+        "''|空|没有|无) return 0",
+        "'max_tokens', 300",
+        r"'thinking', json('{\"type\":\"disabled\"}')",
     ]:
         assert kept in text, kept
+    assert "--stream-count=4" not in text and "num-buffers=6" not in text
+
+
+GST_STANDIN = r"""#!{python}
+import os, sys
+# gst-launch-1.0 for the test: one pass of a camera that is fine, dark or absent.
+args = sys.argv[1:]
+if os.environ.get("FAKE_CAMERA") == "none":
+    sys.exit(1)
+locations = [a.split("=", 1)[1] for a in args if a.startswith("location=")]
+frames = [p for p in locations if "%" not in p][0]
+pattern = [p for p in locations if "%" in p][0]
+luma = int(os.environ.get("FAKE_LUMA", "60"))
+count = int(args[args.index("num-buffers") + 1]) if "num-buffers" in args else 21
+with open(frames, "wb") as out:
+    for _ in range(count):
+        out.write(bytes([luma]) * 307200 + bytes([128]) * 153600)
+for i in range(count):
+    with open(pattern.replace("%02d", "%02d" % i), "wb") as out:
+        out.write(b"\xff\xd8jpeg\xff\xd9")
+"""
+
+CURL_STANDIN = r"""#!{python}
+import json, os, sys
+# curl for the test: the hub and GLM answer as the test says; the body is kept.
+args = sys.argv[1:]
+out = args[args.index("-o") + 1] if "-o" in args else None
+url = args[-1]
+body = args[args.index("--data-binary") + 1][1:] if "--data-binary" in args else None
+def answer(spec):
+    code, _, text = spec.partition(":")
+    return code, text.replace("\\n", "\n")
+# FAKE_HUB is the probe's code, ">code" for the reading's own, then ":text".
+codes, _, text = os.environ.get("FAKE_HUB", "000").partition(":")
+probe, _, post = codes.partition(">")
+if url.endswith("/healthz"):
+    code = probe
+elif "/api/pen/read-photo" in url:
+    code = post or probe
+    if out:
+        open(out, "w").write(json.dumps({"ok": bool(text), "text": text}))
+elif "chat/completions" in url:
+    # FAKE_GLM is one answer per call, comma separated; the last one repeats.
+    tries = os.environ["FAKE_GLM"].split(",")
+    counter = os.environ["FAKE_CALLS"]
+    calls = int(open(counter).read() or 0) if os.path.exists(counter) else 0
+    open(counter, "w").write(str(calls + 1))
+    code, text = answer(tries[min(calls, len(tries) - 1)])
+    if body and os.environ.get("FAKE_SAVE"):
+        with open(os.environ["FAKE_SAVE"], "wb") as keep:
+            keep.write(open(body, "rb").read())
+    if out and code == "200":
+        open(out, "w").write(json.dumps({"choices": [{"message": {"content": text}}]}))
+else:
+    code = "000"
+sys.stdout.write(code)
+sys.exit(22 if code == "000" else 0)
+"""
+
+
+def run_capture(tmp_path: Path, **fake: str) -> tuple[str, Path]:
+    """The helper on this Mac, with a camera, a hub and GLM that answer as told."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    for name, source in [("gst-launch-1.0", GST_STANDIN), ("curl", CURL_STANDIN)]:
+        path = bin_dir / name
+        path.write_text(source.replace("{python}", sys.executable), encoding="utf-8")
+        path.chmod(0o755)
+    base64 = bin_dir / "base64"
+    # the pen's base64 takes "-w 0"; this Mac's takes the file after -i
+    base64.write_text(
+        '#!/bin/sh\nwhile [ "$1" = "-w" ]; do shift 2; done\nexec /usr/bin/base64 -i "$1"\n',
+        encoding="utf-8",
+    )
+    base64.chmod(0o755)
+    work = tmp_path / "work"
+    vw_dir = tmp_path / "vibewand"
+    vw_dir.mkdir(exist_ok=True)
+    # the pen's config, with a hub to ask
+    (vw_dir / "config.json").write_text(
+        '{"api_url": "http://127.0.0.1:9", "api_token": "the-token"}\n', encoding="utf-8"
+    )
+    helper = tmp_path / "capture_once.sh"
+    helper.write_text(
+        read("capture_once.sh")
+        .replace("WORK=/tmp/vibewand-capture-once", f"WORK={work}")
+        .replace("VW_DIR=/userdata/vibewand", f"VW_DIR={vw_dir}"),
+        encoding="utf-8",
+    )
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "PEN_HUB_CLOUD_ENV": str(tmp_path / "cloud.env"),
+        "FAKE_SAVE": str(tmp_path / "glm_req.json"),
+        "FAKE_CALLS": str(tmp_path / "glm_calls"),
+        **fake,
+    }
+    (tmp_path / "cloud.env").write_text('GLM_API_KEY="a-key-for-the-test"\n', encoding="utf-8")
+    for left in ("glm_req.json", "glm_calls"):
+        if (tmp_path / left).exists():
+            (tmp_path / left).unlink()
+    run = subprocess.run(
+        ["sh", str(helper), "capture"], env=env, capture_output=True, text=True, timeout=60
+    )
+    assert run.returncode == 0, run.stderr
+    if fake.get("FAKE_CAMERA") != "none":
+        assert (work / "last.jpg").read_bytes().startswith(b"\xff\xd8"), "the shot stays"
+    assert not (work / "frames").exists() and not (work / "frame").exists(), "the raw frames go"
+    return run.stdout.strip(), tmp_path / "glm_req.json"
+
+
+def test_the_capture_helper_reads_the_settled_shot_at_home(tmp_path):
+    line, sent = run_capture(tmp_path, FAKE_HUB="200:小猫在花园里追蝴蝶。")
+    assert json.loads(line) == {"ok": True, "text": "小猫在花园里追蝴蝶。"}
+    assert not sent.exists(), "at home GLM is not asked"
+    line, _ = run_capture(tmp_path, FAKE_HUB="200:")
+    assert json.loads(line) == {"ok": False, "text": ""}
+
+
+def test_the_capture_helper_reads_the_settled_shot_away_with_glm(tmp_path):
+    line, sent = run_capture(tmp_path, FAKE_GLM="200:\n小猫在花园里追蝴蝶。")
+    assert json.loads(line) == {
+        "ok": True,
+        "text": "小猫在花园里追蝴蝶。",
+        "error": "",
+        "source": "glm",
+    }
+    request = json.loads(sent.read_text(encoding="utf-8"))
+    assert request["model"] == "glm-4.6v"
+    assert request["thinking"] == {"type": "disabled"}
+    assert request["max_tokens"] >= 300
+    picture = request["messages"][0]["content"][0]["image_url"]["url"]
+    assert picture.startswith("data:image/jpeg;base64,/")
+    # A stalled link is tried once more on a new connection.
+    line, _ = run_capture(tmp_path, FAKE_GLM="000,200:\n小猫在花园里追蝴蝶。")
+    assert json.loads(line)["ok"] is True
+
+
+def test_the_capture_helper_names_what_went_wrong(tmp_path):
+    # GLM answers an empty string, or the word, for a frame without text.
+    for answer in ["", "没有", "空"]:
+        line, _ = run_capture(tmp_path, FAKE_GLM=f"200:{answer}")
+        assert json.loads(line) == {"ok": False, "text": "", "error": "empty", "source": "glm"}, (
+            answer
+        )
+    line, _ = run_capture(tmp_path, FAKE_GLM="000")
+    assert json.loads(line) == {"ok": False, "text": "", "error": "offline"}
+    line, _ = run_capture(tmp_path, FAKE_HUB="200>503", FAKE_GLM="401")
+    assert json.loads(line) == {"ok": False, "text": "", "error": "hub_down"}
+    line, _ = run_capture(tmp_path, FAKE_LUMA="4")
+    assert json.loads(line) == {"ok": False, "text": "", "error": "too_dark"}
+    line, _ = run_capture(tmp_path, FAKE_CAMERA="none")
+    assert json.loads(line) == {"ok": False, "text": "", "error": "camera_failed"}
 
 
 def test_the_wrapper_boots_into_the_stock_app_with_the_hook_and_falls_back_without_it():

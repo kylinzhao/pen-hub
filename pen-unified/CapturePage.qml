@@ -1,7 +1,11 @@
-// CapturePage.qml: 识图朗读 running inside /oem/bin/dicpen's own StackView.
-// Calls libqthook.so's local 127.0.0.1:18791/capture endpoint (which runs
-// capture_once.sh -> /dev/video1 -> pen-hub /api/pen/read-photo) and reads
-// the result aloud through the stock app's own ttsManager.
+// CapturePage.qml: 识图朗读 inside /oem/bin/dicpen. The pen's side keys come
+// first: a volume key, tapped or held, takes the shot; the back key returns.
+// The screen's button does the same for a finger. The shot goes through
+// capture_once.sh (the lamp on, the exposure at rest, the frame read at home
+// by the hub and away by GLM Vision), and what the camera saw stays in
+// /tmp/vibewand-capture-once/last.jpg: the page shows it, so that a person
+// sees where the line has to lie. The pen speaks through capture_once.sh.
+// Keys: VolumeKeys.qml.
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/AppUI"
@@ -15,8 +19,10 @@ Item {
     property bool slidePopEnabled: true
     property bool hideStockStatusBar: true
 
+    readonly property string shotFile: "file:///tmp/vibewand-capture-once/last.jpg"
+
     property bool busy: false
-    property string headline: "把笔尖对准一行字"
+    property string headline: "把笔尖贴住一行字，拍一张"
     property string resultText: ""
 
     function postControl(path) {
@@ -32,6 +38,28 @@ Item {
         PenSettings.pageStack.pop()
     }
 
+    // The file is read again although its name is the same: the source goes
+    // empty first, and the image is not cached.
+    function showShot() {
+        shot.source = ""
+        Qt.callLater(function() { shot.source = capPage.shotFile })
+    }
+
+    // What went wrong, in words; empty when something was read.
+    function explain(data) {
+        if (data && data.error === "camera_failed")
+            return "没有拍到画面，请再拍一次"
+        if (data && data.error === "too_dark")
+            return "太暗了，看看镜头有没有被挡住"
+        if (data && data.error === "empty")
+            return "没看到字，笔尖贴住字再拍一次"
+        if (data && data.error === "hub_down")
+            return "家里服务器没有回应，请稍后再拍"
+        if (data && data.error === "offline")
+            return "现在没有网络，连不上大脑"
+        return "没有看清，请再拍一次"
+    }
+
     function takePhoto() {
         if (capPage.busy)
             return
@@ -41,11 +69,12 @@ Item {
 
         var xhr = new XMLHttpRequest()
         xhr.open("POST", "http://127.0.0.1:18791/capture", true)
-        xhr.timeout = 22000
+        xhr.timeout = 40000
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE)
                 return
             capPage.busy = false
+            capPage.showShot()
             if (xhr.status !== 200) {
                 capPage.headline = "拍照服务没有回应，请重试"
                 return
@@ -54,18 +83,13 @@ Item {
             try {
                 data = JSON.parse(xhr.responseText)
             } catch (e) {
-                capPage.headline = "没有看清，请再拍一次"
-                return
+                data = null
             }
             if (data && data.ok && data.text && data.text.length > 0) {
                 capPage.resultText = data.text
                 capPage.headline = "我读到的是"
-            } else if (data && data.error === "offline") {
-                capPage.headline = "没有连上家里服务器"
-            } else if (data && data.error === "camera_failed") {
-                capPage.headline = "没有拍到画面，请重试"
             } else {
-                capPage.headline = "没有看清，请再拍一次"
+                capPage.headline = capPage.explain(data)
             }
         }
         xhr.ontimeout = function() {
@@ -83,7 +107,7 @@ Item {
         }
     }
 
-    // Header bar
+    // Header bar; the back key's target is 56 by 44, the pill only its picture.
     Item {
         id: header
         x: 0
@@ -92,7 +116,6 @@ Item {
         height: 28
 
         Rectangle {
-            id: backBtn
             x: 6
             y: 3
             width: 52
@@ -105,23 +128,26 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "返回"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 font.bold: true
                 color: "#ffe9ad"
             }
+        }
 
-            MouseArea {
-                id: backArea
-                anchors.fill: parent
-                onClicked: capPage.goBack()
-            }
+        MouseArea {
+            id: backArea
+            x: 0
+            y: 0
+            width: 56
+            height: 44
+            onClicked: capPage.goBack()
         }
 
         Text {
             x: 66
             anchors.verticalCenter: parent.verticalCenter
             text: "识图朗读"
-            font.pixelSize: 15
+            font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
         }
@@ -131,7 +157,7 @@ Item {
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             text: globalManager.curTime + "  " + globalManager.batPercent + "%"
-            font.pixelSize: 11
+            font.pixelSize: 12
             font.bold: true
             color: "#c9cff2"
         }
@@ -145,25 +171,59 @@ Item {
         }
     }
 
-    // Headline + recognized text card
+    // What happened, or what to do
     Text {
         id: headLabel
-        x: 10
-        y: 33
-        width: parent.width - 20
+        x: 60
+        y: 32
+        width: parent.width - 68
+        height: 20
         text: capPage.headline
-        font.pixelSize: 13
+        font.pixelSize: 14
         font.bold: true
         color: capPage.busy ? "#ffd35e" : "#c9cff2"
         elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter
     }
 
+    // The shot, as the camera saw it
+    Rectangle {
+        id: shotBox
+        x: 8
+        y: 54
+        width: 88
+        height: 66
+        radius: 6
+        color: "#05071a"
+        border.color: capPage.busy ? "#ffd35e" : "#3f4882"
+        border.width: 1
+
+        Image {
+            id: shot
+            anchors.fill: parent
+            anchors.margins: 2
+            source: ""
+            fillMode: Image.PreserveAspectFit
+            cache: false
+            asynchronous: false
+        }
+
+        Text {
+            anchors.centerIn: parent
+            visible: shot.status !== Image.Ready
+            text: "拍到的画面"
+            font.pixelSize: 14
+            color: "#8b94c8"
+        }
+    }
+
+    // What was read
     Rectangle {
         id: card
-        x: 8
-        y: 53
-        width: parent.width - 16
-        height: 68
+        x: 102
+        y: 54
+        width: parent.width - 110
+        height: 66
         radius: 8
         color: "#111638"
         border.color: capPage.busy ? "#ffd35e" : "#3f4882"
@@ -173,30 +233,31 @@ Item {
             anchors.fill: parent
             anchors.margins: 8
             text: capPage.resultText !== "" ? capPage.resultText
-                  : (capPage.busy ? "笔尖亮灯拍照识别中..." : "把笔尖贴近一行印刷字，按音量键或下面的按钮")
+                  : (capPage.busy ? "笔尖亮灯，正在看..." : "笔尖贴住字，按音量键或下面的按钮")
             font.pixelSize: 14
             color: capPage.resultText !== "" ? "#fff7df" : "#8b94c8"
             wrapMode: Text.Wrap
             elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
         }
     }
 
-    // Action buttons at bottom
+    // Action buttons, 44 high for a finger; the same as a volume key.
     Row {
         x: 8
-        y: 127
+        y: 124
         spacing: 8
 
         Rectangle {
             width: capPage.resultText !== "" ? 196 : 304
-            height: 36
-            radius: 18
+            height: 44
+            radius: 22
             color: capPage.busy ? "#5c4d24" : (shootArea.pressed ? "#e5a92e" : "#ffd35e")
 
             Text {
                 anchors.centerIn: parent
-                text: capPage.busy ? "正在识别..." : (capPage.resultText !== "" ? "再拍一张（音量键）" : "拍一张，读给我听（音量键）")
-                font.pixelSize: 15
+                text: capPage.busy ? "正在识别..." : (capPage.resultText !== "" ? "再拍一张" : "拍一张，读给我听")
+                font.pixelSize: 16
                 font.bold: true
                 color: "#0a0d22"
             }
@@ -212,8 +273,8 @@ Item {
         Rectangle {
             visible: capPage.resultText !== ""
             width: 100
-            height: 36
-            radius: 18
+            height: 44
+            radius: 22
             color: replayArea.pressed ? "#303a72" : "#1f2756"
             border.color: "#ffd35e"
             border.width: 1
@@ -221,7 +282,7 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "再读一遍"
-                font.pixelSize: 14
+                font.pixelSize: 16
                 font.bold: true
                 color: "#ffe9ad"
             }

@@ -1,0 +1,50 @@
+TR205 pen, why 识图朗读 said 没有拍清楚 three times (2026-12-15)
+Times are the pen's clock unless marked "Mac". Pen off Wi-Fi (wpa_state SCANNING) since 12:54.
+
+== the owner's three shots, 10:5x ==
+/tmp/vibewand-capture-once/text.txt   0 bytes, written 10:58:06
+(the helper of batch unified-1: GLM answered 200, and choices[0].message.content
+ was an empty string; ${#txt} < 2, so "没有拍清楚，请再拍一次". No frame was kept.)
+
+== 13:58, the helper's shot as it was: gst-launch v4l2src num-buffers=6, the 6th frame kept ==
+(not recorded as a picture: the frames were deleted. See the two runs below.)
+
+== 14:0x, lamp on (210), stream started at once, 60 NV12 frames, mean luma per frame ==
+run 1: 6.0 4.2 4.3 4.1 17.2 34.1 46.5 37.3 43.5 48.8 55.5 64.6 59.6 62.3 63.0 66.8 66.8 67.1
+       then 63.0 to 63.8 for the other 42 frames
+run 2: 6.3 4.1 4.4 4.5 4.2 34.9 43.4 45.5 69.8 57.2 59.7 64.2 65.0 68.6 68.5 62.9
+       then 62.8 to 63.6 for the other 44 frames
+60 frames took under a second, process start included.
+The 6th frame (index 5) is 34 in run 1 and 35 in run 2: half of the settled 63, on the ramp.
+v4l2-ctl --stream-skip=20 --stream-count=1: one frame of 460800 bytes, luma 63.3.
+
+== the sensor while it streams (v4l2-ctl -l, /dev/video1) ==
+exposure 4..502 (default 128, value 64)   analogue_gain 16..992 (default 32, value 245)
+pixel_rate 48000000 read-only   sizes: stepwise 32x16 - 640x480 (NV12 and YUYV), so 640x480 is the most
+no rawvideoparse in the pen's GStreamer 1.14: a raw NV12 file cannot be made into a JPEG by filesrc
+
+== what GLM answers (Mac, glm-4.6v, the helper's request) ==
+fixture (one line in the strip), max_tokens 160: 200 finish=stop tokens 433/66 reasoning 90 chars, content "\n小猫在花园里追蝴蝶。The quick brown fox"
+dark frame,             max_tokens 160: 200 finish=stop tokens 433/40 reasoning 54 chars, content "\n"
+blank grey frame,       max_tokens 160: 200 finish=stop tokens 433/31 reasoning 39 chars, content "\n"
+fixture blurred (3 box passes), 160: 200 tokens 433/66, content "\n小猫在花园里追蝴蝶。The quick brown fox"
+fixture, max_tokens 1000, thinking disabled: 200 tokens 437/15, no reasoning, content "小猫在花园里追蝴蝶。The quick brown fox"
+blur,   max_tokens 1000, thinking disabled: 200 tokens 437/15, the same text
+So: a frame without text is a 200 with an empty string, and thinking is on by default.
+
+== 14:1x, the new helper from RAM, pen off Wi-Fi ==
+sh capture_once.sh capture            {"ok":false,"text":"","error":"offline"}   took 1 s, lamp back to 0
+                                      last.jpg 33323 bytes
+the same with the pen's cloud.env     {"ok":false,"text":"","error":"offline"}   took 1 s (two refusals, no network)
+the pen's shot (last.jpg, 33243 bytes) and the new prompt, from the Mac:
+  0.8s finish=stop content='没有' reasoning_chars=0 usage completion 4, prompt 466
+
+== 14:3x, through the hook of an app started by hand with PEN_HUB_CAPTURE_CMD in RAM ==
+POST 127.0.0.1:18791/capture          {"ok":false,"text":"","error":"offline"}   took 2 s
+                                      the pen said 现在没有网络，连不上大脑 (speaking.pid left)
+(Mistake recorded: the restart script did not stop the wrapper, so the wrapper started a
+ second app; two ran from 14:38 to 17:02. Both stopped at 17:02, the wrapper started one.)
+
+== 14:2x, the page drawn by the pen's Qt 5.9.4 off screen (tools/pen_page_shot.sh) ==
+2026-12-15T1420-capture-page-idle.png, -read.png, -empty.png: 640x340 each, the shot shown
+from /tmp/vibewand-capture-once/last.jpg.

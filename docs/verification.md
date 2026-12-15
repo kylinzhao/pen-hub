@@ -455,6 +455,57 @@ The radio's sound test flaked once in the same way and passed six times in a row
 **Not measured on the pen at the time:** every line of it, while the panel was off (the keys
 section above). The hub's routes are not on 203 yet either.
 
+## 识图朗读: why three shots said 没有拍清楚 (2026-12-15, from 13:55)
+
+The owner's word: “识图朗读连续拍了三张照片都提示拍不清”. Raw outputs:
+`docs/evidence/2026-12-15T1405-camera-exposure-ramp.txt`.
+
+**Two causes, both measured.** (1) The helper kept the sixth frame after the lamp went on, and
+the sensor's exposure is not there yet: with the lamp on and the stream started at once, the
+mean luma of the first frames is 6, 4, 4, 4, then 17, 34, 46, 37, 44, 49, 55, 65, and 63 and
+steady from the twelfth frame on (two runs of 60 frames on the pen, 14:00). The sixth frame is
+17 or 34, a third to a half of the settled 63: dark, on paper unreadable. The same happened to
+`tools/pen_capture.sh` on 2026-12-13 (`led-on.png` is dark; its later frames were bright). (2)
+GLM, shown a frame without text, answers 200 with an empty string (dark, blank: `content: "\n"`,
+finish `stop`); the helper kept nothing of the frame, and called every such answer
+“没有拍清楚”. GLM also thinks by default (90 characters of reasoning before the answer).
+
+**What was built** (branch `poteto/capture-aim`, worktree `.worktrees/pen-hub-capture-aim`, on top
+of the translation branch). `capture_once.sh` takes one pass of 21 frames (`tee`: the NV12
+frames and a JPEG of each), keeps the last of both: the NV12 frame for the hub, the JPEG as
+`/tmp/vibewand-capture-once/last.jpg` for GLM and for the page. It says what went wrong by its
+cause: `too_dark` when the strip's mean luma is under 12 (“太暗了，看看镜头有没有被挡住”),
+`empty` when the reader's answer is empty or 空 (GLM is told to answer 没有; the pen says
+“没看到字，把笔尖贴住字再拍一次”), `camera_failed`, `hub_down`, `offline`. GLM is asked with
+thinking off and 300 tokens, and a stalled link is tried once more on a new connection; the
+whole helper stays under the page's 40 s (the hub's reading 12 s, GLM's 10 s and 15 s).
+`CapturePage.qml` shows the shot, so that a person sees where the line has to lie; its three
+targets for a finger are 44 high; a volume key, tapped or held, takes the shot.
+`tools/pen_page_shot.sh` draws any one of our pages with the pen's Qt over the cable alone.
+
+**Checked on this Mac:** seven capture tests in `tests/test_unified.py`, three of them the helper
+itself with a camera, a hub and GLM that answer as told (the reading at home; GLM's request with
+thinking off and the JPEG in it; the second connection after a stall; the three shapes of “no
+text”; `offline`, `hub_down`, `too_dark`, `camera_failed`; the shot kept and the raw frames gone).
+
+**Measured on the pen, off Wi-Fi:** the helper from RAM answers in 1 s and puts the lamp back
+(14:12); the same through the hook of an app started by hand (14:38, 2 s, and the pen said
+“现在没有网络，连不上大脑”); GLM, asked from the Mac with the pen's own settled shot and the new
+prompt, answered `没有` in 0.8 s without reasoning. The page drawn by the pen's Qt 5.9.4 in three
+states, with the shot: `docs/evidence/2026-12-15T1420-capture-page-{idle,read,empty}.png`.
+
+**Not measured:** a frame of real printed text under the tip (N8 is still open: the camera shows
+a strip, and no one has put paper under the pen for a shot), the hub's reading of a settled frame
+on the pen, and GLM called from the pen: the pen has had no network since 12:54.
+
+**A mistake of this session, corrected.** The script that started the app by hand for the hook
+test matched the wrapper by the wrong field of `ps -ef`, so the wrapper was not stopped and
+started a second app: two ran from 14:38 to 17:02, one of them without the local server. Both
+were stopped at 17:02 and the wrapper started one (`/oem/bin/dicpen` 14514, the flash's
+`pen_cmd.sh`, health `{"ok":true}`). An app started by hand also leaves the screen unable to
+wake (another session found and cured that at 14:15): the app is to be restarted through its
+wrapper and left there.
+
 ## The server (R8, server half + live checks)
 
 All deploys and remote checks ran on 192.168.50.203 through Hermes with `scripts/hermes_run.py`. A run is

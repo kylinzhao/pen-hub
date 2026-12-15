@@ -12,6 +12,7 @@ be lost. `docs/research/first-build-session.md` has their measured details.
 | `push_tr205.sh` | working | Puts one file on the pen over tftp |
 | `revive_tr205.sh` | unfinished | Points the pen's factory cloud at a revival gateway, the same result as upstream's `--enable-lan`. `status` runs; `stage` failed once and the cause was not read |
 | `tr205_usblink.c` | experiment | Source of a USB endpoint drain that did not help. The compiled binary is not tracked |
+| `pen_page_shot.sh` | working, verified 2026-12-15 | Draws one of our QML pages off screen with the pen's own Qt over the cable alone, with stubs for the stock app's singletons (`page_stubs/`), and brings the 640×340 picture back in 32 KB pieces |
 
 The SenseVoice model download lives in `scripts/fetch_sensevoice.py`.
 
