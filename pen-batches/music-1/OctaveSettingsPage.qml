@@ -388,12 +388,13 @@ Item {
     }
     }
 
-    // 说明书: what each tool does, in a line
+    // 说明书: what each tool does, in two lines that fit the box (the pen's Qt
+    // 5.9 and font, rendered off screen on 2026-12-15: a third line was cut off)
     Rectangle {
         x: 10
-        y: 128
+        y: 126
         width: 206
-        height: 32
+        height: 30
         radius: 6
         color: "#111638"
         border.color: "#3f4882"
@@ -403,9 +404,9 @@ Item {
             x: 6
             y: 3
             width: 194
-            height: 26
+            height: 24
             verticalAlignment: Text.AlignVCenter
-            text: "说明书：调音看指针 · 长音唱稳两秒 · 音阶和弦指法点了就响 · 节拍敲击定速度 · 音域从低唱到高 · 频谱看声音 · 练耳先听再点"
+            text: "说明书：调音看指针 · 长音唱稳两秒 · 节拍敲定速度 · 练耳先听再点"
             font.pixelSize: 9
             color: "#8b94c8"
             wrapMode: Text.Wrap
@@ -439,7 +440,7 @@ Item {
 
     Text {
         x: 10
-        y: 159
+        y: 157
         text: "每改一项就记住了"
         font.pixelSize: 9
         color: "#8b94c8"

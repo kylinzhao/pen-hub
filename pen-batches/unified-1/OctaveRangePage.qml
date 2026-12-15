@@ -287,7 +287,7 @@ Item {
     Text {
         x: 90
         y: 78
-        text: "跨度: " + page.frame.span + " 个半音"
+        text: page.frame.span ? "跨度: " + page.frame.span + " 个半音" : "跨度: --"
         font.pixelSize: 12
         color: "#fff7df"
     }
