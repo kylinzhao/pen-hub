@@ -1,0 +1,14 @@
+# uv run pytest -q -p no:cacheprovider on 192.168.50.203 (macOS 13.6.9, Intel), 2026-12-16 07:40:38 to 07:50:40, in ~/src/pen-hub
+# (main 34eef7970f5f and the deploy scripts of this deploy, which no test reads), with the two environment gaps of the
+# first run closed: HF_ENDPOINT=https://hf-mirror.com in the shell, and ~/src/pen-hub/models/sensevoice linked to
+# ~/pen-hub/shared/models/sensevoice. Same 1122 tests as 2026-12-15T2250-203-pytest-on-the-server.txt; the reasons
+# for the seven are written there.
+
+FAILED tests/e2e/test_backend_read_aloud.py::test_a_link_with_nothing_to_read_says_so_and_the_pen_hears_nothing[a-page-nobody-answers]
+FAILED tests/e2e/test_capture.py::test_the_systems_own_recognition_reads_the_camera_frame
+FAILED tests/test_unified.py::test_the_batch_carries_the_same_bytes_as_the_sources
+FAILED tests/test_unified.py::test_the_music_room_is_a_batch_of_its_own_with_the_castle_before_it_as_its_backup
+FAILED tests/test_vision.py::test_a_frame_is_read_as_its_line_through_the_port
+FAILED tests/test_vision.py::test_a_frame_is_read_whichever_way_the_camera_was_turned
+FAILED tests/test_vision.py::test_lines_are_read_top_to_bottom_and_joined_with_a_space
+7 failed, 1082 passed, 33 skipped in 600.29s (0:10:00)

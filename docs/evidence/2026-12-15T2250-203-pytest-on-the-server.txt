@@ -1,0 +1,51 @@
+# uv run pytest -q -p no:cacheprovider, on 192.168.50.203 itself (macOS 13.6.9, Intel), in a fresh clone of main 34eef7970f5f
+# at ~/src/pen-hub, 2026-12-15 22:50:08 to 23:02. That shell had no HF_ENDPOINT and the clone had no models/sensevoice.
+# ruff check: All checks passed; ruff format --check: 145 files already formatted.
+
+FAILED tests/e2e/test_backend_read_aloud.py::test_a_link_with_nothing_to_read_says_so_and_the_pen_hears_nothing[a-page-nobody-answers]
+FAILED tests/e2e/test_capture.py::test_the_systems_own_recognition_reads_the_camera_frame
+FAILED tests/e2e/test_read_photo.py::test_read_photo_returns_recognized_text
+FAILED tests/e2e/test_read_photo.py::test_read_photo_rejects_missing_token_and_bad_frame_size
+FAILED tests/e2e/test_read_photo.py::test_read_photo_reports_empty_when_nothing_readable
+FAILED tests/e2e/test_revival_asr.py::test_the_real_whisper_model_hears_french
+FAILED tests/test_unified.py::test_the_batch_carries_the_same_bytes_as_the_sources
+FAILED tests/test_unified.py::test_the_music_room_is_a_batch_of_its_own_with_the_castle_before_it_as_its_backup
+FAILED tests/test_vision.py::test_a_frame_is_read_as_its_line_through_the_port
+FAILED tests/test_vision.py::test_a_frame_is_read_whichever_way_the_camera_was_turned
+FAILED tests/test_vision.py::test_lines_are_read_top_to_bottom_and_joined_with_a_space
+11 failed, 1074 passed, 37 skipped in 715.87s (0:11:55)
+
+# What the eleven come down to. Each was run again on its own, 2026-12-15 23:04 (8 failed, 20 passed in 117.38s) and
+# 2026-12-16 07:3x.
+#
+# tests/e2e/test_read_photo.py (3): the clone had no models/sensevoice, and a hub built with the default recogniser
+#   needs it (FileNotFoundError, "fetch the SenseVoice model"). With ~/src/pen-hub/models/sensevoice linked to
+#   ~/pen-hub/shared/models/sensevoice, a path .gitignore keeps out of the repository, they pass: 3 of 3.
+#
+# tests/e2e/test_revival_asr.py::test_the_real_whisper_model_hears_french: TimeoutError, the session's 30 s budget
+#   (tests/revival_rig.py:204). Not the machine's speed: faster-whisper asks its endpoint for the base model before it
+#   reads the copy in ~/.cache/huggingface, and huggingface.co is slow from this network. Measured loading base int8
+#   on the cpu: 75.7 s without HF_ENDPOINT, 3.1 s with HF_ENDPOINT=https://hf-mirror.com, which is what
+#   ~/pen-hub/shared/env has. With that in the shell the test passes: 5.92 s and 4.59 s, twice.
+#
+# tests/test_vision.py (3), tests/e2e/test_capture.py::test_the_systems_own_recognition_reads_the_camera_frame: this
+#   macOS 13.6.9's Vision, revision 3, reads the fixture's turn 0 and turn 270 as '小猫在花园里追蝴蝶。 The quick
+#   brown tox', and turns 90 and 180 as '小猫在花园里追蝴蝶。The quick brown fox'. The hub keeps the turn with the
+#   most confident characters (src/pen_hub/vision.py:44 and :126, confidence times len(text.strip())), and the two
+#   readings with a space after 。 have one character more, 30 to 29. The checks want 'fox'.
+#   docs/evidence/2026-12-16T0739-203-vision-turns.txt has every turn and other settings.
+#
+# tests/e2e/test_backend_read_aloud.py::test_a_link_with_nothing_to_read_says_so_and_the_pen_hears_nothing[a-page-nobody-answers]:
+#   a connection to 127.0.0.2 is not refused on this machine, it hangs: `ifconfig lo0` has 127.0.0.1 alone, and a
+#   socket's connect() raised TimeoutError after the whole 8 s it was given (23:03). The test's browser gives up at
+#   10 s (tests/browser.py:101), the same as webtext.TIMEOUT_S, so the hub's refusal arrives after the browser left.
+#
+# tests/test_unified.py (2): FileNotFoundError, pen-batches/unified-1/data/chords.json and
+#   pen-batches/music-1/data/chords.json. Both are in their batch's manifest (unified-1/manifest:59,
+#   music-1/manifest:36), and neither is in the repository: `git check-ignore -v` names .gitignore:6, `data/`; only
+#   pen-unified/data/ is let through, and its chords.json is tracked. `git ls-files pen-batches | grep chords.json`
+#   prints nothing at 34eef7970f5f. The checks pass in the development Mac's tree, where the two files are.
+#
+# Run again in one piece with both closed (the mirror in the shell, the model linked), 2026-12-16 07:40 to 07:50:
+#   7 failed, 1082 passed, 33 skipped in 600.29s. The seven are the Vision four, 127.0.0.2 and chords.json.
+#   2026-12-16T0740-203-pytest-model-and-mirror.txt.

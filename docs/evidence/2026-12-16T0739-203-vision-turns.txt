@@ -1,0 +1,23 @@
+# deploy/203/probes/l_vision_turns.py on 192.168.50.203 (macOS 13.6.9, Intel) at 2026-12-16 07:39:44, release 34eef7970f5f.
+# /Users/zhaoliang/pen-hub/releases/34eef7970f5f/.venv/bin/python -I deploy/203/probes/l_vision_turns.py /Users/zhaoliang/pen-hub/releases/34eef7970f5f /Users/zhaoliang/pen-hub/releases/34eef7970f5f/tests/fixtures/camera/one_line_zh_en.nv12.zlib
+
+Vision revision 3; frame (480, 640, 3); the hub's languages ['zh-Hans', 'en-US']
+
+1. as the hub reads it: accurate, zh-Hans + en-US, correction on, four turns
+  turn   0: 0.12 s, sureness 30.0, text '小猫在花园里追蝴蝶。 The quick brown tox'
+           [('小猫在花园里追蝴蝶。 The quick brown tox', 1.0)]
+  turn  90: 0.09 s, sureness 29.0, text '小猫在花园里追蝴蝶。The quick brown fox'
+           [('小猫在花园里追蝴蝶。The quick brown fox', 1.0)]
+  turn 180: 0.09 s, sureness 29.0, text '小猫在花园里追蝴蝶。The quick brown fox'
+           [('小猫在花园里追蝴蝶。The quick brown fox', 1.0)]
+  turn 270: 0.09 s, sureness 30.0, text '小猫在花园里追蝴蝶。 The quick brown tox'
+           [('小猫在花园里追蝴蝶。 The quick brown tox', 1.0)]
+
+2. turn 0 with other settings
+  en-US only: done=True 0.41 s -> 'The quick brown fox'
+  zh-Hans only: done=True 0.21 s -> '小猫在花园里追蝴蝶。 The quick brown tox'
+  correction off: done=True 0.21 s -> '小猫在花园里追蝴蝶。 The quick brown tox'
+  fast level: done=True 0.02 s -> '1%. The quick brown fox'
+  revision 2: done=True 0.51 s -> '小猫在花园里追蝴蝶。The quick brown fox'
+  revision 3: done=True 0.09 s -> '小猫在花园里追蝴蝶。 The quick brown tox'
+exit=0

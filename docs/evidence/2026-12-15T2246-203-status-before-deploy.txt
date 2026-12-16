@@ -1,0 +1,21 @@
+# deploy/203/status.sh on 192.168.50.203, run locally on the server (no Hermes hop), before deploying main.
+release 60906e5796b9   2026-12-15 22:46:49
+launchd: com.zhaoliang.pen-hub.hub pid=49743 last-exit=0
+launchd: com.zhaoliang.pen-hub.gateway pid=49753 last-exit=0
+tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790   udp: *:8767 
+hub /healthz: {"hermes": "ok"}
+hub /api/status: {"pen_connected": false, "battery": null}
+hub / : HTTP 200
+gateway probe: HTTP 204
+gateway health: {"ok":true,"uptime_sec":137560.5,"bound_ports":{"http":[8780,80],"https":[8783,443]},"asr_backend":"sensevoice","llm_configured":true,"edge_tts_voice":"zh-CN-XiaoxiaoNeural","counters":{"portal_204":7,"zhiyin_token":1,"asr_sessions":1,"teem
+--- hub.log
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+--- gateway.log
+[SogouRevival 08:15:23] [TTS] lang=fr-FR speaker=female len=9648B text='Bonjour.'
+[SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)
+[SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)
+[SogouRevival 09:21:49] [TOKEN] Issued ZhiYin Bearer token to pen SN=6015061110197731
+exit=0

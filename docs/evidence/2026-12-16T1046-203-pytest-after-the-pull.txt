@@ -1,0 +1,15 @@
+# uv run pytest -q -p no:cacheprovider on 192.168.50.203 (macOS 13.6.9, Intel), 2026-12-16 10:46:27 to 10:56:28, in ~/src/pen-hub
+# at main fd39af8355e9 (f3c80ec, f8f6903, c81b5e3, e62d52a and fd39af8 over 34eef79) and the deploy and docs files of this
+# deploy, which no test reads. ~/src/pen-hub/models/sensevoice linked to ~/pen-hub/shared/models/sensevoice. Of the
+# environment file only HF_ENDPOINT was put into the shell (the value it has in ~/pen-hub/shared/env): no key,
+# token or hash went into a test process. Same 1122 tests as the two runs before.
+
+FAILED tests/e2e/test_capture.py::test_the_systems_own_recognition_reads_the_camera_frame
+FAILED tests/test_vision.py::test_a_frame_is_read_as_its_line_through_the_port
+FAILED tests/test_vision.py::test_a_frame_is_read_whichever_way_the_camera_was_turned
+FAILED tests/test_vision.py::test_lines_are_read_top_to_bottom_and_joined_with_a_space
+4 failed, 1085 passed, 33 skipped in 598.46s (0:09:58)
+
+# The four are one thing: this macOS's Vision, revision 3, reads the fixture's turn 0 and 270 as
+# '小猫在花园里追蝴蝶。 The quick brown tox' and the hub keeps one of them (2026-12-16T1045-203-vision-variants.txt).
+# tests/test_unified.py's two (the batch data files, f3c80ec) and the 127.0.0.2 page test (f8f6903) pass now.
