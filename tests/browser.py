@@ -14,6 +14,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
+from pen_hub import webtext
 from pen_hub.owner import COOKIE, hash_passphrase
 from tests.http import call
 
@@ -98,7 +99,11 @@ class Browser:
             headers["Cookie"] = f"{COOKIE}={self.cookie}"
         request = Request(self.base_url + path, data=body, headers=headers, method=method)
         try:
-            response = build_opener(_Stays).open(request, timeout=10)
+            # Longer than the hub's own wait for a page: where a connection to an
+            # address nobody answers is not refused but hangs (127.0.0.2 on every macOS
+            # measured: 203 on 2026-12-16, the development Mac too), the hub answers at
+            # its timeout, and the check must still be there to read it.
+            response = build_opener(_Stays).open(request, timeout=webtext.TIMEOUT_S + 5)
         except HTTPError as error:
             response = error
         with response:
