@@ -431,8 +431,8 @@ Two roads bring the recordings back. Both serve the same page
   `ap-off` (the 关闭热点 button, or fifteen quiet minutes) starts again what
   had the pen on Wi‑Fi, as it ran. Everything but the key is in RAM, and a
   start that fails leaves the pen as it was. hostapd and dnsmasq were shipped
-  on the pen; that its driver runs AP mode is proven only on the pen
-  (`docs/research/hotspot.md`, §4).
+  on the pen; its driver runs AP mode, and a Mac on the hotspot opened the
+  page and took a recording (2026-12-16, `docs/research/hotspot.md`, §4).
 
 The pen has one microphone: while it records, AI 聊天 and 语音速记 cannot
 hear, and they no longer end a recording.

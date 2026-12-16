@@ -74,14 +74,24 @@ echo "dnsmasq --conf-file=$conf --pid-file=$pidfile" >>"$STUB_DIR/calls.log"
 echo $$ >"$pidfile"
 """
     + STAY,
+    # pidof the way the pen's busybox prints: every process it finds on one
+    # line, a space between (2026-12-16: a look that read a line as one pid
+    # found no server while a request was served). A file named pidof.blind
+    # in the stubs' directory makes one look at the share server find nothing.
     "pidof": WARM
-    + """for name in "$@"; do
+    + """if [ -r "$STUB_DIR/pidof.blind" ] && [ "$*" = sharehttpd ]; then
+    rm -f "$STUB_DIR/pidof.blind"
+    exit 0
+fi
+found=""
+for name in "$@"; do
     for f in "$PROC"/*/cmdline; do
         [ -r "$f" ] || continue
         first=$(tr '\\0' '\\n' <"$f" | head -n 1)
-        [ "${first##*/}" = "$name" ] && { p=${f%/*}; printf '%s\\n' "${p##*/}"; }
+        [ "${first##*/}" = "$name" ] && { p=${f%/*}; found="$found ${p##*/}"; }
     done
 done
+[ -z "$found" ] || echo "${found# }"
 exit 0
 """,
     # The addresses of wlan0 live in one file, a line each.
@@ -501,6 +511,41 @@ def test_when_the_share_server_has_left_by_its_idle_rule_the_hotspot_goes_too(pe
         lambda: pen.state() == {"ok": True, "ap": {"on": False}, "wifi": {"on": True}}
     ), "the pen was left a hotspot with nothing on it"
     assert pen.running("hostapd") == [] and pen.running("dnsmasq") == []
+
+
+def a_server_on_a_lost_pid_file(pen) -> str:
+    """The hotspot open, its pid file blank (pidof is all a look has) and, when
+    asked, a request being served: a second process of the server's name."""
+    pen.on_wifi()
+    token = pen.on()["ap"]["url"].removeprefix("http://10.201.126.1/").removesuffix("/")
+    (pen.work / "share.pid").write_text("")
+    return token
+
+
+def test_a_request_being_served_does_not_hide_the_share_server_from_the_watch(pen, stubs):
+    token = a_server_on_a_lost_pid_file(pen)
+    pen.start(f"{stubs}/sharehttpd 10.201.126.1 80 {token} /tmp/nowhere 900")
+    assert pen.wait_until(lambda: len(pen.running("sharehttpd")) == 2), "no request"
+
+    time.sleep(1.0)  # three looks of the watch, 0.3 s apart
+
+    assert pen.state()["ap"]["on"] is True, "the hotspot went while a page was served"
+    assert pen.running("hostapd")
+    assert pen.off()["wifi"] == {"on": True}
+
+
+def test_one_look_that_finds_no_server_is_not_the_end_of_the_hotspot(pen):
+    a_server_on_a_lost_pid_file(pen)
+
+    blind = pen.knobs / "pidof.blind"
+    for _ in range(3):
+        blind.write_text("")
+        assert pen.wait_until(lambda: not blind.exists()), "no look came"
+        time.sleep(0.5)  # the next look, with the server in sight
+
+    assert pen.state()["ap"]["on"] is True, "one blind look took the hotspot away"
+    assert pen.running("hostapd")
+    assert pen.off()["wifi"] == {"on": True}
 
 
 def test_a_dnsmasq_of_somebody_elses_is_left_alone(pen, stubs):

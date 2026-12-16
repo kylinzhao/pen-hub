@@ -20,7 +20,8 @@
 # KEYFILE: a phone that joined before joins again on its own.
 #
 # The hotspot ends by itself: every AP_WATCH seconds a look at the share
-# server, and when the server has left by its idle rule, ap-off follows.
+# server, and when two looks in a row find none, ap-off follows. The server
+# has left by its idle rule then; one look that comes back short is not enough.
 set -u
 
 UNIFIED="${UNIFIED:-$(cd "$(dirname "$0")" && pwd)}"
@@ -74,11 +75,12 @@ is_ours() {   # is_ours <pid> <program>: a live pid whose first word names our p
 cmd_of() { tr '\0' ' ' 2>/dev/null <"$PROC/$1/cmdline"; printf ' '; }
 daemons() {   # daemons <pid file> <program> [<words of its command line>]: the live
               # pids of a program this helper started, by its pid file and by its
-              # name. With the words, a pid counts only when its command line
-              # carries them, so a dnsmasq of somebody else's is left alone.
-    { cat "$1" 2>/dev/null
-      "$PIDOF" "$2" 2>/dev/null
-    } | while read -r p; do
+              # name. The pen's pidof names every process it finds on one line,
+              # a space between (a share server and the request it is serving),
+              # so every word is a pid. With the words, a pid counts only when
+              # its command line carries them, so a dnsmasq of somebody else's
+              # is left alone.
+    for p in $(cat "$1" 2>/dev/null; "$PIDOF" "$2" 2>/dev/null); do
         is_ours "$p" "$2" || continue
         [ -z "${3:-}" ] || cmd_of "$p" | grep -q -- "$3" || continue
         printf '%s\n' "$p"
@@ -248,9 +250,24 @@ ap_json() {   # the ap object of every answer
     fi
 }
 
-watch_share() {   # when the share server has left by its idle rule, the hotspot goes too
+watch_share() {   # when the share server has left by its idle rule, the hotspot goes too,
+                  # after two looks in a row without it: one look is no proof
+                  # (2026-12-16, on the real pen, a look that misread pidof's
+                  # answer took the hotspot away from a phone on its first page)
     ( trap '' HUP
-      while [ -n "$(daemons /dev/null "$SHARE_NAME")" ]; do sleep "$AP_WATCH"; done
+      missed=0
+      while :; do
+          seen=$(daemons "$WORK/share.pid" "$SHARE_NAME")
+          [ -z "${AP_WATCH_LOG:-}" ] || printf '%s seen=%s pidfile=%s\n' "$(date +%T)" \
+              "${seen:-none}" "$(cat "$WORK/share.pid" 2>/dev/null)" >>"$AP_WATCH_LOG"
+          if [ -n "$seen" ]; then
+              missed=0
+          else
+              missed=$((missed + 1))
+              [ "$missed" -lt 2 ] || break
+          fi
+          sleep "$AP_WATCH"
+      done
       exec sh "$0" ap-off ) >/dev/null 2>&1 </dev/null &
     return 0
 }

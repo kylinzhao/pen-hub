@@ -3,8 +3,8 @@
 On 2026-12-16 the owner asked whether the pen can make a Wi‑Fi of its own, for
 other devices to join and read what is on it: the recordings, the memos. This
 file holds what was read on the pen, what was built before the first real
-test, and what only the real pen can tell (§4). The design decision on how the
-hotspot is opened is the owner's (§5).
+test, and what the real pen said that evening (§4). The design decision on how
+the hotspot is opened is the owner's (§5).
 
 ## 1. What the pen offers (read on the real pen, 2026-12-16, 15:57 to 16:10, read-only)
 
@@ -71,35 +71,110 @@ voice is out of reach (the GLM and the plan are reached over the Internet).
 a hotspot at once is not known (§4, step 6).
 
 The hotspot ends by itself: the share server stops after fifteen quiet minutes
-(`SHARE_IDLE`, 900), and a watcher in RAM calls `ap-off` when it is gone.
+(`SHARE_IDLE`, 900), and a watcher in RAM calls `ap-off` once two looks five
+seconds apart find no server.
 
-## 4. What only the real pen can tell
+## 4. What the real pen said (2026-12-16, 18:29 to 21:14)
 
-Nothing of this has run on the pen. In this order, with the pen on its home
-Wi‑Fi and USB adb as the way back (adb does not depend on the pen's Wi‑Fi):
+Everything ran from RAM, nothing on flash, with the pen on the cable:
+`WORK=/tmp/pen-batch/hotspot-1/work KEYFILE=/tmp/pen-batch/hotspot-1/key sh
+/tmp/pen-batch/hotspot-1/hotspot_once.sh ap-on`.
 
-1. `tools/pen_batch.sh plan hotspot-1`, then `check hotspot-1`: the syntax of
-   the helper, the dispatcher line, `ap-state` from RAM, all without a write.
-2. The helper from RAM, nothing on flash: `WORK=/tmp/pen-batch/hotspot-1/work
-   KEYFILE=/tmp/pen-batch/hotspot-1/key sh /tmp/pen-batch/hotspot-1/hotspot_once.sh
-   ap-on`, and its one line of JSON. Then `iw dev wlan0 info` (the type must be
-   `AP`), `cat $WORK/ap-hostapd.log` (the line `AP-ENABLED`), `ip -4 addr show
-   wlan0` (`10.201.126.1`), `pidof dnsmasq`.
-3. The owner's phone joins `TR205-xxxx` with the password and opens the
-   address in its browser: play, download, delete, and the time one recording
+**Verified.**
+
+- `ap-on`: `iw dev wlan0 info` says `type AP`, the log says `AP-ENABLED`, the
+  pen holds `10.201.126.1`, and dnsmasq hands out addresses (a Mac got
+  `10.201.126.63`, the owner's phone `10.201.126.131`).
+- A Mac on the hotspot: the page (200, 7762 B), the list, a download whose
+  sha1 is the pen's, the 404 for an address with another token, a second
+  connection held open beside a request.
+- After the two fixes below, with the watch on and the fork load of the
+  recorders beside: forty seconds of wrong addresses with lists between (32
+  of each, all answered), the server the same process from start to end, and
+  of the watch's 27 looks none that found no server while 30 saw a request in
+  flight.
+- `ap-off` the way the page calls it: hostapd, dnsmasq and the share server
+  end, and what had the pen on Wi‑Fi starts again as it ran. At 21:13 the pen
+  was back on `test1` with `192.168.118.137`.
+
+**Not verified.** The owner's phone on the page after the second fix (two
+tries before it failed, §4.2); the page by hand after `apply` (传到手机, the
+three lines, 关闭热点); AP and station on one radio; how long a recording takes
+to a phone.
+
+### 4.1 No device could join: two beacons
+
+With hostapd's defaults the hotspot opened and no device stayed: a Mac left
+with reason 17 (the information elements of message 3 differ from the beacon),
+a phone dropped after the password. `hostapd -dd` showed why: it hands the
+driver a second, different beacon once its WPA state machine is up (RSN
+capabilities, then a WMM element), the driver of this pen keeps the first, and
+message 3 carries the second. With `ieee80211w=0` and `wmm_enabled=0` the two
+are the same and a Mac joined at 18:29 (`e767f5b`). The owner's phone needs
+three tries to associate; then it holds an address.
+
+### 4.2 The hotspot went as a phone asked for a page
+
+Twice the owner joined, asked for the page, and the Wi‑Fi was gone a second
+later; from the Mac the same at 20:28. The share server had not crashed: its
+children were ended one by one, 19 ms apart, in the order of `pidof`, and then
+the parent with status 0, the end of a termination signal it handles. That is
+the recorder's `share_off`, run by our own watcher: a look had found no
+server while one was serving a request.
+
+The pen's `pidof` names every process it finds on one line, a space between;
+`daemons` read that line with `read -r p`, as one pid. With a request in
+flight the share server has a child of its own name, so the line held two
+numbers, `[ -r "/proc/<a> <b>/cmdline"]` was false, and the watcher, whose
+only source was `pidof`, saw nothing and called `ap-off`. A page is served in
+milliseconds, so a look every five seconds rarely lands in one; an address
+with another token sleeps a second before its 404 (`WRONG_TOKEN_MS`), and the
+owner's phone asked for an old address both times. The first test at 18:29
+asked for the right address only and lived its fifteen minutes.
+
+Now `daemons` takes every word as a pid, the watcher looks at the recorder's
+pid file as well, and it takes two looks in a row without a server before
+`ap-off`. `tests/test_hotspot.py` holds it: its `pidof` prints the way the
+pen's does, and a request being served no longer hides the server.
+
+How it was found, for the next time: a wrapper named `sharehttpd` that ignores
+the hang-up, writes every other signal it gets and the server's exit status;
+the same request from the Mac as from the phone, one kind at a time, with a
+look at the server after each; a logger of every process whose command line
+names a helper or an end (`grep -l -f pats /proc/[0-9]*/cmdline`, one fork a
+look, five a second), which showed the watcher's own children in the second
+of the death and nothing else. What misleads: the server alone on the loopback
+address answers every kind of request and lives, because no watcher looks at
+it; a logger that greps ten patterns into each of 170 processes looks once in
+two seconds and sees nothing short-lived.
+
+### 4.3 What the cable does, for anyone who debugs from adb
+
+The shell of an `adb shell` command ends with SIGHUP to its process group. A
+daemon started from that shell survives only with the signal ignored, which
+is what the helpers do (`trap '' HUP` before the `exec`). A shell script put
+around a daemon is not enough unless the script ignores the signal itself:
+a wrapper that only inherited the ignore, or that trapped the signal to log
+it, died with its server at the end of the command (20:10, 20:14). A Mac may
+also not see the hotspot at once (`Could not find network` for up to forty
+seconds after `AP-ENABLED`): ask again.
+
+### 4.4 What is left to do on the pen
+
+1. The owner's phone joins `TR205-xxxx` with the password and opens the
+   address of the moment: play, download, delete, and the time one recording
    takes. `ap-state` then says `stations: 1`. The phone will say the Wi‑Fi has
    no Internet: the page is on the pen, so it stays.
-4. `ap-off`: the pen is on `test1` again with an address, `pidof wpa_supplicant`
-   names one, `rec-state` says `no_wifi` nowhere. Then the page by hand after
-   `apply`: a picture of the three lines, and a person tapping 传到手机 and
-   关闭热点.
-5. What a failure would say: `"error":"hostapd"` with a `log` of `Could not
+2. The page by hand after `apply`: a picture of the three lines, and a person
+   tapping 传到手机 and 关闭热点. `plan` comes before `apply` on a pen another
+   session filled.
+3. Whether the pen can stay on a Wi‑Fi while it is a hotspot (AP and station
+   on one radio) is not tried: the helper does not attempt it.
+4. What a failure would say: `"error":"hostapd"` with a `log` of `Could not
    configure driver mode` means this driver or firmware does not run AP mode
    from hostapd; the next thing to try is wpa_supplicant's own AP mode (P2P-GO,
    which `iw list` also names). `Could not set channel` is the channel: try 6
    or 11. `no_server` is the share server, not the hotspot.
-6. Whether the pen can stay on the home Wi‑Fi while it is a hotspot (AP and
-   station on one radio) is not tried: the helper does not attempt it.
 
 If `ap-off` does not bring the pen back, by hand over adb, the words of the
 boot script: `kill $(pidof hostapd) $(pidof dnsmasq)`, `ip addr flush dev
