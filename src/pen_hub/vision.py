@@ -14,6 +14,7 @@ confident characters is kept.
 from __future__ import annotations
 
 import asyncio
+import platform
 from dataclasses import dataclass
 
 import numpy as np
@@ -85,6 +86,10 @@ def lines_in(image: np.ndarray) -> list[Line]:
     )
     request = Vision.VNRecognizeTextRequest.alloc().init()
     request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
+    # On macOS 13, revision 2 reads the bilingual sample correctly in the turns
+    # with the highest scores. Newer macOS versions keep their default revision.
+    if platform.mac_ver()[0].partition(".")[0] == "13":
+        request.setRevision_(Vision.VNRecognizeTextRequestRevision2)
     request.setRecognitionLanguages_(LANGUAGES)
     handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(cg_image, {})
     done, problem = handler.performRequests_error_([request], None)
