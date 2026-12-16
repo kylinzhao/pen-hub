@@ -1,0 +1,448 @@
+# The music library (我的音乐): MP3 on the pen, played on the pen
+
+The design, stated 2026-12-16. It began with the owner's two words of about
+18:00, "开第五页，但是音乐播放放到第二页最后一个，其他的顺排" and "先做同 wifi 下
+访问笔内网页上传，热点功能感觉不稳，其他窗口还没跑通", and was settled by six
+questions put one at a time in the evening, each answered before the next was
+asked (the owner's word: "一条一条问我"). Where each answer is written:
+
+| # | The question | The owner's answer | Where |
+| --- | --- | --- | --- |
+| 1 | Where the card goes on the home | E: the fourth card of 说与听; 录音 moves to 记录与设置 | section 6 |
+| 2 | How a child picks a track | one list, no groups | section 1 |
+| 3 | Where the upload page is entered | in the recorder's page, as a second tab | section 5 |
+| 4 | Who files an uploaded track | the server stores it, the hook files it | section 5 |
+| 5 | A song silenced before its end | the place is kept; a tap goes on from it | section 4 |
+| 6 | How the list is opened | five words on the bottom row: 歌单 顺序 单曲 随机 传歌 | section 7 |
+
+## 0. What was read before this was written
+
+All on the real pen on 2026-12-16 between 18:10 and 18:25, read-only, in RAM:
+
+| Question | Answer |
+| --- | --- |
+| Can the pen decode MP3? | Yes. GStreamer 1.14.4 has `libgstmpg123`, `id3demux`, `audioconvert`, `audioresample`, `playback`; `mpg123audiodec` takes Layer 1 to 3, 8 to 48 kHz, one or two channels. A 3 s 44.1 kHz stereo MP3 made on the pen with `lame` came out as 529,968 bytes of S16LE (3.004 s, RMS 0.93), and as 96,178 bytes at 16 kHz mono. |
+| What does decoding cost? | `mpg123` decodes a 3 s file in 38 ms; a `gst-launch` pipeline of the same takes 317 ms (its start-up). The pen had 11 MB of RAM free at the time. **The player is `mpg123`, not GStreamer.** |
+| Can it start in the middle of a file? | Yes. `mpg123 -k 500` (about 13 s in) gave 460,800 bytes from 100 frames, the first 4 KB in 28 ms. |
+| Does it tell where it is? | `mpg123 -C -v` prints a line a frame on stderr: `> 0000+1150  00:00.00+00:30.00 --- 100=100 128 kb/s`. Frame done, frames left, time done, time left, bitrate. So progress and length need no counting of bytes. |
+| Are ID3 tags readable? | The file's head is an ID3v2 block (125 bytes here) with `TIT2`, `TPE1`, `TALB`, `TRCK`, `TLEN` frames. `strings` shows them; `mpg123`'s own tag print shows nothing, so a helper parses the block itself (section 3). |
+| Room | `/userdata` had 498,578 KB free (4 % used); `/tmp` is a 488 MB tmpfs. At 128 kbps a minute of MP3 is 960 KB, so 400 MB holds about seven hours. |
+| What is on the pen for moving bytes | `sqlite3`, `curl`, `wget`, `tftp`, `lame`, `sox`, `mpg123` 1.25.2, `flock`, `sha256sum`, busybox 1.27.2. BusyBox has **no** `httpd`, `nc` or `tftpd`. Port 80 is free on the pen's station side. |
+| Who serves a web page today | `sharehttpd` (17,208 bytes, freestanding aarch64; the cable's limit is 49,152), started by `rec-share-on`, bound to the pen's Wi-Fi address under a token. It answers list, file, range and delete; its body is capped at 512 bytes and a request must be whole in five seconds. |
+| The pen as a hotspot | Another session's branch `poteto/hotspot` has `hostapd` running from RAM at the time of this reading (pid 15577, `/tmp/pen-batch/hotspot-1/`). Nothing of it is on the pen's flash. Not this design's road. |
+| Sound ownership | `stop_speech.sh` silences by `killall aplay`; our own helpers (ask, capture, translate, readaloud, voice, memo, voices) and the dispatcher call it or `radio_stop.sh` before they speak or record. A player that sounds through `aplay` is silenced by all of ours. The factory's pronunciation of a scanned word is the stock app's and is not in this repository: whether it ends `aplay` is unread. |
+| The home | Four pages, 3/4/3/4 cards, all at their full width and height; `tests/test_unified.py` holds the counts. |
+
+Two facts no probe settled, and the design says so where they matter: whether
+a GStreamer-free `mpg123 | aplay` chain is clean at 44.1 kHz on the speaker
+(it decoded to a file; nobody has listened), and how long `sharehttpd` takes
+to grow by an upload.
+
+## 1. The owner's two words, and what follows
+
+1. **The entry.** Settled in section 6: the player is the fourth card of 说与听
+   and 录音 moves to 记录与设置.
+2. **The road in.** The same web page and the same small API as the recorder,
+   over the pen's own Wi-Fi connection: a phone or a computer on the home
+   Wi-Fi opens what the pen shows. The hotspot is another session's work and
+   stays out of this one.
+
+**Choosing a track: one list** (the owner's pick, 2026-12-16, about 19:10,
+asked one question at a time). There are no groups, albums or folders on the
+pen or in the index: one list, one track a row, in the order the tracks were
+added, and the modes list / one / shuffle walk that one list. So
+`library.tsv` has no group column, and no page for groups is built. With
+many tracks (thirty or more) the list is long to scroll; that was said to the
+owner and the one list was taken.
+
+## 2. Two things with one edge between them
+
+This is not one feature. It is two, and the edge between them is one line in
+a table:
+
+- **The library and the player** live on the pen and know nothing of where a
+   file came from.
+- **The road in** takes a file from a browser and hands it to the library
+   through one verb, `lib-add`. Today only the web page calls it; the cable
+   bridge and a bulk tool can call the same verb later without the library
+   knowing they exist.
+
+So a page can be built and tested with files put on the pen by tftp, and the
+upload can be built and tested against a library that already works.
+
+## 3. Where things live
+
+On the pen, under `/userdata/vibewand/`, beside `recordings/` and `memos/` and
+never inside them (the recorder's `adopt` walks `recordings/*.mp3` and would
+take a song for a recording):
+
+```
+/userdata/vibewand/music/
+    library.tsv          the index: one line a track, oldest first
+    <id>.mp3             the file, named by its id
+    incoming/            a file on its way in lives here under a temp name,
+                         and is renamed into place when whole
+    prefs.json           {"mode":"list","pos":{"<id>":<frames>,...}}: the mode,
+                         and where each silenced track stopped
+```
+
+And in the pen's RAM, the way every play keeps its state
+(`/tmp/vibewand-pen-cmd/`):
+
+```
+player-state.json       what plays now, written whole (tmp then mv)
+player-<role>.pid       decoder, player
+player.log              the decoder's stderr, read for the position
+```
+
+The line of `library.tsv` is tab-separated, in the manner of the recorder's
+`index.tsv`:
+
+```
+<id> \t <file> \t <title> \t <artist> \t <dur> \t <bytes> \t <added>
+```
+
+- `id` is `m<YYYYmmdd>T<HHMMSS>`: the recorder's shape with an `m`, so one
+  `awk` tells a track from a recording anywhere both names appear.
+- `title`, `artist`: from ID3 (`TIT2`, `TPE1`), UTF-8, tabs and newlines
+  changed to spaces; when the file has no tag the title is its file name
+  without the extension and the artist is empty.
+- `dur` in seconds, from `TLEN` when present, else from the first frame count
+  `mpg123 -t` prints.
+- The file is only ever reached through the name in this table, never through
+  a name from a request: the rule of `sharehttpd`.
+
+An id is given out under `flock` on `music/.lock`, and the table is replaced
+whole through `.tmp` and `mv`, as the recorder's is. A `.mp3` in the folder
+with no line (the pen died between the rename and the line) gets one the next
+time the helper runs, from the file itself, the way the recorder adopts.
+
+**ID3 in shell.** The block is `ID3`, two version bytes, one flags byte, four
+syncsafe bytes of size; then frames of four letters, four bytes of size, two
+of flags, and the text. A text frame is one byte of encoding (0 Latin-1,
+1 UTF-16 with BOM, 2 UTF-16BE, 3 UTF-8) and the text. The helper reads the
+first ten bytes with `od`, then the size, then walks the block with `dd` and
+`od`, frame by frame, until `TIT2` and `TPE1` are found or the block ends.
+Encoding 3 (UTF-8) is taken as it is. **The pen has no `iconv`** (read on
+2026-12-16: neither a binary nor a busybox applet), so 0, 1 and 2 need
+another way: 0 is taken as it is when every byte is under 128, and otherwise,
+and for the two UTF-16 encodings, the bytes go through `sqlite3`, the one
+text converter on the pen. **Which call works is a probe before the helper is
+written, not a guess** (section 9); until it is known, a tag the helper
+cannot read gives the file's name, which is what a track with no tag gets
+anyway.
+
+In the repository, where each play's parts stand:
+
+```
+pen-unified/
+    lib_once.sh           the library and the player behind pen_cmd.sh
+    lib_play.sh           the process left behind: mpg123 | aplay, the position
+    lib_stop.sh           ends the player and prints nothing, for the dispatcher
+                          before a recording, as radio_stop.sh is for the radio
+    LibraryPage.qml       我的音乐: what plays, the modes, the road in
+    TrackListPage.qml     歌单: the list
+    ShareQrPanel.qml      reused as it is for the address
+    pen_cmd.sh            one line: lib-*) exec "$UNIFIED/lib_once.sh" "$verb" ;;
+src/pen_hub/share/
+    index.html            the page, with its 录音 and 音乐 tabs; under 音乐 the
+                          选择文件 button, a progress line, and the library
+pen-ui/assets/home/
+    sig-library.png       the medallion, drawn by scripts/build_home_art.py
+pen-batches/music-2/     the narrow batch: this feature's files and the three shared
+docs/research/music.md   this file
+```
+
+## 4. The helper: `lib_once.sh <verb>`
+
+The body of a request, when the hook saved one, is in `$WORK/<verb>.in`; an
+argument on the command line comes first. Every answer is one line of JSON of
+at most 8 KB. A verb that starts sound returns at once; what plays reports
+through `player-state.json`.
+
+| Verb | Answer |
+| --- | --- |
+| `lib-list [first]` | `{"ok":true,"count":N,"free":bytes,"total_bytes":bytes,"mode":"list","tracks":[{"id","title","artist","dur","bytes","n":<1-based place>}]}`: `first` is the place of the first track wanted (1 when absent), at most 20 a page. **The list is always in the order the tracks were added, whatever the mode**: the mode decides only what 下一首 plays (the next added, the same again, or another by chance), never the order of the list, so the list is a place a child can find a song again in. The hook answers at most 8 KB, and a track's two names can be long, so a page is twenty. |
+| `lib-state` | `{"ok":true,"phase":"idle\|playing\|paused\|stopped\|failed","id","pos":<frames>,"total":<frames>,"bitrate":<kbps>,"since":<unix>,"err":""}` from the state file; `stopped` is a track silenced before its end, with its place kept (a tap goes on), `idle` no track or one that ended; `pos` and `total` come from the decoder's own line, so a VBR file is right too. |
+| `lib-play <id> [pos]` | what played is stopped, this one starts from frame `pos`; without a `pos` from the place the track was last silenced at (`prefs.json`), which is 0 for a track never silenced or stopped by hand. The answer is `{"ok":true,"id","phase":"playing"}`. The same track already on is `{"ok":true,"id","changed":false}` and is left alone. `no_such_track`, `bad_id`, `cannot_play` (the decoder ended at once). |
+| `lib-pause`, `lib-resume` | the decoder and the player are stopped and continued by signal, the phase in the file follows; `not_playing`, `not_paused`. |
+| `lib-stop` | both are ended and the place is forgotten: the next `lib-play` of this track starts at its head. `{"ok":true,"phase":"idle"}`. (A stop by the child is a stop; a stop by another sound keeps the place, section 4.) |
+| `lib-seek <±seconds>` | the track is restarted at `pos` plus or minus the frames the seconds are at this file's rate, as a pause and resume are (the decoder is cheap: 28 ms to the first bytes). |
+| `lib-step <±1>` | the track before or after this one in the mode's order, started. |
+| `lib-mode <list\|one\|shuffle>` | `{"ok":true,"mode"}`; saved in `prefs.json`. `one` repeats the track; `shuffle` picks another than this one. |
+| `lib-add <name>` (the hook's `lib-commit`) | the only way a file enters the library. `name` is a file in `music/incoming/` that `api/upload` wrote and renamed to `<name>.mp3`; the helper checks it (section 5), gives it its id, moves it into place, writes its line, and answers `{"ok":true,"id","title","artist","dur"}` or `{"ok":false,"error":"not_mp3\|no_room\|cannot_write"}`, in which case the file goes. The server calls it over the loopback at the end of an upload (section 5); a bulk tool over the cable can call the same verb later. |
+| `lib-delete <id>` | removes the line, the file and the track's remembered position; a track that plays is refused with `playing`. |
+| `lib-share-on`, `lib-share-off` | the same `sharehttpd` the recorder starts, with both folders, so one address carries the 录音 and 音乐 tabs (section 5). Started by the recorder's own `rec-share-on` when the library's folder is there; these two verbs are the music page's way to ask for it and to end it, and answer the same `share` object: `{"ok":true,"share":{"on":true,"url":"http://<ip>/<token>/#music"}}` with the page opened on its music tab; `no_wifi`, `no_server` as the recorder's do. A server already up is left as it is and its address is answered. |
+
+**One sound.** The pen has one speaker, and our own helpers silence it with
+`killall aplay` (`stop_speech.sh`). So:
+
+- The player sounds through `aplay`, and every one of ours silences it with
+  no change to them: AI 聊天, 识图朗读, 对话翻译, 朗读, 语音速记, the voices'
+  preview and the rest. **Whether the factory's own pronunciation of a
+  scanned word also ends it is not read**: that sound is the stock app's,
+  not in this repository, and no probe has played a song through a scan
+  yet (section 9). The dictionary comes first either way, as the product
+  rule says.
+- **An interrupted song: the position is kept, and a tap goes on from it**
+  (the owner's pick, 2026-12-16, about 19:40, asked one question at a time;
+  not taken: start the track again from its head, or go on by itself when
+  the page comes back). The process left behind (`lib_play.sh`) notices its
+  `aplay` is gone, writes `phase: "stopped"` with the position into the
+  state file and the position into `prefs.json` for that track. The page
+  that comes back shows `停了 00:42 / 01:30` (section 7); `lib-play` without
+  a `pos` starts from the remembered place, and the head is reached by 快退
+  held, or by the track's end clearing the place. Nothing goes on by itself
+  when the page opens: a song that starts unasked after the child went to
+  record something would startle, and the dictionary keeps its place.
+
+- `lib-play` is what `radio-start` is: it stops the radio first
+  (`radio_stop.sh`) and the other way round is done by the dispatcher's
+  `sleep 0.3` after a stop, as for `voice-start`.
+- The microphone and the speaker do not overlap by design (RK817, the plays'
+  contract): a recording starts only after the player has let go. So
+  `voice-start` and `tr-start` in `pen_cmd.sh` call a new `lib_stop.sh` beside
+  `radio_stop.sh`, and a `rec-start` refuses with `playing` while a track
+  sounds. (The recorder's `rec-start` is not changed otherwise; the refusal
+  is in the dispatcher's line for `rec-start`.)
+
+**The chain.** `mpg123 -q -s -C <file> | aplay -q -D default -t raw -f S16_LE
+-r <rate> -c <channels>`. The rate and the channel count are read from the
+file's first frame at `lib-play` (`mpg123 -t`, about 30 ms) and not kept
+anywhere: nothing to keep in step with the file. `-C` prints the position a
+frame on stderr; the process left behind (`lib_play.sh`) writes the last line
+it read into `player-state.json` once a second, so no page reads the log and
+no other process polls the decoder.
+
+## 5. The road in: the same server, one more verb
+
+**One page, two tabs** (the owner's pick, 2026-12-16, about 19:20, asked one
+question at a time). The recorder's transfer already does half of what was
+asked: the pen runs `sharehttpd` on its Wi-Fi address, a browser opens the
+address the page shows, and lists, plays, downloads and deletes. The music
+goes into **that same address and that same page**, as a second tab beside
+录音: the page gets `录音 | 音乐`, and under 音乐 the upload and the library.
+A page of its own for the music (the other choice put) was not taken.
+
+What the pick costs, said before it was taken and written here so it is not
+rediscovered: `sharehttpd` serves two folders at once, and the recorder's
+page and its tests change with it.
+
+**Two folders in `sharehttpd`.** Read in the source on 2026-12-16: the folder
+is the fifth command-line argument (`argv[4]` into `g_dir`), and three
+globals grow from it alone, `g_dir`, `g_index` (`<dir>/index.tsv`) and the
+buffers `g_index_buf` and `g_table`; `g_work` comes from the environment. So
+one folder is assumed in about a dozen places, all through those names. The
+change is one small struct (dir, index, its two buffers, and a name for the
+table's rows, `recordings` or `tracks`) and two instances, chosen by the
+first word of the path after the token: `/rec/...` is the recorder's, the
+recorder's own as it is today so that its page and its tests keep their
+paths; `/music/...` the library's, with `api/list`, `api/file/<id>`,
+`api/delete` answering the library's table and one more, `api/upload`. The
+command line grows by one pair, the library's folder and its page: a server
+started without it serves the recorder alone, as today. The recorder's helper
+(`rec-share-on`) starts it with both when the library's folder exists.
+
+**In `sharehttpd.c`:** a `POST api/upload` whose body is the whole file
+(`Content-Type: audio/mpeg`, not multipart: the page reads the `File` with
+`fetch` and sends the bytes, so the server never parses a boundary). The
+request head is read as now; the body is not held in memory but written, as
+it arrives, to `<library>/incoming/<token>.part` in `FILE_BUF` pieces, with a
+cap read from the command line (32 MB) and the free room asked of the disk
+first. When `Content-Length` bytes are in, the server renames the piece to
+`<token>.mp3` and answers what came of the hand-over. The server's
+five-second request limit is lifted for `api/upload` alone: its body is read
+until `Content-Length` is reached or the thirty-second stall rule ends it.
+
+**Who hands the part to the library: the server calls the hook** (the
+owner's pick, 2026-12-16, about 19:30, asked one question at a time). The
+browser page runs on the phone and cannot reach the pen's loopback
+(`127.0.0.1:18791`, where the hook and the helpers answer), and `sharehttpd`
+runs no program today (read in the source on 2026-12-16: its `do_delete`
+rewrites `index.tsv` itself under `flock`, with no shell; the binary is
+freestanding and has no `exec`). So at the end of `api/upload` the server
+makes one connection of its own to `127.0.0.1:18791`, sends
+`POST /lib-commit` with the part's name as the body, waits for the answer,
+and gives the page what the hook answered. `lib-commit` is `pen_cmd.sh`'s
+name for `lib_once.sh lib-add <name>`, in the dispatcher's one line.
+
+- The library's rules live in the helper alone, in shell, where they can be
+  tested as every helper is (`tests/test_library.py`); the server gains one
+  client socket, about the size of `send_stream` run backwards.
+- The hook runs inside the stock app, so a song goes in only while the app is
+  up. The page is what starts the server, so the two are up together as a
+  rule; but the server is a process of its own and outlives the app (it
+  ends by its idle rule, fifteen quiet minutes), so a phone that uploads
+  while the app has been restarted, and the hook with it, meets no hook.
+  Then the part is answered `{"ok":false,"error":"no_hook"}`, the page says
+  笔上的程序没有在运行，回到“我的音乐”再试, and the part is kept in `incoming/`
+  for the next `lib-list`, which adopts a whole part as the recorder adopts
+  a recording.
+- The other shape, the server filing the track itself in C as `do_delete`
+  unfiles a recording, was not taken: it would write the rules twice and
+  need the ID3 parse, UTF-16 to UTF-8 included, in C with no `iconv` to lean
+  on.
+
+## 6. Where the card goes: the owner's pick, E
+
+The owner's word (2026-12-16, about 18:00): "开第五页，但是音乐播放放到第二页
+最后一个，其他的顺排." The rule of 2026-12-15 (three or four cards a page, none
+shrunk, 44 pixels for a finger) lets a page hold three tall cards (96×124) or
+four wide ones (148×58, two rows of two). Five fit no page, so "last on the
+second page" beside the four cards there could not be drawn as said. Four
+readings that could be drawn were put to the owner one by one, and at about
+19:00 the owner picked **E**:
+
+- **E. The player is the fourth card of 说与听, and 录音 moves on.** Four pages,
+  3/4/4/4. 说与听: AI 聊天, 语音速记, 朗读, 我的音乐 (wide cards, two rows of two,
+  the geometry the page has now; 我的音乐 takes 录音's place at x 160, y 88).
+  记录与设置: 录音, 生词本, 历史记录, 设置 (wide cards, two rows of two, where it
+  had three tall ones). 学习 and 音乐 as they are. No page is opened, so the
+  word's "第五页" is not met; every page's name still fits what is on it.
+- D (everything after the player shifts one place, five pages of three), A
+  (a fifth page with the player alone) and B (five cards on 说与听, which needs
+  the 44-pixel line lifted) were not taken. An earlier copy of this section
+  offered a fifth page holding the four plays and the player; that is five
+  cards on a page and was withdrawn before it was put.
+
+The home has fourteen cards after this as before: the player takes a place
+and 录音 takes another. `tests/test_unified.py`'s `[3, 4, 3, 4]` becomes
+`[3, 4, 4, 4]`; its count of fourteen and `pageCount: 4` stay.
+
+## 7. What the pages show
+
+A player page and the list under it, in the gilded look of the others (midnight
+blue, gold, cream, the serif for names), words 14 or more, everything
+tappable 44 high.
+
+**The card:** 我的音乐 on 说与听 (section 6), a wide card 148×58 at x 160,
+y 88 where 录音 was, with a medallion of a lyre (`sig-library.png`). 录音
+takes the first place of 记录与设置.
+
+**我的音乐 (`LibraryPage.qml`), 320×170:**
+
+```
+┌──────────────────────────────────────────┐
+│ ‹返回      我的音乐            12:30  87%│  header, y 0 to 28
+│  ‹        小星星 · 王雨然          ›    │  y 24 to 68: the track before, the title, the track after
+│  ▶     ■      ◁◁          ▷▷            │  the controls, y 68 to 112, 44 high
+│  ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▭▭▭▭▭   00:42 / 01:30  │  the bar, y 114 to 120, and the time at its right, 12 px
+│  歌单   顺序   单曲   随机    传歌     │  y 126 to 170: five words, 44 high
+└──────────────────────────────────────────┘
+```
+
+- The sketch is the layout, and the hit boxes a test will hold it to are
+  these (x, y, width, height on the 320×170 page). Every thing a child taps
+  is 44 high or more, as the rule says, though its mark is smaller: the
+  strip it sits in is what takes the tap.
+  - header, y 0 to 28: 返回 (0, 0, 56, 44); the clock and the battery to
+    the right.
+  - the title row, y 24 to 68: `‹` (0, 24, 44, 44) is the track before and
+    `›` (276, 24, 44, 44) the track after; the title and artist between
+    them, x 48 to 272, 17 px, elided; `01 / 12`, the track's place, under
+    the artist at the right, 12 px.
+  - the controls, y 68 to 112 (44 high): 播放/暂停 (28, 68, 64, 44, the big
+    one, gold when it starts something), 停止 (108, 68, 44, 44), 快退 10 秒
+    (172, 68, 44, 44), 快进 10 秒 (248, 68, 44, 44).
+  - the bar and the time, y 114 to 122: the bar x 8 to 196, the track's
+    place in it; the time x 204 to 312, 12 px, `00:42 / 01:30`, or `停了
+    00:42 / 01:30` for a song that was silenced. Neither is a thing to tap:
+    a finger is too wide for 320 pixels to be a place in a song. A notice
+    (没有连上 Wi‑Fi, 播不了这首歌) takes the time's place for three seconds,
+    as the radio's note is.
+  - the bottom row, y 126 to 170 (44 high), five words 58 wide, 3 apart,
+    14 px: **歌单 (8, 126, 58, 44)** opens the list (the owner's pick,
+    2026-12-16, about 19:50, asked one at a time: five words on the bottom
+    row; not taken: a tap on the title, or a long press on `›`); 顺序 (69,
+    126, 58, 44), 单曲 (130, 126, 58, 44) and 随机 (191, 126, 58, 44) are
+    the three modes, the one that is on in gold; 传歌 (252, 126, 58, 44)
+    is the road in. 传歌到笔 is four characters, about 56 px at 14, which
+    is the whole 58: the word on the pen is 传歌.
+- What plays is read from `player-state.json` once a second while the page
+  shows, and the position from the decoder's line; the bar moves once a
+  second, no faster (nothing of the GPU is asked for at rest).
+- 传歌 turns `sharehttpd` on (the same server the recorder starts, with
+  both folders) and shows the address in the `ShareQrPanel` the recorder
+  uses; the address is `http://<ip>/<token>/#music` and the panel's QR is
+  scanned by the phone, which opens the page on its 音乐 tab. **This is the
+  owner's road in:** the pen is on the home Wi-Fi, the phone is on the home
+  Wi-Fi, the page opens.
+- With no track: 还没有歌。连上家里的 Wi-Fi，点传歌，用手机把歌传进来。 No
+  track: the controls are drawn dim.
+
+**The list (`TrackListPage.qml`):** opened by 歌单 on the bottom row (the
+owner's pick, section 7's hit boxes). One track a row, 44 high, the title
+14 px, the artist 12, the place number in the digits font; the row of the
+track that plays is in gold. Volume keys step the highlight, a tap plays,
+返回 goes back to the player. A long press on a row (a second) asks
+删掉这首歌吗 with two wide words 删掉 / 不删.
+
+**The doze:** two minutes without a touch, as the radio: the clock and the
+title large, the sound goes on.
+
+## 8. What has to change in what stands
+
+- `CastleHome.qml`: the rows of `tiles` as section 6 says (我的音乐 takes
+  录音's place on 说与听; 记录与设置 becomes four wide cards with 录音
+  first); `pageCount` stays 4. The art: a card is named by a medallion
+  (`sig-<key>.png`) and a page by a picture (`title-<page>.png`), both drawn
+  by `scripts/build_home_art.py`; the one new picture is `sig-library.png`,
+  and the batch carries it under `/userdata/vibewand/assets/home/`. The four
+  page titles stay: each still names what is on its page.
+- `pen_cmd.sh`: `lib-*` line in alphabetical order; `lib_stop.sh` beside
+  `radio_stop.sh` in the `voice-start` and `tr-start` lines; a refusal for
+  `rec-start` while a track plays.
+- `stop_speech.sh`: nothing. It already ends `aplay`.
+- `src/pen_hub/share/index.html`: the 录音 and 音乐 tabs; under 音乐 the
+  upload, its progress, and the library.
+- `share_httpd.c`: two folders behind one server (`/rec/...` and
+  `/music/...`), `api/upload` with the body streamed to `incoming/`, and the
+  one loopback request to the hook's `lib-commit`. Built by
+  `pen-unified/share_build.sh`, and watched against 49,152 bytes.
+- `recorder_once.sh`: `rec-share-on` starts the server with the library's
+  folder and page when the library's folder is there; nothing else in it
+  changes.
+- `tests/test_unified.py`: the counts become `[3, 4, 4, 4]` and its Node
+  script's taps move with the cards (录音 is on page 3 now); the count of
+  fourteen and `pageCount: 4` stay. **This file states a requirement; the
+  rule of the repository says it is not edited to make a test pass, and the
+  owner's word of 2026-12-16 is the change of the requirement. So it is
+  changed with the owner's word quoted.**
+- `tests/test_share_httpd.py` and `tests/test_share_api.py`: the rows for
+  the second folder and the upload, and whatever of the 59 that pin the
+  page's paths changes with them. `docs/research/recorder.md` §4 gains the
+  rows and says the recorder's paths moved under `/rec/`.
+- A new `tests/test_library.py` for the helper, in the manner of
+  `tests/test_radio.py`: tools from the environment (`MPG`, `APLAY`, `WORK`,
+  `LIB_DIR`), the table's lock, the adopt, the modes, the delete.
+- The batches: `pen-batches/music-2/make.sh` as a narrow batch (the
+  feature's files and the three shared: `CastleHome.qml`, `pen_cmd.sh`,
+  `sharehttpd`); `unified-1`, `music-1`, `recorder-1` refilled by their
+  `make.sh`.
+
+## 9. What only the real pen can tell, and the order
+
+1. **Listen.** The chain `mpg123 -s | aplay -r 44100 -c 2` on the speaker at a
+   volume a person sets (the pen was at 0 at 18:10). Clean, at the right
+   pitch, no clicks between tracks: go. A wrong pitch or a stutter: the chain
+   resamples to 16 kHz mono through `sox` on the way (`mpg123 -s | sox -t raw
+   ... -r 16000 -c 1 -t raw - | aplay`), and `audio.cfg` stays.
+2. **A tag in UTF-16 through `sqlite3`.** A file whose ID3 title is Chinese in
+   UTF-16 with a BOM, and one in UTF-16BE: which `sqlite3` call gives the
+   UTF-8 title on the pen (section 3). None that works: a tag that is not
+   UTF-8 or plain ASCII gives the file's name, and the page that uploads
+   shows the title the pen will use.
+3. **A song ended by another sound.** `lib-play`, then one of our own
+   helpers (AI 聊天): the song ends, the page reads `停了 00:42 / 01:30`, a
+   tap goes on from 0:42. Then a word scanned on the factory's page: read
+   whether the factory's pronunciation ends `aplay` at all (it is the stock
+   app's sound, not ours, and no probe has looked). If it does not, the song
+   plays under the word, which may be wanted or not: the owner hears it and
+   says.
+4. **The upload from a phone.** A 5 MB file: the time it takes, the title
+   read, the row on the page. A 30 MB file: the room and the stall rule. An
+   upload while the stock app is down: `no_hook`, and the part adopted at the
+   next `lib-list`.
+5. **`sharehttpd`'s size** after the change, against 49,152.
+6. **A finger.** Every hit box of both pages (section 7) in a test, a
+   picture from the pen's own Qt (`tools/ui_preview`), and the owner's tap.
