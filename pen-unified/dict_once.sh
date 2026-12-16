@@ -33,7 +33,9 @@
 #
 # Every verb on a round answers the frame, the whole of what the page may show:
 # {"ok":true,"sid","phase","paused","round","pos","count","of","mode","gap",
-#  "text","zh","hinted","hint","right","wrong","hinted_n","stale"}. text and zh
+#  "source","scope","text","zh","hinted","hint","right","wrong","hinted_n","stale"}.
+#  source and scope name the round, so that a page that resumes it can title
+#  itself. text and zh
 # are cut to 120 characters and the Chinese of a word to 12, so it is under a
 # kilobyte. A change asked of a word that is not the one in place, or at a moment
 # it does not apply to (a late reply, a double tap) answers the frame with stale
@@ -187,6 +189,7 @@ select json_object(
     'round', coalesce(json_extract(s.j, '\$.round'), 0), 'pos', coalesce(json_extract(s.j, '\$.pos'), 0),
     'count', coalesce(json_array_length(s.j, '\$.words'), 0), 'of', coalesce(json_extract(s.j, '\$.of'), 0),
     'mode', coalesce(json_extract(s.j, '\$.mode'), ''), 'gap', coalesce(json_extract(s.j, '\$.gap'), 0),
+    'source', coalesce(json_extract(s.j, '\$.source'), ''), 'scope', coalesce(json_extract(s.j, '\$.scope'), ''),
     'text', coalesce(substr(t, 1, 120), ''), 'zh', coalesce(substr(z, 1, 120), ''),
     'hinted', json(case when h then 'true' else 'false' end),
     'hint', coalesce(case when h = 0 then ''

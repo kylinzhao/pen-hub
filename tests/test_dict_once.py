@@ -47,6 +47,8 @@ FRAME = [
     "of",
     "mode",
     "gap",
+    "source",
+    "scope",
     "text",
     "zh",
     "hinted",

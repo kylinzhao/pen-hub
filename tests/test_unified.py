@@ -79,6 +79,10 @@ def c_string_define(source: str, name: str) -> str:
         "RecorderPage.qml",
         "VoicesPage.qml",
         "SettingsVoiceRow.qml",
+        "DictButton.qml",
+        "DictationPage.qml",
+        "DictationRunPage.qml",
+        "Dictation.js",
     ],
 )
 def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
