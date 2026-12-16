@@ -12,6 +12,7 @@
 #   readaloud                       readaloud_once.sh: newest pushed texts
 #   readaloud-read                  readaloud_once.sh: speak one pushed text
 #   rec-*                           recorder_once.sh (录音笔: start, stop, state, list, delete, share-on, share-off)
+#   lib-*                           lib_once.sh (我的音乐: list, state, play, pause, resume, stop, seek, step, mode, add, delete, share-on, share-off)
 #   stop-tts                        silence the pen
 set -u
 
@@ -22,6 +23,17 @@ WORK=/tmp/vibewand-pen-cmd
 mkdir -p "$WORK" 2>/dev/null
 
 verb="${1:-health}"
+
+# Three starts take the microphone, and the pen's speaker is one: a song ends
+# first (lib_stop.sh). This is before the case, so every branch below is as it
+# was.
+case "$verb" in
+    voice-start|tr-start|rec-start)
+        "$UNIFIED/lib_stop.sh"
+        sleep 0.3
+        ;;
+esac
+
 case "$verb" in
     health)
         printf '{"ok":true}\n'
@@ -61,6 +73,7 @@ case "$verb" in
         sh "$UNIFIED/stop_speech.sh"
         printf '{"ok":true}\n'
         ;;
+    lib-*) exec "$UNIFIED/lib_once.sh" "$verb" ;;
     octave-*) exec "$UNIFIED/octave_once.sh" "$verb" ;;
     radio-*) exec "$UNIFIED/radio_once.sh" "$verb" ;;
     tuner-*) exec "$UNIFIED/tuner_once.sh" "$verb" ;;

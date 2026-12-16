@@ -124,13 +124,23 @@ of flags, and the text. A text frame is one byte of encoding (0 Latin-1,
 first ten bytes with `od`, then the size, then walks the block with `dd` and
 `od`, frame by frame, until `TIT2` and `TPE1` are found or the block ends.
 Encoding 3 (UTF-8) is taken as it is. **The pen has no `iconv`** (read on
-2026-12-16: neither a binary nor a busybox applet), so 0, 1 and 2 need
-another way: 0 is taken as it is when every byte is under 128, and otherwise,
-and for the two UTF-16 encodings, the bytes go through `sqlite3`, the one
-text converter on the pen. **Which call works is a probe before the helper is
-written, not a guess** (section 9); until it is known, a tag the helper
-cannot read gives the file's name, which is what a track with no tag gets
-anyway.
+2026-12-16: neither a binary nor a busybox applet), so 0, 1 and 2 go through
+`sqlite3`, the one text converter on the pen, and this is measured, not
+guessed: the bytes become code points (`hex_to_cp`: two bytes a unit for
+UTF-16, the BOM read to tell LE from BE, a surrogate pair made one point,
+one byte a point for Latin-1) and `select char(<points>)` gives the UTF-8
+text. Read right on the pen on 2026-12-16 with a UTF-16 tag: 小星星 / 王雨然;
+on the Mac with UTF-8, UTF-16 and Latin-1 (Frère Jacques) under sh and dash.
+A tag the helper cannot read gives the file's name, which is what a track
+with no tag gets anyway.
+
+**Two facts of the pen's tools, each found by a probe on 2026-12-16.** The
+pen's awk is busybox's, and it reads `out (x)` as a call of a function `out`
+(“Call to undefined function”), where the Mac's awk joins the two: so in an
+awk program a name is never followed directly by a bracket unless it is a
+call, and `tests/test_library.py` holds the two scripts to that. And `od`
+on a Mac ends with an offset line that busybox's omits: a number is read
+from the first line only, which is right on both.
 
 In the repository, where each play's parts stand:
 
@@ -201,18 +211,37 @@ through `player-state.json`.
   `sleep 0.3` after a stop, as for `voice-start`.
 - The microphone and the speaker do not overlap by design (RK817, the plays'
   contract): a recording starts only after the player has let go. So
-  `voice-start` and `tr-start` in `pen_cmd.sh` call a new `lib_stop.sh` beside
-  `radio_stop.sh`, and a `rec-start` refuses with `playing` while a track
-  sounds. (The recorder's `rec-start` is not changed otherwise; the refusal
-  is in the dispatcher's line for `rec-start`.)
+  `voice-start`, `tr-start` and `rec-start` in `pen_cmd.sh` call a new
+  `lib_stop.sh` beside `radio_stop.sh`. **This is a departure from the first
+  draft of this section, which had `rec-start` refuse with `playing`:** a
+  stop is what the radio gets in the same line and what a child expects of
+  the key (the song ends, the recording begins), where a refusal would be a
+  message to read. A stop from here is a stop by hand: the place is
+  forgotten.
 
-**The chain.** `mpg123 -q -s -C <file> | aplay -q -D default -t raw -f S16_LE
--r <rate> -c <channels>`. The rate and the channel count are read from the
-file's first frame at `lib-play` (`mpg123 -t`, about 30 ms) and not kept
-anywhere: nothing to keep in step with the file. `-C` prints the position a
-frame on stderr; the process left behind (`lib_play.sh`) writes the last line
-it read into `player-state.json` once a second, so no page reads the log and
-no other process polls the decoder.
+**The chain.** `mpg123 -q -s -v [-k <frame>] <file> | aplay -q -D default -t
+raw -f S16_LE -r <rate> -c <channels>`, left behind as the recorder leaves its
+`arecord | lame`: both ends ignore the hangup and write their pid on the way
+in. The rate and the channel count are read from the file's first frame at
+`lib-play` (`mpg123 -t`, about 30 ms) and not kept anywhere: nothing to keep
+in step with the file. The decoder's stderr is its progress line a frame
+(`-v`: `> 0136+1014  00:03.14+00:23.48 --- 100=100 128 kb/s`); the process
+left behind (`lib_play.sh`) reads the last one once a second and writes
+`player-state.json` whole, so no page reads the log and nothing else polls
+the decoder. Its numbers are padded (`0136`), and sh reads a leading zero as
+octal: the padding is cut before any arithmetic.
+
+**Pause holds the decoder alone.** The first draft stopped `aplay` too; on
+the pen (2026-12-16) a chain stopped and continued that way underran
+(“underrun!!! (at least 1098.938 ms long)”). So `lib-pause` sends SIGSTOP to
+the decoder only: `aplay` plays what it holds (under half a second) and then
+waits on the pipe, and `lib-resume` sends SIGCONT. Read on the pen and on the
+Mac: no sound during the hold, and the sound goes on after it.
+
+**A track that ended is told from one that was silenced** by the frames the
+decoder says are left: none, and it ran to its end (`idle`, the place
+forgotten); some, and `aplay` was ended by somebody else (`stopped`, the
+place kept). A decoder that ends before its first line is `failed`.
 
 ## 5. The road in: the same server, one more verb
 
@@ -422,27 +451,39 @@ title large, the sound goes on.
 
 ## 9. What only the real pen can tell, and the order
 
+**Done on the pen on 2026-12-16, 20:45 to 20:55, in RAM, with the pen's own
+mpg123, aplay, sqlite3, flock and busybox ash** (nothing under `/userdata`,
+the stage under `/tmp` removed after): the four scripts parse under ash; a
+UTF-16 tag reads to 小星星 / 王雨然 through `sqlite3 char()`; add, list, delete
+and the refusals answer as on the Mac; a 30 s track played by the pen's aplay
+walks at the pace of sound (128 frames at 3 s); `killall aplay` at 3 s leaves
+`stopped` at frame 144 with the place in `prefs.json`, and the next `lib-play`
+goes on from 144; pause holds and resume goes on; seek and step answer;
+nothing of the chain is left after `lib-stop`. What the pen taught that the
+Mac could not is in section 3 and section 4 (busybox awk, `od`, the pause).
+
+Still open, in this order:
+
 1. **Listen.** The chain `mpg123 -s | aplay -r 44100 -c 2` on the speaker at a
-   volume a person sets (the pen was at 0 at 18:10). Clean, at the right
+   volume a person sets (the pen was at 0 all evening). Clean, at the right
    pitch, no clicks between tracks: go. A wrong pitch or a stutter: the chain
    resamples to 16 kHz mono through `sox` on the way (`mpg123 -s | sox -t raw
    ... -r 16000 -c 1 -t raw - | aplay`), and `audio.cfg` stays.
-2. **A tag in UTF-16 through `sqlite3`.** A file whose ID3 title is Chinese in
-   UTF-16 with a BOM, and one in UTF-16BE: which `sqlite3` call gives the
-   UTF-8 title on the pen (section 3). None that works: a tag that is not
-   UTF-8 or plain ASCII gives the file's name, and the page that uploads
-   shows the title the pen will use.
-3. **A song ended by another sound.** `lib-play`, then one of our own
-   helpers (AI 聊天): the song ends, the page reads `停了 00:42 / 01:30`, a
-   tap goes on from 0:42. Then a word scanned on the factory's page: read
-   whether the factory's pronunciation ends `aplay` at all (it is the stock
-   app's sound, not ours, and no probe has looked). If it does not, the song
-   plays under the word, which may be wanted or not: the owner hears it and
-   says.
+2. **A song ended by the pen's own sounds, through the hook.** A word
+   scanned on the factory's page while a song plays: read whether the
+   factory's pronunciation ends `aplay` at all (it is the stock app's sound,
+   not ours, and no probe has looked). If it does not, the song plays under
+   the word, which may be wanted or not: the owner hears it and says. Then
+   one of our own helpers (AI 聊天) through the hook: the page reads `停了
+   00:42 / 01:30`, a tap goes on from 0:42.
+3. **A UTF-16BE tag and a tag with a cover picture** (`APIC`, a frame the
+   reader steps over): both read on the Mac, neither on the pen.
 4. **The upload from a phone.** A 5 MB file: the time it takes, the title
    read, the row on the page. A 30 MB file: the room and the stall rule. An
    upload while the stock app is down: `no_hook`, and the part adopted at the
    next `lib-list`.
-5. **`sharehttpd`'s size** after the change, against 49,152.
+5. **`sharehttpd`'s size** after the change, against 49,152. `lib_once.sh`
+   is 30 KB of the cable's 49 by itself: it goes to the pen as one file, and
+   what is added to it from here is watched.
 6. **A finger.** Every hit box of both pages (section 7) in a test, a
    picture from the pen's own Qt (`tools/ui_preview`), and the owner's tap.

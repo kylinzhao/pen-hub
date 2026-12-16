@@ -12,7 +12,7 @@ Item {
 
     width: AppTheme.currentTheme.var_screen_width
     height: AppTheme.currentTheme.var_screen_height
-    property bool slidePopEnabled: true
+    property bool slidePopEnabled: !recorder.shareOn
     property bool hideStockStatusBar: true
 
     property bool busy: false
@@ -75,11 +75,15 @@ Item {
     }
 
     function goBack() {
+        if (recorder.shareOn) {
+            recorder.toggleShare()
+            return
+        }
         PenSettings.pageStack.pop()
     }
 
     function toggle() {
-        if (recorder.busy)
+        if (recorder.busy || recorder.shareOn)
             return
         recorder.busy = true
         recorder.notice = ""
@@ -95,6 +99,20 @@ Item {
                 recorder.notice = "没有成功，请再按一次"
             else
                 recorder.showState(data)
+            recorder.refresh()
+        })
+    }
+
+    function toggleShare() {
+        if (recorder.busy)
+            return
+        recorder.busy = true
+        recorder.call(recorder.shareOn ? "rec-share-off" : "rec-share-on", function(status, data) {
+            recorder.busy = false
+            if (status === 200 && data && data.ok && data.share) {
+                recorder.shareOn = data.share.on === true
+                recorder.shareUrl = data.share.url || ""
+            }
             recorder.refresh()
         })
     }
@@ -256,7 +274,7 @@ Item {
 
         Text {
             anchors.centerIn: parent
-            text: recorder.shareOn ? "关闭传输" : "传到手机"
+            text: "传到手机"
             font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
@@ -266,39 +284,8 @@ Item {
             id: shareArea
             anchors.fill: parent
             enabled: !recorder.busy
-            onClicked: {
-                recorder.busy = true
-                recorder.call(recorder.shareOn ? "rec-share-off" : "rec-share-on", function(status, data) {
-                    recorder.busy = false
-                    recorder.showState(data)
-                    recorder.refresh()
-                })
-            }
+            onClicked: recorder.toggleShare()
         }
-    }
-
-    Text {
-        x: 126
-        y: 106
-        width: parent.width - 134
-        height: 18
-        visible: recorder.shareOn
-        text: "手机浏览器打开"
-        font.pixelSize: 14
-        color: "#8b94c8"
-    }
-
-    Text {
-        x: 126
-        y: 122
-        width: parent.width - 134
-        height: 22
-        visible: recorder.shareOn
-        text: recorder.shareUrl.replace("http://", "")
-        font.pixelSize: 14
-        color: "#ffd35e"
-        elide: Text.ElideRight
-        verticalAlignment: Text.AlignVCenter
     }
 
     Text {
@@ -307,12 +294,19 @@ Item {
         width: parent.width - 134
         height: 44
         verticalAlignment: Text.AlignVCenter
-        visible: !recorder.shareOn
         text: recorder.shareError === "no_wifi" ? "笔没有连 Wi-Fi：先让它连上手机的热点"
               : (recorder.shareError === "no_server" ? "笔上还没有传输功能" : "笔和手机连同一个 Wi-Fi，再点传到手机")
         font.pixelSize: 14
         color: "#fff7df"
         wrapMode: Text.Wrap
+    }
+
+    ShareQrPanel {
+        anchors.fill: parent
+        z: 1
+        visible: recorder.shareOn && recorder.shareUrl !== ""
+        address: visible ? recorder.shareUrl : ""
+        onCloseRequested: recorder.toggleShare()
     }
 
     Timer {

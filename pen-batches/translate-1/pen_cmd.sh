@@ -7,10 +7,12 @@
 #   capture | replay | stop         capture_once.sh (识图朗读)
 #   ask                             ask_once.sh with the typed question
 #   voice-start | voice-ask | voice-memo   voice_once.sh (the pen's microphone)
+#   voices | voices-pick            voices_once.sh (音色; the body of voices-pick is a speaker id)
 #   tr-start | tr-stop                translate_once.sh (对话翻译; the body is "zh>en" or "en>zh")
 #   readaloud                       readaloud_once.sh: newest pushed texts
 #   readaloud-read                  readaloud_once.sh: speak one pushed text
 #   rec-*                           recorder_once.sh (录音笔: start, stop, state, list, delete, share-on, share-off)
+#   lib-*                           lib_once.sh (我的音乐: list, state, play, pause, resume, stop, seek, step, mode, add, delete, share-on, share-off)
 #   stop-tts                        silence the pen
 set -u
 
@@ -21,6 +23,17 @@ WORK=/tmp/vibewand-pen-cmd
 mkdir -p "$WORK" 2>/dev/null
 
 verb="${1:-health}"
+
+# Three starts take the microphone, and the pen's speaker is one: a song ends
+# first (lib_stop.sh). This is before the case, so every branch below is as it
+# was.
+case "$verb" in
+    voice-start|tr-start|rec-start)
+        "$UNIFIED/lib_stop.sh"
+        sleep 0.3
+        ;;
+esac
+
 case "$verb" in
     health)
         printf '{"ok":true}\n'
@@ -40,6 +53,9 @@ case "$verb" in
         [ "$verb" != voice-start ] || { "$UNIFIED/radio_stop.sh" >/dev/null 2>&1; sleep 0.3; }
         exec "$UNIFIED/voice_once.sh" "$verb"
         ;;
+    voices|voices-pick)
+        exec "$UNIFIED/voices_once.sh" "$verb"
+        ;;
     tr-start|tr-stop)
         [ "$verb" != tr-start ] || { "$UNIFIED/radio_stop.sh" >/dev/null 2>&1; sleep 0.3; }
         exec "$UNIFIED/translate_once.sh" "$verb"
@@ -57,6 +73,7 @@ case "$verb" in
         sh "$UNIFIED/stop_speech.sh"
         printf '{"ok":true}\n'
         ;;
+    lib-*) exec "$UNIFIED/lib_once.sh" "$verb" ;;
     octave-*) exec "$UNIFIED/octave_once.sh" "$verb" ;;
     radio-*) exec "$UNIFIED/radio_once.sh" "$verb" ;;
     tuner-*) exec "$UNIFIED/tuner_once.sh" "$verb" ;;

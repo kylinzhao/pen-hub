@@ -1,0 +1,529 @@
+"""我的音乐: the library and the player on the pen (pen-unified/lib_once.sh, lib_play.sh).
+
+The pen is not here, so nothing sounds. What these checks hold instead, on
+this Mac:
+
+- the helper with the real decoder (mpg123), the real text converter
+  (sqlite3) and the real shell it runs under (`LIB_SH`, `/bin/sh` here;
+  `dash` is the closest relative of the pen's busybox ash that this Mac has);
+- the sound through a stub in place of aplay that reads at the pace of sound
+  and counts the bytes, so a chain that is silenced, held or let run shows
+  in what the stub read;
+- MP3s made here with lame, with ID3v2 tags written by hand in the three
+  encodings the helper meets (UTF-8, UTF-16 with a BOM, Latin-1).
+
+What they hold the helper to is docs/research/music.md, sections 3 to 5.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import time
+import wave
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+UNIFIED = ROOT / "pen-unified"
+HELPER = UNIFIED / "lib_once.sh"
+PLAYER = UNIFIED / "lib_play.sh"
+SCRIPTS = [HELPER, PLAYER]
+SH = os.environ.get("LIB_SH", "/bin/sh")
+USB_LIMIT = 49152  # each file: the cable cannot carry more in one piece
+pytestmark = pytest.mark.skipif(
+    not (shutil.which("mpg123") and shutil.which("lame") and shutil.which("sqlite3")),
+    reason="needs mpg123, lame and sqlite3 on this Mac",
+)
+
+STUB_APLAY = """import os, signal, sys, time
+# Stands in for aplay: reads stdin and counts the bytes, and never returns
+# before the sound it read would have lasted. SIGTERM ends it at once, as the
+# pen's killall aplay does. APLAY_LOG gets the byte count.
+args = sys.argv[1:]
+rate = int(args[args.index("-r") + 1]); ch = int(args[args.index("-c") + 1])
+bps = rate * ch * 2
+log = os.environ.get("APLAY_LOG")
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+fd = sys.stdin.fileno()
+got = 0
+t0 = time.monotonic()
+while True:
+    data = os.read(fd, bps // 20)
+    if not data:
+        break
+    got += len(data)
+    if log:
+        with open(log, "w") as fh:
+            fh.write("%d\\n" % got)
+    due = t0 + got / bps
+    wait = due - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+sys.exit(0)
+"""
+
+STUB_FLOCK = """import fcntl, sys
+# Stands in for flock where the Mac has none (the pen has util-linux's).
+try:
+    fcntl.flock(int(sys.argv[-1]), fcntl.LOCK_EX | (fcntl.LOCK_NB if "-n" in sys.argv else 0))
+except BlockingIOError:
+    sys.exit(1)
+"""
+
+
+def tone(
+    path: Path, seconds: int, rate: int = 44100, channels: int = 2, freq: float = 440.0
+) -> None:
+    """A WAV of a sine, for lame."""
+    frames = bytearray()
+    for i in range(rate * seconds):
+        v = int(0.25 * 32767 * math.sin(2 * math.pi * freq * i / rate))
+        frames += struct.pack("<h", v) * channels
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(channels)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(bytes(frames))
+
+
+def syncsafe(n: int) -> bytes:
+    return bytes([(n >> 21) & 0x7F, (n >> 14) & 0x7F, (n >> 7) & 0x7F, n & 0x7F])
+
+
+def id3_text(enc: bytes, text: str) -> bytes:
+    if enc == b"\x03":
+        return b"\x03" + text.encode("utf-8") + b"\x00"
+    if enc == b"\x01":
+        return b"\x01" + b"\xff\xfe" + text.encode("utf-16-le") + b"\x00\x00"
+    if enc == b"\x00":
+        return b"\x00" + text.encode("latin-1") + b"\x00"
+    raise ValueError(enc)
+
+
+def with_tag(mp3: bytes, *frames: tuple[bytes, bytes]) -> bytes:
+    """An ID3v2.3 block in front of the audio: each frame an id and its payload."""
+    body = b"".join(
+        fid + struct.pack(">I", len(payload)) + b"\x00\x00" + payload for fid, payload in frames
+    )
+    return b"ID3" + b"\x03\x00" + b"\x00" + syncsafe(len(body)) + body + mp3
+
+
+def mp3(path: Path, seconds: int, **tone_args) -> bytes:
+    """lame makes the audio; the bytes come back for a tag to be put in front."""
+    wav = path.with_suffix(".wav")
+    tone(wav, seconds, **tone_args)
+    subprocess.run(
+        ["lame", "-b", "128", "--quiet", str(wav), str(path)],
+        check=True,
+        timeout=120,
+        capture_output=True,
+    )
+    return path.read_bytes()
+
+
+@pytest.fixture(scope="session")
+def tools(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The stubs, written once a session and run once before any test uses them."""
+    root = tmp_path_factory.mktemp("libstubs")
+    for name, body in (("aplay", STUB_APLAY), ("flock", STUB_FLOCK)):
+        path = root / name
+        path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
+        path.chmod(0o755)
+        subprocess.run([str(path)], env={}, check=False, timeout=60, capture_output=True)
+    return root
+
+
+@pytest.fixture(scope="session")
+def songs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, bytes]:
+    """MP3s for the tests: 30 s with a UTF-16 tag, 3 s with a UTF-8 one, 3 s mono with a
+    Latin-1 one, and one with no tag at all."""
+    root = tmp_path_factory.mktemp("libsongs")
+    long_raw = mp3(root / "long.mp3", 30)
+    short_raw = mp3(root / "short.mp3", 3)
+    mono_raw = mp3(root / "mono.mp3", 3, rate=22050, channels=1)
+    return {
+        "long": with_tag(
+            long_raw, (b"TIT2", id3_text(b"\x01", "小星星")), (b"TPE1", id3_text(b"\x01", "王雨然"))
+        ),
+        "short": with_tag(
+            short_raw,
+            (b"TIT2", id3_text(b"\x03", "Song One")),
+            (b"TPE1", id3_text(b"\x03", "Singer")),
+        ),
+        "mono": with_tag(
+            mono_raw,
+            (b"TIT2", id3_text(b"\x00", "Frère Jacques")),
+            (b"TPE1", id3_text(b"\x00", "Chanson")),
+        ),
+        "bare": short_raw,
+    }
+
+
+class Pen:
+    """The helper, the folders it writes and the knobs of its stubs."""
+
+    def __init__(self, root: Path, tools: Path) -> None:
+        self.lib = root / "music"
+        (self.lib / "incoming").mkdir(parents=True)
+        self.work = root / "work"
+        self.work.mkdir()
+        self.log = root / "aplay.log"
+        self.env = {
+            "PATH": os.defpath,
+            "WORK": str(self.work),
+            "LIB_DIR": str(self.lib),
+            "MPG": shutil.which("mpg123"),
+            "APLAY": str(tools / "aplay"),
+            "APLAY_LOG": str(self.log),
+            "SQLITE": shutil.which("sqlite3"),
+            "FLOCK": str(tools / "flock"),
+            "SH": SH,
+            "UNIFIED": str(UNIFIED),
+            "RECORDER": "/usr/bin/true",
+            "TICK": "0.2",
+        }
+
+    def run(self, verb: str, body: str = "", *args: str) -> dict:
+        """One call of the helper, as the hook makes it: its one line of JSON."""
+        proc = subprocess.run(
+            [SH, str(HELPER), verb, body, *args],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert proc.stderr == "", f"{verb} said on stderr: {proc.stderr}"
+        assert proc.stdout.count("\n") == 1 and proc.stdout.endswith("\n"), proc.stdout
+        return json.loads(proc.stdout)
+
+    def post(self, verb: str, body: str = "") -> dict:
+        """A verb whose body the hook saved in a file."""
+        (self.work / f"{verb}.in").write_text(body, encoding="utf-8")
+        proc = subprocess.run(
+            [SH, str(HELPER), verb],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert proc.stderr == "", f"{verb} said on stderr: {proc.stderr}"
+        return json.loads(proc.stdout)
+
+    def upload(self, name: str, data: bytes) -> str:
+        """What api/upload leaves: a whole file in incoming/."""
+        (self.lib / "incoming" / f"{name}.mp3").write_bytes(data)
+        return name
+
+    def wait_state(self, want, timeout: float = 5.0) -> dict:
+        until = time.monotonic() + timeout
+        state: dict = {}
+        while time.monotonic() < until:
+            state = self.run("lib-state")
+            if want(state):
+                return state
+            time.sleep(0.1)
+        raise AssertionError(f"the state never became what was wanted: {state}")
+
+    def heard(self) -> int:
+        """The milliseconds of sound the stub read."""
+        return (int(self.log.read_text()) // 176) if self.log.is_file() else 0
+
+    def table(self) -> list[tuple[str, ...]]:
+        path = self.lib / "library.tsv"
+        return (
+            [tuple(line.split("\t")) for line in path.read_text().splitlines()]
+            if path.is_file()
+            else []
+        )
+
+    def count(self, word: str) -> int:
+        """How many processes of this test's chain carry `word` on their command line."""
+        out = subprocess.run(
+            ["ps", "-axo", "command="], capture_output=True, text=True, timeout=10
+        ).stdout
+        return sum(
+            1
+            for line in out.splitlines()
+            if word in line and "ps -axo" not in line and str(self.lib) in line
+        )
+
+
+@pytest.fixture
+def pen(tmp_path: Path, tools: Path) -> Pen:
+    return Pen(tmp_path, tools)
+
+
+def test_the_scripts_are_posix_and_small_enough_for_the_cable():
+    for script in SCRIPTS:
+        assert script.stat().st_size < USB_LIMIT, script
+        subprocess.run([SH, "-n", str(script)], check=True, timeout=10, capture_output=True)
+        if shutil.which("dash"):
+            subprocess.run(["dash", "-n", str(script)], check=True, timeout=10, capture_output=True)
+
+
+def test_no_awk_program_joins_a_name_to_a_bracket():
+    """The pen's awk is busybox's, and it reads `out (x)` as a call of a function
+    `out` (measured on the pen, 2026-12-16: “Call to undefined function”); the
+    Mac's awk joins the two. A name that is a bare word, with a space or an
+    equals sign before it and a bracket after, is such a call unless awk knows
+    the name: so no awk program in the two scripts has one that is not a
+    built-in. Checked on the text, as `sh -n` is."""
+    builtins = {
+        "length",
+        "substr",
+        "index",
+        "split",
+        "gsub",
+        "sub",
+        "match",
+        "sprintf",
+        "sin",
+        "cos",
+        "atan2",
+        "exp",
+        "log",
+        "sqrt",
+        "int",
+        "rand",
+        "srand",
+        "tolower",
+        "toupper",
+        "system",
+        "close",
+        "getline",
+    }
+    # awk's own words, and the two SQL functions the ID3 reader calls inside a string
+    keywords = {"if", "for", "while", "do", "else", "cast", "char"}
+    for script in SCRIPTS:
+        # comments are prose, where a word before a bracket is English
+        code = "\n".join(
+            line.split("#", 1)[0] for line in script.read_text(encoding="utf-8").splitlines()
+        )
+        called = {n for n in re.findall(r"(?<![\w$.])([a-z_][a-z0-9_]*)\s*\(", code)}
+        defined = set(re.findall(r"^([a-z_][a-z0-9_]*)\(\)\s*[{(]", code, re.M))
+        defined |= set(re.findall(r"function\s+([a-z_][a-z0-9_]*)\s*\(", code))
+        assert called <= builtins | keywords | defined, (
+            script.name,
+            sorted(called - builtins - keywords - defined),
+        )
+
+
+def test_a_file_with_no_answer_is_an_unknown_verb(pen: Pen):
+    assert pen.run("lib-nothing") == {"ok": False, "error": "bad_verb"}
+
+
+def test_an_uploaded_track_is_filed_with_its_tag_and_the_list_shows_it(
+    pen: Pen, songs: dict[str, bytes]
+):
+    pen.upload("aaaabbbb", songs["long"])
+    answer = pen.run("lib-add", "aaaabbbb")
+    assert answer["ok"] and answer["title"] == "小星星" and answer["artist"] == "王雨然", answer
+    assert answer["dur"] == 30
+    first = answer["id"]
+    assert first.startswith("m") and len(first) == 16
+    pen.upload("ccccdddd", songs["short"])
+    pen.upload("eeeefaaa", songs["mono"])
+    pen.upload("ffffaaaa", songs["bare"])
+    time.sleep(1.1)  # an id is a second, and is only used once
+    second = pen.run("lib-add", "ccccdddd")["id"]
+    third = pen.run("lib-add", "eeeefaaa")["id"]
+    fourth = pen.run("lib-add", "ffffaaaa")["id"]
+    assert len({first, second, third, fourth}) == 4
+    listed = pen.run("lib-list", "1")
+    assert [t["id"] for t in listed["tracks"]] == [first, second, third, fourth], listed
+    assert [t["n"] for t in listed["tracks"]] == [1, 2, 3, 4]
+    assert [t["title"] for t in listed["tracks"]] == [
+        "小星星",
+        "Song One",
+        "Frère Jacques",
+        "ffffaaaa",
+    ]
+    assert listed["count"] == 4 and listed["mode"] == "list" and listed["free"] > 0
+    assert listed["tracks"][2]["dur"] == 3
+    assert (pen.lib / f"{third}.mp3").is_file()
+    assert not any((pen.lib / "incoming").iterdir()), "the parts are gone once filed"
+
+
+def test_a_page_of_the_list_is_twenty_and_the_rest_comes_on_the_next(
+    pen: Pen, songs: dict[str, bytes]
+):
+    ids = []
+    for k in range(21):
+        name = f"part{k:02d}aa"
+        pen.upload(name, songs["short"])
+        ids.append(pen.run("lib-add", name)["id"])
+        time.sleep(1.05)
+    page = pen.run("lib-list", "1")
+    assert page["count"] == 21 and len(page["tracks"]) == 20
+    assert pen.run("lib-list", "21")["tracks"][0]["id"] == ids[20]
+
+
+def test_something_that_is_not_mp3_is_refused_and_gone(pen: Pen):
+    (pen.lib / "incoming" / "nopeabcd.mp3").write_bytes(b"this is not an mp3")
+    assert pen.run("lib-add", "nopeabcd") == {"ok": False, "error": "not_mp3"}
+    assert not (pen.lib / "incoming" / "nopeabcd.mp3").exists()
+    assert pen.run("lib-add", "zzzzzzzz") == {"ok": False, "error": "no_such_part"}
+    assert pen.run("lib-add", "../etc/passwd") == {"ok": False, "error": "bad_id"}
+
+
+def test_play_reads_the_place_and_silence_keeps_it(pen: Pen, songs: dict[str, bytes]):
+    pen.upload("aaaabbbb", songs["long"])
+    track = pen.run("lib-add", "aaaabbbb")["id"]
+    answer = pen.run("lib-play", track)
+    assert answer["ok"] and answer["phase"] == "playing" and answer["pos"] == 0, answer
+    state = pen.wait_state(lambda s: s["phase"] == "playing" and s["pos"] > 20)
+    assert state["id"] == track and state["total"] == 1150, state
+    again = pen.run("lib-play", track)
+    assert again == {"ok": True, "id": track, "changed": False}, again
+    # the pen's silence: stop_speech.sh ends every aplay
+    play_pid = int((pen.work / "player-play.pid").read_text())
+    os.kill(play_pid, 15)
+    state = pen.wait_state(lambda s: s["phase"] == "stopped")
+    place = state["pos"]
+    assert 0 < place < 1150
+    prefs = json.loads((pen.lib / "prefs.json").read_text())
+    assert prefs["pos"][track] == place, prefs
+    # a tap goes on from there
+    answer = pen.run("lib-play", track)
+    assert answer["pos"] == place, answer
+    state = pen.wait_state(lambda s: s["phase"] == "playing" and s["pos"] >= place)
+    assert json.loads((pen.lib / "prefs.json").read_text())["pos"] == {}, "the place is used up"
+    pen.run("lib-stop")
+
+
+def test_pause_holds_the_sound_and_resume_lets_it_go(pen: Pen, songs: dict[str, bytes]):
+    pen.upload("aaaabbbb", songs["long"])
+    track = pen.run("lib-add", "aaaabbbb")["id"]
+    pen.run("lib-play", track)
+    pen.wait_state(lambda s: s["phase"] == "playing" and s["pos"] > 10)
+    assert pen.run("lib-pause") == {"ok": True, "phase": "paused"}
+    pen.wait_state(lambda s: s["phase"] == "paused")
+    time.sleep(0.6)
+    a = pen.heard()
+    time.sleep(0.6)
+    b = pen.heard()
+    assert b - a < 150, f"the sound went on while paused: {b - a} ms"
+    assert pen.run("lib-pause") == {"ok": False, "error": "not_playing"}
+    assert pen.run("lib-resume") == {"ok": True, "phase": "playing"}
+    pen.wait_state(lambda s: s["phase"] == "playing" and s["pos"] > 30)
+    time.sleep(0.7)
+    assert pen.heard() - b > 300, "the sound did not go on"
+    pen.run("lib-stop")
+
+
+def test_stop_by_hand_forgets_the_place_and_ends_everything(pen: Pen, songs: dict[str, bytes]):
+    pen.upload("aaaabbbb", songs["long"])
+    track = pen.run("lib-add", "aaaabbbb")["id"]
+    pen.run("lib-play", track)
+    pen.wait_state(lambda s: s["phase"] == "playing" and s["pos"] > 10)
+    assert pen.run("lib-stop") == {"ok": True, "phase": "idle"}
+    assert pen.run("lib-state")["phase"] == "idle"
+    assert json.loads((pen.lib / "prefs.json").read_text())["pos"] == {}
+    time.sleep(0.5)
+    assert pen.count("mpg123") == 0 and pen.count("bin/aplay") == 0, (
+        "something of the chain is left"
+    )
+    assert not (pen.work / "player.pid").exists()
+
+
+def test_seek_moves_ten_seconds_and_the_step_follows_the_mode(pen: Pen, songs: dict[str, bytes]):
+    for name, song in (("aaaabbbb", "long"), ("ccccdddd", "short"), ("eeeefaaa", "mono")):
+        pen.upload(name, songs[song])
+        pen.run("lib-add", name)
+        time.sleep(1.05)
+    first, second, third = [t["id"] for t in pen.run("lib-list", "1")["tracks"]]
+    pen.run("lib-play", first)
+    before = pen.wait_state(lambda s: s["phase"] == "playing" and s["pos"] > 5)
+    answer = pen.run("lib-seek", "+10")
+    # ten seconds is 38.28 frames a second at 44.1 kHz: the place it started from plus that
+    assert answer["pos"] - before["pos"] == pytest.approx(383, abs=30), (answer, before)
+    pen.wait_state(lambda s: s["phase"] == "playing" and s["pos"] >= answer["pos"])
+    answer = pen.run("lib-seek", "-10")
+    assert 0 <= answer["pos"] <= 40, answer  # back to near where the first seek started
+    pen.run("lib-mode", "list")
+    assert pen.run("lib-step", "+1")["id"] == second
+    pen.wait_state(lambda s: s["phase"] in ("playing", "idle") and s["id"] == second)
+    assert pen.run("lib-seek", "ten") == {"ok": False, "error": "bad_seek"}
+    assert pen.run("lib-step", "+2") == {"ok": False, "error": "bad_step"}
+    pen.run("lib-mode", "shuffle")
+    picks = {pen.run("lib-step", "+1")["id"] for _ in range(12)}
+    assert first in picks and second in picks and third in picks, picks
+    last = pen.run("lib-state")["id"]
+    pen.run("lib-stop")
+    assert pen.run("lib-seek", "+10") == {"ok": False, "error": "not_playing"}
+    # with nothing on, 下一首 goes on in the list from where it stopped: after the last
+    pen.run("lib-mode", "list")
+    answer = pen.run("lib-step", "+1")
+    order = [first, second, third]
+    after = order[(order.index(last) + 1) % 3]
+    assert answer["ok"] and answer["id"] == after and answer["pos"] == 0, (answer, last)
+    pen.wait_state(lambda s: s["phase"] == "playing")
+    pen.run("lib-stop")
+
+
+def test_the_one_that_plays_is_not_deleted_and_the_others_go(pen: Pen, songs: dict[str, bytes]):
+    for name, song in (("aaaabbbb", "long"), ("ccccdddd", "short")):
+        pen.upload(name, songs[song])
+        pen.run("lib-add", name)
+        time.sleep(1.05)
+    first, second = [t["id"] for t in pen.run("lib-list", "1")["tracks"]]
+    pen.run("lib-play", first)
+    pen.wait_state(lambda s: s["phase"] == "playing")
+    assert pen.run("lib-delete", first) == {"ok": False, "error": "playing", "id": first}
+    assert pen.run("lib-delete", second)["ok"] is True
+    assert not (pen.lib / f"{second}.mp3").exists()
+    assert [t[0] for t in pen.table()] == [first]
+    assert pen.run("lib-list", "1")["count"] == 1
+    pen.run("lib-stop")
+    assert pen.run("lib-delete", second) == {"ok": False, "error": "no_such_track"}
+    assert pen.run("lib-delete", "../x") == {"ok": False, "error": "bad_id"}
+
+
+def test_the_modes_are_kept_and_a_wrong_one_is_refused(pen: Pen):
+    assert pen.run("lib-mode", "shuffle") == {"ok": True, "mode": "shuffle"}
+    assert pen.run("lib-list", "1")["mode"] == "shuffle"
+    assert pen.run("lib-mode", "wrong") == {"ok": False, "error": "bad_mode"}
+    assert pen.run("lib-list", "1")["mode"] == "shuffle"
+
+
+def test_a_whole_part_left_in_incoming_is_adopted_and_a_part_is_not_touched(
+    pen: Pen, songs: dict[str, bytes]
+):
+    """The hook was down when a part arrived: the next lib-list files it. A
+    .part (api/upload's name for a body still coming) is not a track and is
+    left alone, as is anything not named the way a part or a track is."""
+    pen.upload("aaaabbbb", songs["short"])
+    listed = pen.run("lib-list", "1")
+    assert listed["count"] == 1 and listed["tracks"][0]["title"] == "Song One"
+    assert not (pen.lib / "incoming" / "aaaabbbb.mp3").exists()
+    (pen.lib / "incoming" / "bbbbaaaa.part").write_bytes(songs["long"][:5000])
+    (pen.lib / "incoming" / "my song.mp3").write_bytes(songs["long"])
+    (pen.lib / "incoming" / "nopeabcd.mp3").write_bytes(b"this is not an mp3")
+    pen.run("lib-list", "1")
+    assert pen.run("lib-list", "1")["count"] == 1
+    assert (pen.lib / "incoming" / "bbbbaaaa.part").exists()
+    assert (pen.lib / "incoming" / "my song.mp3").exists(), "not ours to judge: left alone"
+    assert not (pen.lib / "incoming" / "nopeabcd.mp3").exists(), "not an MP3: gone"
+
+
+def test_the_hook_file_carries_the_body(pen: Pen, songs: dict[str, bytes]):
+    pen.upload("aaaabbbb", songs["short"])
+    track = pen.post("lib-add", "aaaabbbb")["id"]
+    assert pen.post("lib-play", track)["ok"] is True
+    pen.wait_state(lambda s: s["phase"] == "playing")
+    pen.post("lib-stop")
+    assert pen.run("lib-state")["phase"] == "idle"
+
+
+def test_nothing_is_left_running_after_each_test(pen: Pen):
+    assert pen.count("mpg123") == 0 and pen.count("bin/aplay") == 0
