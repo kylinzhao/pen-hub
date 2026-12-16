@@ -15,7 +15,7 @@ hotspot is opened is the owner's (§5).
 | The programs | `hostapd` 2.6 with nl80211 (and `hostapd_cli`), `dnsmasq` 2.78, `wpa_supplicant` 2.6, `wpa_cli`, `iw`, `iwconfig`, `iptables`, `start-stop-daemon`, `killall`, `pidof`. BusyBox 1.27.2 has `udhcpc` and `dnsd`, and neither `udhcpd` nor `httpd`. `ip` is BusyBox's: `addr add`, `del`, `show`, `flush`, `route`, `link set`. |
 | What shipped for it | `/etc/hostapd.conf`: `wlan0`, ssid `test`, channel 1, no password. `/etc/dnsmasq.conf` (and a copy in `/userdata/bin/`): the pen at `10.201.126.1`, addresses `10.201.126.50` to `150`. Both are buildroot's default files: only `/etc/init.d/S80dnsmasq` refers to them, no script starts hostapd, and no dnsmasq was running at 15:57. |
 | How the pen joins a Wi‑Fi | `/userdata/system/dicpen`, lines 50 to 92: one `wpa_supplicant` (nl80211) and then `udhcpc -i wlan0 -b -q` or `dhcpcd wlan0`, once at boot, with retries. There is no watchdog that starts them again. At 15:57 the pen ran `wpa_supplicant -B -i wlan0 -c /data/cfg/wpa_supplicant.conf -d` and `dhcpcd wlan0 -AL -t 0` on the SSID `test1` at `192.168.118.137`: not the words of the boot script, so something else had started them. The helper therefore writes down what runs, instead of repeating a script (§2). |
-| What there is to read | Two recordings in `/userdata/vibewand/recordings/` with their `index.tsv`, and `sharehttpd` with `share-index.html` in `/userdata/vibewand/unified/`. No memo is on the pen: a memo goes to the hub as text (`data/memos.jsonl`), and away from home the pen says it cannot be saved. A memo kept on the pen is the work of the branch `feat/offline-memos`. |
+| What there is to read | The recordings in `/userdata/vibewand/recordings/` with their `index.tsv`, and since the trunk's `007dd6c` the voice memos the pen keeps (`/userdata/vibewand/memos`, `memo_once.sh`), filed in the same table. `sharehttpd` with `share-index.html` in `/userdata/vibewand/unified/` serves both. At 15:57 the pen held two recordings and no memo. |
 | `ps` | Without `-e` it shows only the adb shell's own processes. `ps -e` shows the pen's. |
 
 ## 2. What was built before the test (branch `poteto/hotspot`)
@@ -46,8 +46,10 @@ hotspot is opened is the owner's (§5).
   file: a dnsmasq of somebody else's is left alone.
 - **The page.** On `RecorderPage.qml`, 传到手机 asks for `ap-on` where the pen
   has no Wi‑Fi (where the page used to say "先让它连上手机的热点"), and for the
-  share server on the pen's Wi‑Fi everywhere else. With the hotspot on, the page
-  shows its name, its password and the address, in three lines of 14 px.
+  share server on the pen's Wi‑Fi everywhere else, with the QR panel of the
+  trunk (`share-qr-1`) on top of it. With the hotspot on there is no QR panel:
+  the page shows the hotspot's name, its password and the address, in three
+  lines of 14 px, and the button says 关闭热点.
 - **The tests**, `tests/test_hotspot.py`: the helper under `sh` on the Mac with
   every tool a stub (hostapd and dnsmasq are sleeps that write their command
   line the way a process shows it in `/proc`), the recorder's helper for real
@@ -120,5 +122,7 @@ is on flash, and the boot script starts the Wi‑Fi as at every start.
    the pen joins it. If the pen's own hotspot is the way, RA3 reads: the pen
    opens the hotspot, the phone joins it, the phone's browser opens the address
    the pen shows.
-3. **Memos through the hotspot** wait for a memo to be on the pen at all
-   (`feat/offline-memos`), and for the share page to list them.
+3. **Memos through the hotspot** need nothing more: the memos the pen keeps are
+   filed in the recorder's table and served by the same share page, which
+   labels them 语音速记. What the page does not do yet is a code the phone can
+   scan to join the hotspot: the name and the password are typed (§2).
