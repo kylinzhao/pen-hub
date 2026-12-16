@@ -23,10 +23,13 @@
 #   dict-close                    {"sid"}: the score page was left: session.json goes
 #   sync                          the worker dict-sync starts; no page calls it
 #
-# The body of a call is in $WORK/<verb>.in, where the hook puts it. A verb that
-# needs a body and finds it missing, not JSON, or without the fields it names (a
-# mode that is not en or zh, a gap that is not 10, 15 or 20) answers
-# {"ok":false,"error":"no_body"} and does nothing.
+# The body of a call is in $WORK/<verb>.in, where the hook puts it, and it is
+# taken once: the file is moved away before the verb reads it, so a request that
+# comes with no body (the hook leaves the last file where it is) never repeats
+# the one before. A verb that needs a body and finds it missing, not JSON, or
+# without the fields it names (a mode that is not en or zh, a gap that is not
+# 10, 15 or 20) answers {"ok":false,"error":"no_body","frame":…} and does
+# nothing: an error carries the frame of the round in place, or null.
 #
 # Every verb on a round answers the frame, the whole of what the page may show:
 # {"ok":true,"sid","phase","paused","round","pos","count","of","mode","gap",
@@ -44,8 +47,9 @@
 #                            the stock database
 #   gen/<n>/dict.tsv         what the factory dictionary said of a word, asked by its
 #                            folded (lower-cased) text: text, headword, short (the short
-#                            meaning) and first (the first sense); a word the dictionary
-#                            does not know has no headword, and is never dictated
+#                            meaning), first (the first sense) and spelled (the spelling
+#                            it was answered for); a word the dictionary does not know
+#                            has no headword, and is never dictated
 #   gen/<n>/books.tsv, gen/<n>/books/<id>.tsv   the index and each book
 #   results.jsonl, results.cursor, results-bad.jsonl   the marks, how many lines the hub
 #                            took, and the lines it refused
@@ -101,7 +105,9 @@ case "$NOW" in
 esac
 
 answer() { printf '%s\n' "$1"; exit 0; }
-fail() { printf '{"ok":false,"error":"%s"}\n' "$1"; exit 0; }
+# fail <error>: the error and the frame of the round in place, or null, so that a
+# page is never left without what it may show
+fail() { printf '{"ok":false,"error":"%s","frame":%s}\n' "$1" "$(frame_or_null)"; exit 0; }
 no_body() { fail no_body; }
 
 # jsql <sql...>: sqlite3 over an empty database. A query that cannot be made prints nothing.
@@ -112,19 +118,30 @@ digits() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
 # tf <0|1>: JSON true or false
 tf() { [ "$1" = 1 ] && printf 'true' || printf 'false'; }
 
-# clean <expression>: a field as it goes into a tab-separated file: no tab, no line
-# break, no leading quote
+# clean <expression>: a field as it goes into a tab-separated file: no tab, no
+# line break, and no quote at its start. .import takes a leading quote, double
+# or single, as the start of a quoted field and reads on to the end of the
+# file: one meaning saved as "猫 made a book of 201 rows into one row (SQLite
+# 3.21 and 3.53, 2026-12-17).
 clean() {
-    printf '%s' "ltrim(replace(replace(replace(trim($1), char(9), ' '), char(10), ' '), char(13), ' '), '''')"
+    printf '%s' "ltrim(replace(replace(replace(trim($1), char(9), ' '), char(10), ' '), char(13), ' '), '\"''')"
 }
 
-# RLINES: the marks of results.jsonl, one JSON object a line, as the array json_each reads
-RLINES="json_each('[' || replace(rtrim(coalesce(cast(readfile('$RESULTS') as text), ''), char(10) || ' '), char(10), ',') || ']')"
+# results_imports: results.jsonl as table raw(line), a physical line a row, so
+# that a line's number n is its rowid minus 1, as the cursor counts them: every
+# line counts, a blank one too, with or without a newline at the end (measured
+# on SQLite 3.21 and 3.53). ISMARK says of a row whether it is a whole mark, a
+# JSON object with a text id. Any other line, a torn one written as the pen
+# died, is left alone by every count and is sent to no hub.
+ISMARK="case when json_valid(raw.line) then json_type(raw.line) = 'object' and typeof(json_extract(raw.line, '\$.id')) = 'text' and json_extract(raw.line, '\$.id') <> '' else 0 end"
+results_imports() {
+    printf '.mode tabs\ncreate table raw(line);\n.import %s raw\n' "$(there "$DICT_DIR" results.jsonl)"
+}
 
 # LOOKED: the tables the pick and the counts share, so they cannot disagree. one is
 # every looked-up word once, the hub's and the pen's: a word in both is one row with
 # the later time, that row's spelling and its detail. wr is each word's latest mark,
-# and top its place in results.jsonl.
+# and top its place in results.jsonl (raw, a line a row: results_imports).
 LOOKED="looked as (
     select 0 as src, lower(trim(coalesce(text, ''))) as k, coalesce(text, '') as text,
            replace(substr(coalesce(last_seen, ''), 1, 19), 'T', ' ') as seen, trim(coalesce(detail, '')) as detail
@@ -135,7 +152,7 @@ LOOKED="looked as (
     from local),
 one as (select k, text, seen, detail from (
     select k, text, seen, detail, max(seen || case src when 0 then '1' else '0' end) as top from looked group by k)),
-marks as (select cast(key as integer) as n, json_extract(value, '\$.text') as text, json_extract(value, '\$.ok') as ok from $RLINES),
+marks as (select raw.rowid - 1 as n, json_extract(raw.line, '\$.text') as text, json_extract(raw.line, '\$.ok') as ok from raw where $ISMARK),
 wr as (select k, text, ok, top from (
     select lower(coalesce(text, '')) as k, text, ok, max(n) as top from marks group by lower(coalesce(text, ''))))"
 
@@ -273,16 +290,16 @@ create table words(text, last_seen, times, detail);
 .import %s words
 create table local(text, last_seen, times, detail);
 .import %s local
-create table dict(text, headword, short, first);
+create table dict(text, headword, short, first, spelled);
 .import %s dict
 ' "$(there "$1" words.tsv)" "$(there "$1" local.tsv)" "$(there "$1" dict.tsv)"
 }
 
-# book_imports <dir>: each book under <dir>/books as a table of its own, named in
-# bw's select with its id beside its words, and in btexts' with its words alone
+# book_imports <dir>: every book under <dir>/books as rows of one table,
+# bookwords(bid, text, hint), its id beside its words. One table and not a union of selects:
+# SQLite takes at most 500 terms in a compound select, and a union is a term a book.
 book_imports() {
-    bw="select null as bid, null as text where 0"
-    btexts="select null as text where 0"
+    printf 'create table bookwords(bid, text, hint);\n'
     for f in "$1"/books/*.tsv; do
         [ -f "$f" ] || continue
         bid=${f##*/}
@@ -291,10 +308,7 @@ book_imports() {
             wb-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
             *) continue ;;
         esac
-        tab="b_$(printf '%s' "$bid" | tr -d '-')"
-        printf 'create table %s(text, hint);\n.import %s %s\n' "$tab" "$f" "$tab"
-        bw="$bw union select '$bid', text from $tab"
-        btexts="$btexts union select text from $tab"
+        printf "create temp table one(text, hint);\n.import %s one\ninsert into bookwords select '%s', text, hint from one;\ndrop table one;\n" "$f" "$bid"
     done
 }
 
@@ -355,6 +369,7 @@ do_open() {
     bookfile=/dev/null
     if [ -n "$book" ] && [ -f "$G/books/$book.tsv" ]; then bookfile="$G/books/$book.tsv"; fi
     { base_imports "$G"
+      results_imports
       printf 'create table book(text, hint);\n.import %s book\n' "$bookfile"
       printf '%s\n' ".mode list
 with recursive
@@ -425,6 +440,7 @@ do_next() {
     asks reading sid pos
     set -- $re
     [ "${2#:}" = "$pos" ] || stale_answer
+    [ "$paused" = 0 ] || stale_answer
     if [ "$pos" -lt $((count - 1)) ]; then
         save "update s set j = json_set(j, '\$.words[$pos].read', json('true'), '\$.pos', $((pos + 1)))"
     else
@@ -439,6 +455,7 @@ do_say() {
     asks reading sid pos
     set -- $re
     [ "${2#:}" = "$pos" ] || stale_answer
+    [ "$paused" = 0 ] || stale_answer
     out=$(frame 0)
     # In an English round the page's own ttsManager speaks, and stop_speech.sh
     # would cut that too: nothing is touched.
@@ -454,6 +471,7 @@ do_hint() {
     asks reading sid pos
     set -- $re
     [ "${2#:}" = "$pos" ] || stale_answer
+    [ "$paused" = 0 ] || stale_answer
     save "update s set j = json_set(j, '\$.words[$pos].hinted', json('true'))"
     answer "$(frame 0)"
 }
@@ -481,15 +499,28 @@ do_end() {
 
 # keep_marks: the marks of the round go to results.jsonl, one line a word. of is
 # how many words the round held, so a round ended early is shown as what it was.
+# A mark is written once: one whose id the file has already is not written again,
+# so a round the pen left between this write and the session's update is not
+# published twice, and an answer revised after that tells the hub no second
+# thing. The file ends with a newline before anything is added, so that a line
+# torn as the pen died takes no next line into itself.
 keep_marks() {
-    "$SQLITE3" -bail :memory: "$(load)" "select json_object('id', json_extract(s.j, '\$.sid') || '-' || json_extract(s.j, '\$.round') || '-' || (w.key + 1),
-        'at', coalesce(json_extract(w.value, '\$.at'), '$("$DATE" '+%Y-%m-%dT%H:%M:%S')'),
-        'source', json_extract(s.j, '\$.source'), 'scope', json_extract(s.j, '\$.scope'),
-        'mode', json_extract(s.j, '\$.mode'), 'gap', json_extract(s.j, '\$.gap'), 'round', json_extract(s.j, '\$.round'), 'of', $count,
-        'hint', json(case when json_extract(w.value, '\$.hinted') then 'true' else 'false' end),
-        'text', coalesce(nullif(json_extract(w.value, '\$.head'), ''), json_extract(w.value, '\$.text'), ''),
-        'ok', json(case when json_extract(w.value, '\$.ok') = 1 then 'true' else 'false' end))
-        from s, json_each(s.j, '\$.words') w where json_extract(w.value, '\$.ok') is not null order by w.key" >>"$RESULTS" 2>/dev/null || fail no_disk
+    [ -f "$RESULTS" ] && [ -n "$(tail -c 1 "$RESULTS" 2>/dev/null)" ] && printf '\n' >>"$RESULTS" 2>/dev/null
+    { printf '%s\n' "$(load)"
+      printf '.mode tabs\ncreate table raw(line);\n.import %s raw\n.mode list\n' "$(there "$DICT_DIR" results.jsonl)"
+      printf '%s\n' "with m as (select w.key as k, w.value as v,
+        json_extract(s.j, '\$.sid') || '-' || json_extract(s.j, '\$.round') || '-' || (w.key + 1) as id from s, json_each(s.j, '\$.words') w)
+select json_object('id', m.id,
+        'at', coalesce(json_extract(m.v, '\$.at'), '$("$DATE" '+%Y-%m-%dT%H:%M:%S')'),
+        'source', json_extract((select j from s), '\$.source'), 'scope', json_extract((select j from s), '\$.scope'),
+        'mode', json_extract((select j from s), '\$.mode'), 'gap', json_extract((select j from s), '\$.gap'), 'round', json_extract((select j from s), '\$.round'), 'of', $count,
+        'hint', json(case when json_extract(m.v, '\$.hinted') then 'true' else 'false' end),
+        'text', coalesce(nullif(json_extract(m.v, '\$.head'), ''), json_extract(m.v, '\$.text'), ''),
+        'ok', json(case when json_extract(m.v, '\$.ok') = 1 then 'true' else 'false' end))
+        from m where json_extract(m.v, '\$.ok') is not null
+          and not exists (select 1 from raw where case when json_valid(raw.line) then json_extract(raw.line, '\$.id') end = m.id)
+        order by m.k"
+    } | "$SQLITE3" -bail :memory: >>"$RESULTS" 2>/dev/null || fail no_disk
 }
 
 do_mark() {
@@ -544,7 +575,9 @@ do_leave() {
 }
 
 do_close() {
-    asks reading marking done sid
+    # The score page's way out alone: a round heard again keeps the sid, and a
+    # close that comes late after 错的再听一遍 must not take that round.
+    asks done sid
     out=$(frame 0)
     hush
     rm -f "$SESSION"
@@ -577,6 +610,7 @@ do_sources() {
     # from its own results.
     { base_imports "$dir"
       book_imports "$dir"
+      results_imports
       printf '%s\n' "$(load)"
       printf '.mode tabs
 create table books(id, name, updated, count);
@@ -587,7 +621,7 @@ create table books(id, name, updated, count);
 $LOOKED,
 known as (select o.k as k, o.seen as seen from one o join dict d on d.text = o.k where d.headword <> ''),
 tot as (select count(*) as n from known),
-bw as ($bw)
+bw as (select bid, text from bookwords)
 select json_object(
     'ok', json('true'),
     'mode', (select case when json_valid(t) then coalesce(nullif(json_extract(t, '\$.mode'), ''), 'en') else 'en' end
@@ -646,6 +680,10 @@ plan_says() {
     rm -f "$PCM"
     esc=$(printf '%s' "$1" | sed "s/'/''/g")
     "$SQLITE3" :memory: "select json_object('req_params', json_object('text', '$esc', 'speaker', '$speaker', 'audio_params', json_object('format', 'pcm', 'sample_rate', 16000, 'channel', 1, 'bits', 16)))" >"$REQ" 2>/dev/null || return 1
+    # Asked again here, the last moment before the sound: the counter may have
+    # moved while the request was made, and a word of the slot before must not
+    # begin in the slot after it, nor after a 暂停.
+    still || return 1
     "$CURL" -4 -sN --connect-timeout 2 --speed-limit 1 --speed-time 3 -m 12 -X POST "$PLAN_TTS_URL" \
         -H "X-Api-Key: $ARK_PLAN_API_KEY" -H "X-Api-Resource-Id: seed-tts-2.0" -H "Content-Type: application/json" \
         --data-binary @"$REQ" 2>/dev/null </dev/null \
@@ -743,38 +781,88 @@ carry() { ln "$1" "$2" 2>/dev/null || cp -f "$1" "$2" 2>/dev/null; }
 # use_generation: the new generation is the one in use. That one rename is the
 # moment. Two generations stay, the one in use and the one before it, which a
 # reader that took CURRENT a moment ago is still reading; the rest go.
-use_generation() {
+# Under the session's lock, which every reader holds while it imports the files
+# of the generation it took: so a reader never loses its generation to this.
+use_generation() (
+    "$FLOCK" -x 9 || return 1
     echo "$new" >"$DICT_DIR/CURRENT.tmp" 2>/dev/null && mv -f "$DICT_DIR/CURRENT.tmp" "$DICT_DIR/CURRENT" 2>/dev/null || return 1
     for d in "$DICT_DIR"/gen/*; do
         m=${d##*/}
         if digits "$m" && [ "$m" -lt "$old" ]; then rm -rf "$d" 2>/dev/null; fi
     done
-}
+) 9>>"$DICT_DIR/session.lock"
 
 # ask_dict: every text of the new generation that dict.tsv has not answered yet is
 # asked of the factory dictionary in one scan, once a sync; with nothing new there
-# is no scan. Measured on the pen with the stock app running (2026-12-16, 22:35):
-# the scan takes 1 s for 500 words. It reads the index on text alone; the content
-# of the rows it finds is read after that, by rowid. Of the heads that fold alike,
-# the one shown is the word's own spelling, else the one in lower case, else the
-# first: monday is Monday, and polish stays polish beside Polish.
+# is no scan, and the dictionary is not even opened. Measured on the pen with the
+# stock app running (2026-12-16, 22:35): the scan takes 1 s for 500 words. It
+# reads the index on text alone; the content of the rows it finds is read after
+# that, by rowid. Of the heads that fold alike, the one shown is the word's own
+# spelling, else the one in lower case, else the first: monday is Monday, and
+# polish stays polish beside Polish. spelled is the spelling a fold was answered
+# for: the newest the pen has seen of it, in the hub's list or its own.
+# A fold is answered again when its newest spelling is not the one it was
+# answered for and the dictionary has that spelling for a head of its own:
+# polish was dictated, Polish was scanned, and from this sync the word is
+# Polish, 波兰的 (2026-12-17). That is one indexed lookup a word, and no scan.
 ask_dict() {
     ask="$WORK/dict-ask.$$"
+    spell="$WORK/dict-spell.$$"
+    # What is new: a fold dict.tsv has not, with the spelling it was seen with last.
     { base_imports "$N"
       book_imports "$N"
+      results_imports
       printf '%s\n' ".mode list
 create table asked(f, s);
+with $LOOKED
 insert into asked
-    select distinct f, s from (
+    select distinct t.f, coalesce((select o.text from one o where o.k = t.f), t.s) from (
         select lower(trim(coalesce(text, ''))) as f, trim(coalesce(text, '')) as s from words
         union select lower(trim(coalesce(text, ''))), trim(coalesce(text, '')) from local
-        union select lower(trim(coalesce(text, ''))), trim(coalesce(text, '')) from ($btexts))
-    where f <> '' and f not in (select text from dict);
+        union select lower(trim(coalesce(text, ''))), trim(coalesce(text, '')) from bookwords) t
+    where t.f <> '' and t.f not in (select text from dict);
 select f || char(9) || s from asked order by f, s;"
     } | "$SQLITE3" -bail :memory: >"$ask" 2>/dev/null || { rm -f "$ask"; return 1; }
-    [ -s "$ask" ] || { rm -f "$ask"; return 0; }
+    # What is seen under a new spelling: answered for one, seen last as another.
+    { base_imports "$N"
+      book_imports "$N"
+      results_imports
+      printf '%s\n' ".mode list
+with $LOOKED
+select o.k || char(9) || o.text from one o join dict d on d.text = o.k where d.spelled is not o.text order by o.k;"
+    } | "$SQLITE3" -bail :memory: >"$spell" 2>/dev/null || { rm -f "$ask" "$spell"; return 1; }
+    if [ ! -s "$ask" ] && [ ! -s "$spell" ]; then
+        rm -f "$ask" "$spell"
+        return 0
+    fi
     short=$(clean "coalesce(json_extract(d.content, '\$[0].first_interpretation'), '')")
     first=$(clean "coalesce((select v.value from json_each(d.content, '\$[0].usual') u, json_each(u.value, '\$.values') v where typeof(v.value) = 'text' and trim(v.value) <> '' order by u.key, v.key limit 1), '')")
+    if [ -s "$spell" ]; then
+        # The folds whose newest spelling is a head of its own: that row replaces
+        # the one answered before. The file is written whole, and not appended
+        # to: one fold is one line.
+        "$SQLITE3" -bail "file:$FACTORY_DICT?mode=ro" >"$N/dict.new" 2>/dev/null <<SQL || { rm -f "$ask" "$spell" "$N/dict.new"; return 1; }
+.mode tabs
+create temp table old(text, headword, short, first, spelled);
+.import $N/dict.tsv old
+create index old_t on old(text);
+create temp table spell(f, s);
+.import $spell spell
+create index spell_f on spell(f);
+create temp table again as
+    select distinct sp.f as f, sp.s as s, d.rowid as id, d.text as headword
+    from spell sp join en_zh_dict d on d.text = sp.s;
+.mode list
+select text || char(9) || headword || char(9) || short || char(9) || first || char(9) || coalesce(spelled, '')
+from old where text not in (select f from again);
+select a.f || char(9) || $(clean "a.headword") || char(9) || $short || char(9) || $first || char(9) || a.s
+from again a join en_zh_dict d on d.rowid = a.id
+order by a.f;
+SQL
+        mv -f "$N/dict.new" "$N/dict.tsv" || return 1
+    fi
+    rm -f "$spell"
+    [ -s "$ask" ] || { rm -f "$ask"; return 0; }
     "$SQLITE3" -bail "file:$FACTORY_DICT?mode=ro" >>"$N/dict.tsv" 2>/dev/null <<SQL || { rm -f "$ask"; return 1; }
 .mode tabs
 create temp table asked(f, s);
@@ -785,8 +873,8 @@ create temp table hit as
     from en_zh_dict d cross join asked a
     where lower(d.text) = a.f;
 .mode list
-select a.f || char(9) || coalesce(b.headword, '') || char(9) || $short || char(9) || $first
-from (select distinct f from asked) a
+select a.f || char(9) || $(clean "coalesce(b.headword, '')") || char(9) || $short || char(9) || $first || char(9) || a.s
+from asked a
 left join (select f, id, headword from (
               select f, id, headword, min(rank || printf('%010d', id)) as best from (
                   select f, id, headword,
@@ -800,6 +888,8 @@ SQL
 }
 
 sync_all() {
+    # Whatever way the worker ends, its files in the pen's RAM go with it.
+    trap 'rm -f "$WORK"/dict-*."$$" "$WORK/dict-db.copy" "$WORK/dict-db.copy-journal"' EXIT
     URL=$(cfg api_url)
     URL=${URL%/}
     TOKEN=$(cfg api_token)
@@ -873,13 +963,16 @@ SQL
         return 0
     fi
 
-    # 2. The marks after the cursor, in batches of 50. The lines the hub names in
-    #    taken and rejected are passed: the cursor moves over them, and a rejected
-    #    line is copied to results-bad.jsonl with its reason. The others are
-    #    retried next time. A 404 is the hub before its release took marks.
+    # 2. The marks after the cursor, in batches of 50 lines. Only a whole mark
+    #    (ISMARK) is sent to the hub; any other line is copied to results-bad.jsonl
+    #    as it is and passed. The marks the hub names in taken and rejected are
+    #    passed too, and a rejected one is copied to results-bad.jsonl with its
+    #    reason. The others are retried next time. A 404 is the hub before its
+    #    release took marks.
     cursor=$(cat "$CURSOR" 2>/dev/null)
     digits "$cursor" || cursor=0
-    total=$("$SQLITE3" :memory: "select count(*) from $RLINES" 2>/dev/null)
+    total=$({ results_imports; printf '%s\n' '.mode list
+select count(*) from raw;'; } | "$SQLITE3" :memory: 2>/dev/null)
     digits "$total" || total=0
     reply="$WORK/dict-reply.$$"
     marks="$WORK/dict-marks.$$"
@@ -887,7 +980,8 @@ SQL
         end=$((cursor + BATCH))
         [ "$end" -le "$total" ] || end=$total
         size=$((end - cursor))
-        "$SQLITE3" :memory: "select json_object('marks', json(coalesce((select json_group_array(json(value)) from $RLINES where key >= $cursor and key < $end), '[]')))" >"$WORK/dict-body.$$" 2>/dev/null
+        { results_imports; printf '%s\n' ".mode list
+select json_object('marks', json(coalesce((select json_group_array(json(raw.line)) from raw where raw.rowid - 1 >= $cursor and raw.rowid - 1 < $end and $ISMARK), '[]')));"; } | "$SQLITE3" :memory: >"$WORK/dict-body.$$" 2>/dev/null
         code=$("$CURL" -4 -s --connect-timeout 2 -m 20 -o "$reply" -w '%{http_code}' \
             -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
             --data-binary @"$WORK/dict-body.$$" "$URL/api/pen/dictation/results" 2>/dev/null </dev/null)
@@ -898,23 +992,35 @@ SQL
         esac
         rm -f "$marks"
         rj="cast(readfile('$reply') as text)"
-        { printf '%s\n' "create table reply(j);
+        { results_imports; printf '%s\n' "create table reply(j);
 insert into reply select $rj where json_valid($rj) and json_extract($rj, '\$.ok') = 1;
-create table line(n, j); insert into line select key, value from $RLINES where key >= $cursor and key < $end;
+create table line(n, j, mark); insert into line select rowid - 1, line, $ISMARK from raw where rowid - 1 >= $cursor and rowid - 1 < $end;
+create index line_n on line(n);
 create table taken(id); insert into taken select value from json_each((select j from reply), '\$.taken');
-create table rej(id, error); insert into rej select json_extract(value, '\$.id'), coalesce(json_extract(value, '\$.error'), '') from json_each((select j from reply), '\$.rejected');"
+create table rej(id, error); insert into rej select json_extract(value, '\$.id'), coalesce(json_extract(value, '\$.error'), '') from json_each((select j from reply), '\$.rejected');
+create index taken_id on taken(id);
+create index rej_id on rej(id, error);"
         } | "$SQLITE3" -bail "$marks" 2>/dev/null || stopped 1
         [ "$("$SQLITE3" "$marks" 'select count(*) from reply' 2>/dev/null)" = 1 ] || stopped 1
-        passed=$("$SQLITE3" "$marks" "select count(*) from line where n < coalesce((select min(n) from line l where not exists (select 1 from taken where id = json_extract(l.j, '\$.id')) and not exists (select 1 from rej where id = json_extract(l.j, '\$.id'))), $end)" 2>/dev/null)
+        # passed: the lines up to the first the hub said nothing of. A line that
+        # is no mark is passed as it is.
+        passed=$("$SQLITE3" "$marks" "select count(*) from line where n < coalesce((select min(n) from line l where l.mark and not exists (select 1 from taken where taken.id = json_extract(l.j, '\$.id')) and not exists (select 1 from rej where rej.id = json_extract(l.j, '\$.id'))), $end)" 2>/dev/null)
         digits "$passed" || passed=0
         [ "$passed" -gt 0 ] || break
-        k=$("$SQLITE3" "$marks" "select count(*) from line l where n < $((cursor + passed)) and exists (select 1 from taken where id = json_extract(l.j, '\$.id'))" 2>/dev/null)
+        # The lines that are no mark, as they are, with why they were kept back.
+        k=$("$SQLITE3" "$marks" "select count(*) from line where n < $((cursor + passed)) and not mark" 2>/dev/null)
+        digits "$k" || k=0
+        if [ "$k" -gt 0 ]; then
+            "$SQLITE3" "$marks" "select json_object('line', json_quote(j), 'error', 'not a mark') from line where n < $((cursor + passed)) and not mark order by n" >>"$DICT_DIR/results-bad.jsonl" 2>/dev/null
+            bad=$((bad + k))
+        fi
+        k=$("$SQLITE3" "$marks" "select count(*) from line l where n < $((cursor + passed)) and l.mark and exists (select 1 from taken where taken.id = json_extract(l.j, '\$.id'))" 2>/dev/null)
         digits "$k" || k=0
         sent=$((sent + k))
-        k=$("$SQLITE3" "$marks" "select count(*) from line l where n < $((cursor + passed)) and exists (select 1 from rej where id = json_extract(l.j, '\$.id'))" 2>/dev/null)
+        k=$("$SQLITE3" "$marks" "select count(*) from line l where n < $((cursor + passed)) and l.mark and exists (select 1 from rej where rej.id = json_extract(l.j, '\$.id'))" 2>/dev/null)
         digits "$k" || k=0
         bad=$((bad + k))
-        "$SQLITE3" "$marks" "select json_set(l.j, '\$.error', (select error from rej where id = json_extract(l.j, '\$.id'))) from line l where n < $((cursor + passed)) and exists (select 1 from rej where id = json_extract(l.j, '\$.id')) order by n" >>"$DICT_DIR/results-bad.jsonl" 2>/dev/null
+        "$SQLITE3" "$marks" "select json_set(l.j, '\$.error', (select error from rej where rej.id = json_extract(l.j, '\$.id'))) from line l where n < $((cursor + passed)) and l.mark and exists (select 1 from rej where rej.id = json_extract(l.j, '\$.id')) order by n" >>"$DICT_DIR/results-bad.jsonl" 2>/dev/null
         cursor=$((cursor + passed))
         echo "$cursor" >"$CURSOR.tmp" 2>/dev/null && mv -f "$CURSOR.tmp" "$CURSOR"
         [ "$passed" -eq "$size" ] || break
@@ -949,6 +1055,7 @@ order by key;
 SQL
         : >"$N/books.tsv.new"
         btext=$(clean "json_extract(value, '\$.text')")
+        bhint=$(clean "coalesce(json_extract(value, '\$.hint'), '')")
         while IFS="$TAB" read -r bid bname updated what; do
             [ -n "$bid" ] || continue
             if [ "$what" = keep ] && [ -f "$O/books/$bid.tsv" ]; then
@@ -957,7 +1064,7 @@ SQL
                 get "/api/pen/wordbooks/$bid" "$WORK/dict-book.$$"
                 [ $? = 0 ] || stopped 2
                 "$SQLITE3" -bail :memory: >"$N/books/$bid.tsv.new" 2>/dev/null <<SQL || stopped 2
-select $btext || char(9) || replace(replace(replace(coalesce(json_extract(value, '\$.hint'), ''), char(9), ' '), char(10), ' '), char(13), ' ')
+select $btext || char(9) || $bhint
 from json_each(cast(readfile('$WORK/dict-book.$$') as text), '\$.book.entries')
 order by key;
 SQL
@@ -965,6 +1072,15 @@ SQL
             fi
             printf '%s\t%s\t%s\t%s\n' "$bid" "$bname" "$updated" "$(wc -l <"$N/books/$bid.tsv" 2>/dev/null | tr -d ' ')" >>"$N/books.tsv.new"
         done <"$WORK/dict-index.$$"
+        # A book the hub no longer lists goes with this generation: its file is
+        # not carried into the next one, and here it is taken out, so that no
+        # round opens a deleted book by its id.
+        for f in "$N"/books/*.tsv; do
+            [ -f "$f" ] || continue
+            bid=${f##*/}
+            bid=${bid%.tsv}
+            cut -f1 "$N/books.tsv.new" | grep -qx "$bid" || rm -f "$f"
+        done
         mv -f "$N/books.tsv.new" "$N/books.tsv" || stopped 2
     fi
 
@@ -999,7 +1115,17 @@ locked() { ( "$FLOCK" -x 9 || fail no_disk; "$@" ) 9>>"$DICT_DIR/session.lock"; 
 kind="${1:-}"
 mkdir -p "$WORK" "$DICT_DIR" 2>/dev/null
 [ -d "$DICT_DIR" ] || fail no_disk
-IN="$WORK/$kind.in"
+# The body is taken once. The hook leaves a verb's .in file where it is when a
+# request comes with no body, so a verb that read the file again did what it
+# had done before (2026-12-17): the file is moved out of the way here, read
+# from there, and goes when this command ends.
+IN=""
+TAKEN=""
+if [ -f "$WORK/$kind.in" ]; then
+    TAKEN="$WORK/$kind.$$.in"
+    mv -f "$WORK/$kind.in" "$TAKEN" 2>/dev/null && IN="$TAKEN"
+fi
+trap '[ -z "$TAKEN" ] || rm -f "$TAKEN"' EXIT
 
 case "$kind" in
     dict-sync)
@@ -1009,9 +1135,7 @@ case "$kind" in
     dict-state)
         do_state
         ;;
-    dict-sources)
-        do_sources
-        ;;
+    dict-sources) locked do_sources ;;
     dict-prefs)
         do_prefs
         ;;

@@ -557,7 +557,7 @@ class Pen:
 
     def to_marking(self) -> dict:
         """Every slot to its end, as the page's timer does."""
-        reply = self.call("resume")
+        reply = self.state()["frame"]
         for _ in range(ROUND_MAX):
             if reply["phase"] != "reading":
                 return reply
@@ -594,9 +594,19 @@ class Pen:
         return [word["head"] for word in self.words()]
 
     def results(self) -> list[dict]:
+        """The whole marks in results.jsonl: a line that is no mark (a torn one,
+        a blank one) is not one."""
         path = self.dict / "results.jsonl"
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        return [json.loads(line) for line in text.splitlines()]
+        marks = []
+        for line in text.splitlines():
+            try:
+                mark = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(mark, dict) and "id" in mark:
+                marks.append(mark)
+        return marks
 
     def log(self, name: str) -> list[str]:
         path = self.knobs / name
@@ -719,7 +729,7 @@ def test_before_the_first_sync_the_first_page_is_empty_and_no_round_opens(pen):
         "books": [],
         "frame": None,
     }
-    assert pen.open() == {"ok": False, "error": "no_words"}
+    assert pen.open() == {"ok": False, "error": "no_words", "frame": None}
     assert not (pen.dict / "session.json").exists()
 
 
@@ -742,13 +752,14 @@ def test_with_no_credentials_the_sync_runs_step_one_alone_and_says_away(pen):
     assert pen.tsv("local.tsv") == LOCAL
     # What the dictionary said of each, asked by its folded text. A fragment, and a
     # Chinese text, come back with no headword: they are never dictated.
+    # spelled, the fifth, is the spelling each was answered for.
     assert {row[0]: row for row in pen.tsv("dict.tsv")} == {
-        "apple": ("apple", "apple", "", "苹果"),  # no short meaning: the first sense
-        "ghe": ("ghe", "", "", ""),
-        "j4": ("j4", "", "", ""),
-        "monday": ("monday", "Monday", "星期一", "星期一"),  # a scan that left monday
-        "polish": ("polish", "polish", "磨光", "磨光"),  # polish stays polish beside Polish
-        "苹果": ("苹果", "", "", ""),
+        "apple": ("apple", "apple", "", "苹果", "apple"),  # no short meaning: the first sense
+        "ghe": ("ghe", "", "", "", "GHe"),
+        "j4": ("j4", "", "", "", "J4"),
+        "monday": ("monday", "Monday", "星期一", "星期一", "monday"),  # a scan that left monday
+        "polish": ("polish", "polish", "磨光", "磨光", "polish"),  # polish beside Polish
+        "苹果": ("苹果", "", "", "", "苹果"),
     }
     assert pen.tsv("words.tsv") == [] and pen.tsv("books.tsv") == []
     assert (pen.dict / "sync-state.json").read_bytes() == (pen.work / "dictation.json").read_bytes()
@@ -892,11 +903,13 @@ def test_a_fragment_is_passed_over_in_silence(ready, pen):
     assert (answered["ghe"], answered["j4"], answered["tbarley"]) == ("", "", "")
     pen.open(scope="7d")
     assert not {"GHe", "J4", "Tbarley"} & set(pen.heads())
-    pen.call("close")
+    pen.call("leave")
     # A day with nothing but a scope of fragments: the scope is empty and takes no tap.
     later = "2026-12-17 00:05:00"
     assert pen.sources(NOW=later)["words"]["today"] == 0
-    assert pen.open(scope="today", NOW=later) == {"ok": False, "error": "no_words"}
+    refused = pen.open(scope="today", NOW=later)
+    assert (refused["ok"], refused["error"]) == (False, "no_words")
+    assert refused["frame"]["sid"] == pen.sources()["frame"]["sid"], "the round that waits"
 
 
 def test_every_verb_of_the_round_answers_the_frame(ready, pen):
@@ -935,19 +948,32 @@ def test_every_verb_of_the_round_answers_the_frame(ready, pen):
     )
     assert pen.heads() == ["apple"]
     assert pen.sources()["frame"]["sid"] == sid, "the first page carries the round in place"
-    assert pen.call("leave")["paused"] is True
-    assert pen.call("close")["ok"] is True
-    assert not (pen.dict / "session.json").exists()
-    assert pen.sources()["frame"] is None
 
     for reply in [opened, hinted, ended, last, again]:
         assert list(reply) == FRAME, "the frame's keys, in the helper's order"
         assert reply["sid"] == sid and reply["stale"] is False
 
+    # The encore is left while it reads: it waits, and only a round that is over
+    # can be closed; so this one is ended, left and gone, and nothing more leaves.
+    published = len(pen.results())
+    assert pen.call("leave")["paused"] is True
+    assert pen.call("close")["stale"] is True, "a reading is never closed"
+    assert (pen.dict / "session.json").exists()
+    pen.call("end")
+    assert pen.call("leave")["phase"] == "done"
+    assert pen.call("close")["ok"] is True
+    assert not (pen.dict / "session.json").exists()
+    assert len(pen.results()) == published
+    assert pen.sources()["frame"] is None
+
 
 def test_a_body_that_is_missing_or_wrong_answers_no_body_and_nothing_moves(ready, pen):
     pen.open(scope="3d")
     before = (pen.dict / "session.json").read_bytes()
+    # An error carries the frame of the round in place: a page is never left
+    # without what it may show.
+    refused = {"ok": False, "error": "no_body", "frame": pen.state()["frame"]}
+    assert refused["frame"]["phase"] == "reading"
     for verb in [
         "dict-open",
         "dict-next",
@@ -962,12 +988,12 @@ def test_a_body_that_is_missing_or_wrong_answers_no_body_and_nothing_moves(ready
         "dict-prefs",
     ]:
         for bad in [None, "not json", "{}"]:
-            assert pen.run(verb, bad) == {"ok": False, "error": "no_body"}, (verb, bad)
-    assert pen.run("dict-prefs", {"mode": "fr", "gap": 10}) == {"ok": False, "error": "no_body"}
-    assert pen.run("dict-open", {"source": "words", "scope": "today", "mode": "en", "gap": 12}) == {
-        "ok": False,
-        "error": "no_body",
-    }
+            assert pen.run(verb, bad) == refused, (verb, bad)
+    assert pen.run("dict-prefs", {"mode": "fr", "gap": 10}) == refused
+    assert (
+        pen.run("dict-open", {"source": "words", "scope": "today", "mode": "en", "gap": 12})
+        == refused
+    )
     assert (pen.dict / "session.json").read_bytes() == before
     assert pen.results() == [] and pen.log("tts.log") == []
     assert pen.log("stops.log") == ["stop"], "the open silenced the pen, and nothing since"
@@ -977,6 +1003,7 @@ def test_a_body_that_is_missing_or_wrong_answers_no_body_and_nothing_moves(ready
     assert pen.run("dict-mark", {"sid": pen.sid, "pos": 0, "ok": "yes"}) == {
         "ok": False,
         "error": "no_body",
+        "frame": pen.state()["frame"],
     }
     assert (pen.dict / "session.json").read_bytes() == marking
     assert pen.results() == [] and pen.log("tts.log") == []
@@ -1202,7 +1229,7 @@ def test_a_book_is_dictated_whole_in_its_order_with_the_parent_s_meaning_first(p
     # under a kilobyte all the same.
     for pos in range(4):
         pen.next(pos)
-    frame = pen.call("resume")
+    frame = pen.state()["frame"]
     assert (frame["text"], frame["zh"]) == ("q" * 120, "很" * 120)
     assert len(json.dumps(frame, ensure_ascii=False).encode()) < 1024
     pen.to_marking()
@@ -1566,7 +1593,191 @@ def test_the_pen_s_own_lookups_are_its_last_thirty(pen):
 
 
 def test_an_unknown_verb_and_a_lost_disk_are_answered(pen, tmp_path):
-    assert pen.run("dict-nothing") == {"ok": False, "error": "unknown_verb"}
+    assert pen.run("dict-nothing") == {"ok": False, "error": "unknown_verb", "frame": None}
     (tmp_path / "file").write_text("a dictation directory that cannot be made")
     lost = pen.run("dict-sources", env={"DICT_DIR": f"{tmp_path}/file/dictation"})
-    assert lost == {"ok": False, "error": "no_disk"}
+    assert lost == {"ok": False, "error": "no_disk", "frame": None}
+
+
+# ---- what the code review of 2026-12-17 found ----
+
+
+def test_a_meaning_that_begins_with_a_quote_is_one_row_and_not_the_rest_of_the_book(pen):
+    """SQLite's .import takes a leading quote as the start of a quoted field and
+    reads on to the end of the file: a book of 201 rows came in as one row."""
+    entries = [("elephant", '"猫')] + [(f"word{n}", "意思") for n in range(1, 200)]
+    entries.append(("dog", "'狗"))
+    Hub.books = [book(BOOK, "四年级上", "2026-12-16T21:40:05+08:00", entries)]
+    pen.lookups(LOOKUPS)
+    pen.at_home()
+    pen.sync()
+
+    rows = pen.tsv(f"books/{BOOK}.tsv")
+    assert len(rows) == 201
+    assert rows[:2] == [("elephant", "猫"), ("word1", "意思")], "the quote is what is lost"
+    assert (rows[-1][0], rows[-1][1][:1]) == ("dog", "狗")
+    assert pen.sources()["books"][0]["count"] == 201
+
+
+def test_a_request_with_no_body_never_repeats_the_one_before(ready):
+    ready.open(scope="today")
+    assert ready.call("pause")["paused"] is True
+    # The hook leaves a verb's .in file where it is when a request has no body.
+    inbox = ready.work / "dict-continue.in"
+    inbox.write_text(json.dumps({"sid": ready.sid}), encoding="utf-8")
+    assert ready.call("continue")["paused"] is False
+    assert not inbox.exists(), "the body was taken once"
+    assert ready.call("pause")["paused"] is True
+    # The same verb again with no body finds nothing, and does nothing.
+    assert ready.run("dict-continue") == {
+        "ok": False,
+        "error": "no_body",
+        "frame": ready.state()["frame"],
+    }
+    assert ready.state()["frame"]["paused"] is True, "a paused round stayed paused"
+
+
+def test_a_torn_line_in_the_marks_neither_empties_the_first_page_nor_strands_the_marks(ready):
+    ready.open(scope="today")
+    ready.mark_all([True, False, True])
+    whole = len(ready.results())
+    torn = '{"id": "torn-1-1", "te'  # no line break: the pen died as it wrote it
+    with (ready.dict / "results.jsonl").open("a", encoding="utf-8") as file:
+        file.write(torn)
+    sources = ready.sources()
+    assert (sources["ok"], sources["wrong"]) == (True, 1), "the first page is whole"
+
+    # A round marked after it is written on a line of its own.
+    ready.open(scope="7d")
+    second = ready.to_marking()["count"]
+    ready.mark_all([True] * second)
+    lines = ready.results()
+    assert len(lines) == whole + second
+    with (ready.dict / "results.jsonl").open(encoding="utf-8") as file:
+        assert file.read().splitlines()[whole] == torn
+
+    ready.at_home()
+    ready.sync()
+    sent = [line for batch in posts() for line in batch]
+    assert sorted(line["id"] for line in sent) == sorted(line["id"] for line in lines)
+    assert cursor(ready) == str(whole + 1 + second), "the torn line is passed over"
+    assert [line["line"] for line in kept_back(ready)] == [torn]
+
+
+def test_a_line_of_json_that_is_no_mark_is_kept_back_and_never_sent(ready):
+    ready.open(scope="today")
+    ready.mark_all([True, False, True])
+    with (ready.dict / "results.jsonl").open("a", encoding="utf-8") as file:
+        file.write("{}\n")
+
+    ready.at_home()
+    ready.sync()
+
+    assert [line["id"] for batch in posts() for line in batch] == [
+        line["id"] for line in ready.results()
+    ]
+    assert [(line["line"], line["error"]) for line in kept_back(ready)] == [("{}", "not a mark")]
+    assert cursor(ready) == "4"
+
+
+def test_a_mark_is_published_once_if_the_pen_dies_between_the_write_and_the_round(ready):
+    ready.open(scope="today")
+    reply = ready.to_marking()
+    count = reply["count"]
+    for pos in range(count - 1):
+        ready.mark(pos, ok=True)
+    # The last word was written by a helper that died before the round was done;
+    # the page asks for the last mark again.
+    with (ready.dict / "results.jsonl").open("a", encoding="utf-8") as file:
+        file.write(mark_line(ready.sid, count, "first"))
+
+    assert ready.mark(count - 1, ok=True)["phase"] == "done"
+
+    after = (ready.dict / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    ids = [json.loads(line)["id"] for line in after]
+    assert sorted(ids) == sorted(f"{ready.sid}-1-{n}" for n in range(1, count + 1))
+    assert json.loads(after[0])["text"] == "first", "the hub will hear the first, once"
+
+
+def test_a_book_deleted_on_the_hub_opens_no_longer(pen):
+    Hub.books = [book(BOOK, "四年级上", "2026-12-16T21:40:05+08:00", [("elephant", "大象")])]
+    pen.lookups(LOOKUPS)
+    pen.at_home()
+    pen.sync()
+    assert pen.open(source=f"book:{BOOK}")["count"] == 1
+    pen.call("leave")
+
+    Hub.books = []
+    pen.sync()
+
+    assert pen.tsv("books.tsv") == []
+    assert not (pen.gen("books") / f"{BOOK}.tsv").exists(), "its file went with the generation"
+    refused = pen.open(source=f"book:{BOOK}")
+    assert (refused["ok"], refused["error"]) == (False, "no_words")
+
+
+def test_a_word_seen_under_a_new_spelling_is_answered_again(pen):
+    pen.lookups(LOOKUPS)  # polish, 2026-12-12: beside Polish in the dictionary
+    pen.sync()
+    answered = {row[0]: row for row in pen.tsv("dict.tsv")}
+    assert answered["polish"][1:] == ("polish", "磨光", "磨光", "polish")
+
+    # The capital is scanned after it: the newest spelling is the word's own.
+    pen.lookups(LOOKUPS + [("Polish", "2026-12-15 23:59:40", description("Polish"))])
+    pen.sync()
+
+    answered = {row[0]: row for row in pen.tsv("dict.tsv")}
+    assert answered["polish"][1:] == ("Polish", "波兰的", "波兰的", "Polish")
+    assert len(answered) == 6, "one fold is one line"
+    pen.open(scope="7d")
+    assert "Polish" in pen.heads(), "shown as the dictionary spells the word last scanned"
+
+
+def test_a_paused_round_is_not_moved_on_by_a_late_tick_or_a_late_word(ready):
+    ready.open(scope="today")
+    assert ready.call("pause")["paused"] is True
+    before = (ready.dict / "session.json").read_bytes()
+
+    assert ready.next(0)["stale"] is True, "the tick of a timer that should have stopped"
+    assert ready.say(0)["stale"] is True
+    assert ready.hint(0)["stale"] is True
+    assert (ready.dict / "session.json").read_bytes() == before
+    assert ready.log("tts.log") == [], "nothing was read over the pause"
+
+    assert ready.call("continue")["paused"] is False
+    assert ready.next(0)["pos"] == 1
+
+
+def test_only_a_round_that_is_over_is_closed_and_a_late_close_takes_no_encore(ready):
+    ready.open(scope="today")
+    assert ready.call("close")["stale"] is True, "a reading is left, never closed"
+    assert (ready.dict / "session.json").exists()
+    ready.mark_all([False, True, False, True])
+
+    again = ready.call("again")
+    assert again["round"] == 2
+    # The score page's close, arriving after 错的再听一遍: the sid is the same.
+    assert ready.call("close")["stale"] is True
+    assert ready.call("resume")["round"] == 2, "the encore is there to be gone on with"
+
+
+def test_the_worker_s_scratch_files_go_with_it_whatever_way_it_ends(ready):
+    def scratch():
+        return sorted(
+            path.name
+            for path in ready.work.iterdir()
+            if path.name.startswith("dict-") and path.name != "dict-say.n"
+        ) + sorted(path.name for path in ready.work.iterdir() if path.name.startswith("dict-db"))
+
+    ready.sync()
+    assert scratch() == [], "after a sync that is done"
+    Hub.fail["/api/words"] = 500
+    ready.sync()
+    assert (ready.state()["sync"], ready.state()["step"]) == ("away", 3)
+    assert scratch() == [], "and after one that stopped in the middle"
+
+
+def kept_back(pen: Pen) -> list[dict]:
+    path = pen.dict / "results-bad.jsonl"
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    return [json.loads(line) for line in lines]

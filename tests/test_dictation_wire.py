@@ -198,6 +198,19 @@ def test_the_marks_of_a_round_are_taken_by_the_hub_once_and_a_refused_line_is_ke
     assert (pen.state()["sent"], pen.state()["bad"]) == (0, 1), "taken, refused"
     assert len(marks_on(url)) == 3
 
+    # A line torn as the pen died, and a line of JSON that is no mark, never
+    # reach the hub: each is kept back as it is, and the cursor passes over it.
+    torn = '{"id": "x-1-3", "te'
+    with (pen.dict / "results.jsonl").open("a", encoding="utf-8") as file:
+        file.write(torn + "\n{}\n")
+    pen.sync()
+    assert cursor(pen) == "6"
+    assert [(line.get("line"), line["error"]) for line in refused(pen)[1:]] == [
+        (torn, "not a mark"),
+        ("{}", "not a mark"),
+    ]
+    assert len(marks_on(url)) == 3
+
 
 def test_a_round_of_the_looked_up_words_is_marked_with_its_scope_on_the_hub(home):
     pen, url = home
