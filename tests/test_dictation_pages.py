@@ -297,9 +297,9 @@ async def test_the_words_past_the_two_thousandth_are_named_on_the_check_page(bac
         text="\n".join(word(n) for n in range(2002)),
     )
 
-    assert len(re.findall(r'name="m_\d+"', answer.text)) == 2000
-    assert "超出了 2000 个词" in answer.text
-    assert "一共 2000 个词" in answer.text
+    assert len(re.findall(r'name="m_\d+"', answer.text)) == 200
+    assert "超出了 200 个词" in answer.text
+    assert "一共 200 个词" in answer.text
 
 
 # The check page.

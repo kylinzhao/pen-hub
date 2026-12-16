@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -35,6 +36,11 @@ MAX_ID_CHARS = 80
 # A scope is one of today, 3d, 7d, r50 and r100 (section 2.2). A round of 错词
 # or of a book names none, so whatever short word the pen sends is shown as is.
 MAX_SCOPE_CHARS = 16
+# A round is told by its marks' ids: a session's id, the round's number and the
+# word's place, with a hyphen between (dict_once.sh, keep_marks). An id is kept
+# exactly as it came, of whatever shape, so the numbers are matched with this
+# and not with isdigit: "²" passes that and fails int (2026-12-17).
+_ROUND = re.compile(r"(?P<sid>.*)-(?P<round>[0-9]+)-(?P<place>[0-9]+)")
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -156,15 +162,19 @@ class JsonlMarkStore:
         fresh: list[Mark] = []
         seen = set(self._by_id)
         for line in lines:
+            named = _named(line)
+            # A line the log already has is taken again before anything else is
+            # asked of it: its book may be gone since, and the mark stays.
+            if named and named in seen:
+                taken.append(named)
+                continue
             try:
                 mark = _one(line, known.__contains__)
             except ValueError as problem:
-                rejected.append(Rejected(id=_named(line), error=str(problem)))
+                rejected.append(Rejected(id=named, error=str(problem)))
                 continue
-            if mark.id not in seen:
-                seen.add(mark.id)
-                fresh.append(mark)
-            # A line already in the log is taken too: nothing new, nothing wrong.
+            seen.add(mark.id)
+            fresh.append(mark)
             taken.append(mark.id)
         if fresh:
             self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -261,10 +271,10 @@ def by_source(marks: Iterable[Mark]) -> list[Source]:
 
 
 def _round_key(mark: Mark) -> tuple[str, int]:
-    parts = mark.id.rsplit("-", 2)
-    if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
-        return parts[0], int(parts[1])
-    return mark.id, 0
+    found = _ROUND.fullmatch(mark.id)
+    if found is None:
+        return mark.id, 0
+    return found["sid"], int(found["round"])
 
 
 def _one(raw: object, known_book: Callable[[str], bool]) -> Mark:
@@ -276,11 +286,13 @@ def _one(raw: object, known_book: Callable[[str], bool]) -> Mark:
         raise ValueError('needs a non-empty "id" string')
     if len(identity) > MAX_ID_CHARS:
         raise ValueError(f'has an "id" longer than {MAX_ID_CHARS} characters')
+    _writable(identity)
     text = raw.get("text")
     if not isinstance(text, str) or not (text := text.strip()):
         raise ValueError('needs a non-empty "text" string')
     if len(text) > MAX_TEXT_CHARS:
         raise ValueError(f'has a "text" longer than {MAX_TEXT_CHARS} characters')
+    _writable(text)
     ok = raw.get("ok")
     if not isinstance(ok, bool):
         raise ValueError('needs "ok" as true or false')
@@ -296,6 +308,7 @@ def _one(raw: object, known_book: Callable[[str], bool]) -> Mark:
     scope = raw.get("scope")
     if not isinstance(scope, str) or len(scope := scope.strip()) > MAX_SCOPE_CHARS:
         raise ValueError(f'needs "scope" as a string of at most {MAX_SCOPE_CHARS} characters')
+    _writable(scope)
     hint = raw.get("hint")
     if not isinstance(hint, bool):
         raise ValueError('needs "hint" as true or false')
@@ -315,6 +328,15 @@ def _one(raw: object, known_book: Callable[[str], bool]) -> Mark:
         text=text,
         ok=ok,
     )
+
+
+def _writable(text: str) -> None:
+    """A string that can be written to the log as it is. JSON may carry a lone
+    surrogate, which no file can hold; such a line is refused, not the batch."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("has a character that cannot be written") from None
 
 
 def _count(raw: dict[str, object], name: str) -> int:

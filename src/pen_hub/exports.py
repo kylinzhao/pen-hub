@@ -68,7 +68,7 @@ MARK_COLUMNS: tuple[Column, ...] = (
 def csv_file(columns: Sequence[Column], rows: Sequence[object]) -> tuple[bytes, str]:
     """The rows as CSV, and the content type to send it with."""
     out = io.StringIO()
-    csv.writer(out).writerows(_table(columns, rows))
+    csv.writer(out).writerows([[_plain(cell) for cell in row] for row in _table(columns, rows)])
     # Excel on Windows reads a CSV that has no byte-order mark as the system's
     # code page, and the Chinese in it comes out garbled.
     return out.getvalue().encode("utf-8-sig"), CSV_TYPE
@@ -81,6 +81,12 @@ def xlsx_file(columns: Sequence[Column], rows: Sequence[object]) -> tuple[bytes,
     table = _table(columns, rows)
     for row in table:
         sheet.append(row)
+    # A text that begins with "=" is written by openpyxl as a formula; it is
+    # put back as the text it is.
+    for cells in sheet.iter_rows(min_row=2):
+        for cell in cells:
+            if isinstance(cell.value, str) and cell.value.startswith("="):
+                cell.data_type = "s"
     sheet.freeze_panes = "A2"
     # Excel cuts a cell off at the edge of its column.
     for index, column in enumerate(zip(*table, strict=True), start=1):
@@ -94,6 +100,18 @@ def xlsx_file(columns: Sequence[Column], rows: Sequence[object]) -> tuple[bytes,
 
 def _table(columns: Sequence[Column], rows: Sequence[object]) -> list[list[object]]:
     return [[name for name, _ in columns], *[[cell(row) for _, cell in columns] for row in rows]]
+
+
+# What a spreadsheet reads as the start of a formula (OWASP, CSV Injection).
+_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _plain(cell: object) -> object:
+    """A text of the CSV that a spreadsheet would run as a formula, with a quote
+    put before it: the spreadsheet then shows the text and runs nothing."""
+    if isinstance(cell, str) and cell.lstrip(" ").startswith(_FORMULA):
+        return "'" + cell
+    return cell
 
 
 def _wall_clock(moment: datetime) -> str:

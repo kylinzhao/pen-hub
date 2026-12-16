@@ -1290,9 +1290,11 @@ def _take_meanings(draft: wordbooks.Draft, form: Mapping[str, str]) -> None:
             continue
         number = int(found.group(1))
         if 1 <= number <= len(draft.entries):
+            hint = wordbooks.tidy(value, wordbooks.MAX_HINT_CHARS)
+            if draft.entries[number - 1].hint and not hint:
+                draft.cleared.add(number - 1)
             draft.entries[number - 1] = wordbooks.Entry(
-                text=draft.entries[number - 1].text,
-                hint=wordbooks.tidy(value, wordbooks.MAX_HINT_CHARS),
+                text=draft.entries[number - 1].text, hint=hint
             )
 
 

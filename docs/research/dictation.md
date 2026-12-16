@@ -321,7 +321,8 @@ multipart parsing today); editing a saved book (delete it and import again).
 
 A book is `{"id","name","updated","entries":[{"text","hint"}]}`; `id` is made
 at the save (`wb-` and 12 hexadecimal characters), `name` at most 40
-characters, at most 2000 entries, `text` at most 40, `hint` at most 30.
+characters, at most 200 entries (2026-12-17: the pen dictates a book whole and caps a
+round at 200), `text` at most 40, `hint` at most 30.
 
 **On the pen**, `/userdata/vibewand/dictation/`:
 
@@ -382,7 +383,7 @@ in git: word books are the owner's, and the repository is pushed to GitHub.
    `，`, `:` or `：`). `ice cream 冰淇淋` is one pair. Any other line is listed
    as not understood and left out. `wordbooks.parse_lines(text)` does it, folds
    duplicates by `casefold` (the first stays) and flags a word too long or
-   without letters. At most 2000 entries.
+   without letters. At most 200 entries, the pen's longest round.
 2. **A draft on the hub.** What was parsed is kept on the hub as a draft, with
    an id of its own, bound to the parent's signed-in session, for thirty
    minutes; a session keeps at most five. Nothing of a draft travels through

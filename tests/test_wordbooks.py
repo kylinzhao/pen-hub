@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pen_hub.app import Hub
+from pen_hub.app import Hub, _take_meanings
 from pen_hub.config import Settings
 from pen_hub.fallback import AnthropicAgent
 from pen_hub.wordbooks import (
@@ -221,7 +221,7 @@ def test_every_draft_comes_back_out_of_the_box_as_it_went_in():
         ("   ", [Entry(text="apple", hint="")], "名字"),
         ("名" * (MAX_NAME_CHARS + 1), [Entry(text="apple", hint="")], "词书名太长"),
         ("一", [], "一个词也没有"),
-        ("一", [Entry(text="w", hint="")] * (MAX_ENTRIES + 1), "最多 2000"),
+        ("一", [Entry(text="w", hint="")] * (MAX_ENTRIES + 1), "最多 200"),
         ("一", [Entry(text="a" * 41, hint="")], "不是一个能听写的词"),
         ("一", [Entry(text="---", hint="")], "不是一个能听写的词"),
         ("一", [Entry(text="apple", hint="很" * 31)], "释义太长"),
@@ -956,3 +956,58 @@ def test_the_brain_is_glm_from_the_fallback_settings_with_no_tool(tmp_path):
     assert (agent._timeout_s, agent._system_prompt) == (BATCH_S, MEANINGS_PROMPT)
     assert Hub(Settings(), asr=FakeASR(), agent=None)._meanings_brain() is None
     assert (BATCH_S, CLICK_S) == (12.0, 30.0)
+
+
+# What the review of 2026-12-17 found.
+
+
+async def test_two_toppings_up_at_once_ask_for_different_words():
+    brain = FakeBrain(hang_s=0.05)
+    draft = empty_draft(100, with_meaning=1)
+
+    await asyncio.gather(top_up(draft, brain), top_up(draft, brain))
+
+    asked = [word for question in brain.questions for word in question.splitlines()]
+    assert len(asked) == len(set(asked)) == 99, "every empty word once, none twice"
+    assert draft.missing == 0, "and every one of them got its meaning"
+
+
+class Gated(FakeBrain):
+    """A brain that holds its answer until the test lets it go."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.asked = asyncio.Event()
+        self.go = asyncio.Event()
+
+    async def _ask(self, question: str) -> AsyncIterator[str]:
+        self.questions.append(question)
+        self.asked.set()
+        await self.go.wait()
+        yield self.answer(question)
+
+
+async def test_a_meaning_typed_while_the_brain_thinks_is_kept():
+    brain = Gated()
+    draft = empty_draft(10)
+    thinking = asyncio.create_task(top_up(draft, brain))
+    await brain.asked.wait()
+    draft.entries[5] = Entry(text="word5", hint="手打的")
+    brain.go.set()
+
+    await thinking
+
+    assert draft.entries[5].hint == "手打的", "the parent's words are not written over"
+    assert draft.entries[6].hint == "义7", "the rows around it have the brain's"
+
+
+async def test_a_meaning_the_parent_cleared_on_purpose_is_not_asked_for():
+    brain = FakeBrain()
+    draft = empty_draft(5, with_meaning=2)
+    _take_meanings(draft, {"m_3": ""})
+
+    await top_up(draft, brain)
+
+    asked = [word for question in brain.questions for word in question.splitlines()]
+    assert "word2" not in asked, "cleared is cleared"
+    assert draft.entries[2].hint == ""

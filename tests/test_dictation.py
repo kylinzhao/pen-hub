@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from openpyxl import load_workbook
 
 from pen_hub.app import Hub
 from pen_hub.config import Settings
@@ -520,3 +521,77 @@ async def test_the_marks_download_as_csv_and_excel(pen_door):
     ]
     status, body = await as_pen(pen_door, "/api/dictation/export.xlsx")
     assert (status, body[:2]) == (200, b"PK"), "an Excel file is a zip"
+
+
+# What the review of 2026-12-17 found.
+
+
+@pytest.mark.parametrize("identity", ["s-²-1", "a b", "x/y", "m\n1", "词", "x-²-1"])
+async def test_an_id_of_any_shape_is_taken_as_it_came_and_its_round_never_fails(tmp_path, identity):
+    """Such an id was taken, and the parent's page then failed on it: "²" passes
+    isdigit and fails int. The id is still kept exactly as it came."""
+    store = JsonlMarkStore(tmp_path / "dictation.jsonl")
+
+    batch = await store.add_many([line(1, id=identity), line(2)])
+
+    assert batch == Batch(taken=[identity, named(2)], rejected=[], added=2)
+    rounds = rounds_of(await store.recent())
+    assert sorted(round_.marked for round_ in rounds) == [1, 1], "a round of its own"
+
+
+@pytest.mark.parametrize("field", ["id", "text", "scope"])
+async def test_a_character_that_cannot_be_written_refuses_its_line_and_not_the_batch(
+    tmp_path, field
+):
+    """JSON may carry a lone surrogate; no file can. The write failed after the
+    lines before it were judged, and the good ones got no answer."""
+    store = JsonlMarkStore(tmp_path / "dictation.jsonl")
+    bad = line(1, **{field: "\ud800"})
+
+    batch = await store.add_many([bad, line(2)])
+
+    assert batch == Batch(
+        taken=[named(2)],
+        rejected=[Rejected(id=bad["id"], error="has a character that cannot be written")],
+        added=1,
+    )
+    assert [mark.id for mark in await store.recent()] == [named(2)]
+
+
+async def test_a_mark_the_hub_stores_is_taken_again_though_its_book_is_gone(tmp_path):
+    """The hub took a mark and its answer was lost; the parent deleted the book
+    before the pen sent the line again. The mark is stored all the same."""
+    books = JsonlWordBookStore(tmp_path / "wordbooks.jsonl")
+    await books.put(a_book())
+    store = JsonlMarkStore(tmp_path / "dictation.jsonl", books=books)
+    stored = line(1, source=f"book:{A_BOOK}")
+    assert (await store.add_many([stored])).added == 1
+    await books.delete(A_BOOK)
+
+    again = await store.add_many([stored, line(2, source="book:wb-000000000000")])
+
+    assert again == Batch(
+        taken=[named(1)], rejected=[Rejected(id=named(2), error=NO_SOURCE)], added=0
+    )
+    assert len((tmp_path / "dictation.jsonl").read_text().splitlines()) == 1
+
+
+async def test_a_text_a_spreadsheet_would_run_as_a_formula_comes_as_text(pen_door):
+    """A word book named =1+1, a word so spelled: the file says it as text."""
+    await pen_door._marks.add_many(
+        [line(1, text="=1+1"), line(2, text="+9+9"), line(3, text="-2+3"), line(4, text="@sum")]
+    )
+
+    _, body = await as_pen(pen_door, "/api/dictation/export.csv")
+
+    opened = list(csv.reader(io.StringIO(body.decode("utf-8-sig"))))
+    assert sorted(row[8] for row in opened[1:]) == ["'+9+9", "'-2+3", "'=1+1", "'@sum"]
+    _, body = await as_pen(pen_door, "/api/dictation/export.xlsx")
+    sheet = load_workbook(io.BytesIO(body)).active
+    cells = [row[8] for row in list(sheet.iter_rows())[1:]]
+    assert sorted((cell.value, cell.data_type) for cell in cells) == [
+        ("+9+9", "s"),
+        ("-2+3", "s"),
+        ("=1+1", "s"),
+        ("@sum", "s"),
+    ], "strings, not formulas"

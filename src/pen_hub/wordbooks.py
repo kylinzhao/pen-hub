@@ -24,7 +24,7 @@ import logging
 import re
 import secrets
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -34,8 +34,10 @@ from pen_hub.ports import Agent
 log = logging.getLogger(__name__)
 
 # Section 3: what one book may hold. Forty letters and thirty characters are
-# what the pen's marking page sets in two lines (design 6.2).
-MAX_ENTRIES = 2000
+# what the pen's marking page sets in two lines (design 6.2). Two hundred
+# words is the pen's longest round (dict_once.sh, ROUND_MAX): a book is
+# dictated whole, so it cannot be longer than that.
+MAX_ENTRIES = 200
 MAX_TEXT_CHARS = 40
 MAX_HINT_CHARS = 30
 MAX_NAME_CHARS = 40
@@ -328,6 +330,11 @@ class Draft:
     problems: list[Problem]
     duplicates: list[Folded]
     asked: int = 0
+    # The rows being asked of the brain right now, so that a second 再补 while
+    # one waits asks for others; and the rows whose meaning the parent cleared
+    # on purpose, which are never asked.
+    reserved: set[int] = field(default_factory=set)
+    cleared: set[int] = field(default_factory=set)
     seen: float = 0.0
 
     @property
@@ -346,16 +353,32 @@ async def top_up(
     wanted = [
         number
         for number, entry in enumerate(draft.entries)
-        if number >= draft.asked and not entry.hint
+        if number >= draft.asked
+        and not entry.hint
+        and number not in draft.cleared
+        and number not in draft.reserved
     ][:MEANINGS_A_CLICK]
-    got = await ask_meanings(
-        agent, [draft.entries[number].text for number in wanted], batch_s=batch_s, click_s=click_s
-    )
+    # The rows are reserved before the brain is asked, so that a second 再补
+    # while this one waits asks for the next ones and not for these again.
+    draft.reserved.update(wanted)
+    try:
+        got = await ask_meanings(
+            agent,
+            [draft.entries[number].text for number in wanted],
+            batch_s=batch_s,
+            click_s=click_s,
+        )
+    finally:
+        draft.reserved.difference_update(wanted)
     for at, hint in got.found.items():
         number = wanted[at]
-        draft.entries[number] = Entry(text=draft.entries[number].text, hint=hint)
+        # Only a row that is still empty: what the parent typed meanwhile stays.
+        if not draft.entries[number].hint:
+            draft.entries[number] = Entry(text=draft.entries[number].text, hint=hint)
     if got.answered:
-        draft.asked = wanted[got.answered - 1] + 1
+        # How far the brain answered is how far is never asked again; what it did
+        # not reach can be asked for by the next 再补.
+        draft.asked = max(draft.asked, wanted[got.answered - 1] + 1)
     return Topped(configured=True, asked=len(wanted), found=len(got.found), silent=got.silent)
 
 
@@ -395,6 +418,7 @@ class Drafts:
         when it was saved, or when thirty minutes passed since it was last used;
         the caller is told none of these apart, since the answer is the same:
         paste the box again."""
+        self._sweep(now)
         draft = self._drafts.get(draft_id)
         if draft is None or draft.session != session:
             return None
@@ -414,6 +438,7 @@ class Drafts:
 
     def was_saved(self, session: str, draft_id: str, *, now: float) -> bool:
         """Whether `draft_id` named a draft of `session` that became a book."""
+        self._sweep(now)
         saved = self._saved.get(draft_id)
         return saved is not None and saved[0] == session and now - saved[1] < self.KEEP_S
 
