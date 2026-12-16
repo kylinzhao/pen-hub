@@ -917,6 +917,73 @@ Rollback: `tools/pen_batch.sh rollback home-1`.
 **Not verified.** A finger on the pen: the swipe between the four pages, a diamond of the pager, a
 tap on each of the fourteen cards, and an ear on the melody. The owner has the pen for that.
 
+## 音色: the voice chosen in 设置, on the pen's flash (2026-12-16 14:35 to 16:12)
+
+The owner (14:28): “使用火山 tts，可以切换音效吗，现在这个音效不好听。能不能设置里加一个音效选择功能”.
+Until then the plan's voice was one speaker named in `speak_once.sh`, 高冷御姐.
+
+**What was built** (branch `poteto/voice`, worktree `.worktrees/pen-hub-voice`; batch `voices-1`, seven files).
+`voices.json` names ten Chinese voices of the plan's 2.0 model and the default. `voices_once.sh` has two
+verbs: `voices` gives the page the list and the voice in use; `voices-pick` takes a speaker id, saves it to
+`/userdata/vibewand/voice.json` and plays a sample in it by the plan's voice alone (`SPEAK_PLAN_ONLY=1`: the
+pen's own voice never stands in for a voice being judged), answering as soon as the first sound has come.
+`speak_once.sh` asks the plan for the saved voice for every Chinese answer, reading and translation, at home
+and away; a name of any other shape falls back to the default. English, Japanese and French keep theirs.
+`VoicesPage.qml` is the page: the voices four on a page, two on a row, each tile 148 by 44 with the name at
+16 px, in pages like the home's (a drag turns them, the pager at the foot says how many there are); a tap
+makes a voice the pen's and plays it, the last one tapped is the one in use, and a tap on a volume key
+steps through them and brings their page into the window. (The page went to the pen first as a grid that
+showed four tiles and said nothing of the six under the fold; see the second round below.)
+`SettingsVoiceRow.qml` stands beside the page stack in `CastleRoot.qml` and gives the factory 设置 page
+its 音色 cell when that page is shown: one row more in the page's own model at index 2 (above the factory's
+声音), with an id the factory's `pushSettingsPage` does not know, and one transparent area in the grid's
+content item over that row's cell. Nothing of the factory page, the hook or the home is changed.
+
+**Measured.** From the Mac, 22 of 23 candidate voices synthesised through the plan (17 characters in 3.0 to 4.8 s
+of sound, about 1 s each); the twenty-third was a TLS connection that failed, not a refusal. On the pen's
+own Qt 5.9.4, in RAM: a QML function cannot be reassigned; a delegate swapped for a wrapper loses the
+model's names inside a Loader; there is no `itemAtIndex`; a view gives every row it makes the height 1.
+Two things were caught before flash by looking: the page's first picture had one column (the grid was 304
+wide over cells of 156), and in the real app all fourteen factory rows stood at height 1 and were made
+*after* the area, so a tap would have reached the factory row underneath: the area is 2 high since.
+In the real app on a RAM copy the settings model showed 14 rows with 音色 at 2, the area at (0, 60),
+156 by 56, and the row's own `open()` put the page of voices on the stack; a pick there saved the voice
+now named 温柔女声. On flash from 15:24:26: `POST /voices` answers the ten; `voices-pick` answered
+`heard:true` in 1.31 s (儿童绘本) and 1.61 s (温柔女声); an ordinary answer, traced, asked the plan for the
+saved voice; an id that is not one of the list is refused and changes nothing. Evidence and the three
+pictures: `docs/evidence/2026-12-16T1530-voices-on-the-pen.txt`. Backups `pen-hub-bak/voices-1` on the pen
+and `sogou-wand/pen-backups/voices-1` on the Mac; rollback `tools/pen_batch.sh rollback voices-1`.
+
+**The second round (15:45 to 16:12).** The owner, of the page on the pen: “温柔妈妈也太扯了，改成温柔女声。
+一共就四种音效吗”. The grid was 98 high over cells of 48, so the third row's tile began exactly at the
+clip: four tiles showed and nothing said there were six more. So: the voices are named by what they are
+(温柔女声, 开朗女声, 爽快女声, 高冷女声, 温暖男声; the plan's own names were 温柔妈妈, 开朗姐姐, 爽快思思,
+高冷御姐, 温暖阿虎), and the page works as the home does: one area takes the tiles' touches, a drag of 40
+pixels turns the page, the pager at the foot has a diamond for each of the three pages and keys 44 high.
+In the real app on a RAM copy, the page's own gesture functions fed with a finger's coordinates: the four
+places of each page held the right voices, the gaps and the two empty places of the last page held nothing,
+a press lit its tile and the release picked it, a 60-pixel drag turned the page, a turn past the last page
+met resistance; the pager's glyphs read by colour in the pictures were right on every page; 0 QML problems.
+Batch `voices-2` (the page and the list) went to flash at 16:00:42 and was read back. Three of thirteen
+samples that day stalled before their first byte on the pen's Wi-Fi while the next connection answered in
+under two seconds, so `voices_once.sh` asks once more when no sound has come in six seconds (batch
+`voices-3`, 16:09:45; on flash after it, samples heard in 1.35 s and 2.22 s). One slip is on record: the
+pre-flight of `voices-3` failed on a wrong pattern of its own and the apply that followed in the same
+command was not tied to its success; the pattern was corrected and the check passed on the very bytes on
+the flash. Another session put its batch `memos-1` on the pen at 15:53, touching none of these files.
+Evidence and four pictures: `docs/evidence/2026-12-16T1612-voices-paged-on-the-pen.txt`. Backups
+`pen-hub-bak/voices-2` and `voices-3`; rollbacks `tools/pen_batch.sh rollback voices-3` then `voices-2`.
+
+**The pen is silent as this is written, and it is the volume.** At 15:14:47 and 15:14:48 the factory's own
+DevManager read two presses of 音量减 and stepped the volume from 60 to 30 to 0; nothing in this session
+writes to an input device. Every start of the app sets `MasterP` to the saved 0. The sound path is whole:
+with a quiet sine at 10, 30 and 60 percent the speaker device ran each time, and at 0 it never opens
+(`eq_drc_process` in its low-power mode). The volume was left at 0 for the owner to set.
+
+**Not verified.** A finger on the 音色 cell, on the tiles, on the two keys of the pager and along a drag
+of the page, and an ear on the ten voices: which one the owner keeps. 温柔女声 is the one in use, the
+owner's own state of the first round, put back after the checks.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x

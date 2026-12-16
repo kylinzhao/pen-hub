@@ -1,0 +1,90 @@
+TR205 pen, 音色, the second round: the voices named by what they are, and in pages like the home's. 2026-12-16 15:45 to 16:12.
+The owner (about 15:45, of the page on the pen's screen): “温柔妈妈也太扯了，改成温柔女声。一共就四种音效吗”.
+Times are the Mac's clock unless a line says the pen's.
+
+== What the owner saw ==
+On the flash at that moment: voice.json said zh_female_wenroumama_uranus_bigtts, Volume=0 in the stock app's ini, no key
+press since 15:32 except one of the power key at 15:42:47. So: the first page of the grid, four tiles, the fourth of them
+gold (温柔妈妈), and nothing that said there were six more under the fold. The grid was 98 high over cells of 48: the third
+row's tile began at y=98, exactly at the clip. The comment in VoicesPage.qml said the top of a third row showed. It did not.
+
+== What changed ==
+voices.json: 温柔妈妈 → 温柔女声 (the owner's word), and the persona names of the same kind made plain in the same spirit:
+开朗姐姐 → 开朗女声, 爽快思思 → 爽快女声, 高冷御姐 → 高冷女声, 温暖阿虎 → 温暖男声. Kept: 儿童绘本, 少儿故事, Tina老师,
+清新女声, 天才童声. The plan's own names for them are the first of each pair.
+VoicesPage.qml: no grid any more. The voices stand four on a page, two on a row, in three pages (ten voices) that lie
+side by side under one clip; one area takes the touches as the home's does (CastleHome.qml): a drag of 40 pixels turns
+the page, a shorter move is a tap on the tile under the finger; the pager at the foot is the home's (back, a diamond for
+each page, forward), its keys 44 high. A name that ends in 女声 or 男声 stands alone in its tile.
+voices_once.sh: a sample that has not sounded within six seconds is asked for once more on a new connection.
+
+== 15:50 to 15:59  the real app on a RAM copy, a driver that exists in RAM only, the page's own gesture functions fed with
+   the coordinates a finger would give ==
+VOICETRY voices page 10 voices, 3 pages of 4, shown 0, current zh_female_shuangkuaisisi_uranus_bigtts, note 点一下试听并选中，左右滑看更多
+VOICETRY names 儿童绘本 少儿故事 Tina老师 温柔女声 开朗女声 清新女声 爽快女声 天才童声 温暖男声 高冷女声
+VOICETRY page 0: shown 0, pages item x 0; in the window: voice 0 at 8,32 148x44 | voice 1 at 164,32 148x44 | voice 2 at 8,80 148x44 | voice 3 at 164,80 148x44
+VOICETRY tileAt(80,54) is voice 0; tileAt(160,54) is -1; tileAt(80,126) is -1
+VOICETRY pressed: lit 0
+VOICETRY after the tap on the first tile: current zh_female_xiaoxue_uranus_bigtts, note 正在用：儿童绘本, busy false
+VOICETRY dragging true, dragX -60, lit -1
+VOICETRY after a drag of 60 pixels to the left: shown 1
+VOICETRY page 1: shown 1, pages item x -320; in the window: voice 4 at 8,32 148x44 | voice 5 at 164,32 148x44 | voice 6 at 8,80 148x44 | voice 7 at 164,80 148x44
+VOICETRY tileAt(80,102) on page 1 is voice 6
+VOICETRY after the tap on the lower left of page 1: current zh_female_shuangkuaisisi_uranus_bigtts, note 正在用：爽快女声
+VOICETRY goTo past the end: shown 2
+VOICETRY on the last page tileAt(80,54) is 8, tileAt(240,54) is 9, tileAt(80,102) is -1
+VOICETRY the last page: shown 2, pages item x -640; in the window: voice 8 at 8,32 148x44 | voice 9 at 164,32 148x44
+VOICETRY goTo before the first: shown 0
+VOICETRY back on page 0: shown 0, pages item x 0; in the window: voice 0 at 8,32 148x44 | voice 1 at 164,32 148x44 | voice 2 at 8,80 148x44 | voice 3 at 164,80 148x44
+VOICETRY done
+qml problems since each restart: 0
+The pager in the pictures, its glyphs read by colour (gold #f9e7b0 or dim #8a82aa):
+  page 1 of 3: back dim  | diamonds gold dim  dim  | forward gold
+  page 2 of 3: back gold | diamonds dim  gold dim  | forward gold
+  page 3 of 3: back gold | diamonds dim  dim  gold | forward dim
+  back on the first: back dim | diamonds gold dim  dim | forward gold
+The driver took its first pictures in the same turn of script as the next goTo, and grabToImage renders a frame later:
+those showed one page's tiles under the next page's diamonds. The driver was given a pause after each turn; the pictures
+kept are of the last run, every page settled.
+  docs/evidence/2026-12-16T1555-voices-page-1-of-3-in-the-app.png
+  docs/evidence/2026-12-16T1555-voices-a-finger-on-a-tile-in-the-app.png
+  docs/evidence/2026-12-16T1559-voices-page-2-of-3-in-the-app.png
+  docs/evidence/2026-12-16T1559-voices-page-3-of-3-in-the-app.png
+An earlier run of the same driver: the first tap (儿童绘本) answered heard:false after seven seconds, the next one seven
+seconds later heard:true. On flash at 16:02:52, the first pick after a restart, heard:false in 7.28 s; asked again at
+16:03:28, 16:03:35 and 16:03:43: heard:true in 1.83, 1.38 and 1.96 s. Three plain connections to the plan from the pen at
+once: first byte in 0.41, 0.21 and 0.23 s (HTTP 401 for an empty key). So a connection now and then stalls before its first
+byte on this Wi-Fi (three of thirteen samples today) and the next one is quick: the sample is asked for once more.
+
+== Another session wrote to the pen meanwhile ==
+pen-hub-bak/memos-1 is dated 15:53: another session put MemoPage.qml, memo_once.sh, recorder_once.sh, share-index.html,
+sharehttpd and voice_once.sh on the flash (the five it replaced are that backup). It touched none of the seven files here,
+and it wrote before the RAM copy of this round was bound over the directory at about 15:54: had it written during those
+six minutes, its files would have gone into the copy in RAM and vanished at the unmount. The two sets of files do not
+meet on the pen. They meet in git when the branches are merged.
+
+== 16:00:42  batch voices-2 on the pen's flash (VoicesPage.qml, voices.json) ==
+tools/pen_batch.sh check voices-2 (in the pen's RAM): staged both; the page on flash had 2 grids, 8288 bytes; voices named as above.
+[16:00:42] applied voices-2: 2 file(s) verified on the pen
+  VoicesPage.qml 0f9711f5b13a338c.. | voices.json 570a69082aed7443..
+Backup: pen-hub-bak/voices-2 on the pen and sogou-wand/pen-backups/voices-2 on the Mac (the page and the list of voices-1).
+tools/pen_restart.sh: restarted through the wrapper in 7 s: app x1, hook {"ok":true}; qml problems: 0; panel on.
+POST /voices: the ten names as above; current 高冷女声 (nothing chosen: the RAM test's saved choice had been removed).
+
+== 16:09:45  batch voices-3 (voices_once.sh, the second try) ==
+A slip of process here, kept as it happened. The check said: "the helper does not try a stalled sample again. check.sh of
+voices-3 stopped early ... Nothing was written": its pattern was `attempt -lt 2` and the script says `"$attempt" -lt 2`,
+after its `sh -n` and its executable test had passed. The apply that followed it in the same command was not tied to the
+check's success (a semicolon, not an and), and wrote the file at 16:09:45.
+  voices_once.sh e499fd0a60d0ca7c.. (was ad05a04f12a4658b..)
+The pattern was corrected and the check run again: "staged voices_once.sh: e499fd0a60d0ca7c; on flash: e499fd0a60d0ca7c",
+PEN-BATCH-DONE: the bytes on the flash are the bytes the check passes.
+Backup: pen-hub-bak/voices-3 on the pen and sogou-wand/pen-backups/voices-3 on the Mac. Rollback, one command:
+tools/pen_batch.sh rollback voices-3. The helper is run anew by the hook at every request, so no restart followed.
+From the flash, the pen's clock:
+  16:12:19 pick 儿童绘本   -> {"ok":true,"current":"zh_female_xiaoxue_uranus_bigtts","heard":true} in 1.35 s
+  16:12:28 pick 温柔女声   -> {"ok":true,"current":"zh_female_wenroumama_uranus_bigtts","heard":true} in 2.22 s
+The voice in use on the pen is 温柔女声, the owner's own pick of the first round. The volume is still 0.
+
+== Not verified ==
+A finger on the tiles, on the two keys and along a drag of the page, and an ear on the ten voices. The owner has the pen.

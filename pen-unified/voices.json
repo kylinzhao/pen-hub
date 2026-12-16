@@ -1,0 +1,15 @@
+{
+  "default": "zh_female_gaolengyujie_uranus_bigtts",
+  "voices": [
+    {"id": "zh_female_xiaoxue_uranus_bigtts", "name": "儿童绘本", "sex": "女"},
+    {"id": "zh_female_shaoergushi_uranus_bigtts", "name": "少儿故事", "sex": "女"},
+    {"id": "zh_female_yingyujiaoxue_uranus_bigtts", "name": "Tina老师", "sex": "女"},
+    {"id": "zh_female_wenroumama_uranus_bigtts", "name": "温柔女声", "sex": "女"},
+    {"id": "zh_female_kailangjiejie_uranus_bigtts", "name": "开朗女声", "sex": "女"},
+    {"id": "zh_female_qingxinnvsheng_uranus_bigtts", "name": "清新女声", "sex": "女"},
+    {"id": "zh_female_shuangkuaisisi_uranus_bigtts", "name": "爽快女声", "sex": "女"},
+    {"id": "zh_male_tiancaitongsheng_uranus_bigtts", "name": "天才童声", "sex": "男"},
+    {"id": "zh_male_wennuanahu_uranus_bigtts", "name": "温暖男声", "sex": "男"},
+    {"id": "zh_female_gaolengyujie_uranus_bigtts", "name": "高冷女声", "sex": "女"}
+  ]
+}

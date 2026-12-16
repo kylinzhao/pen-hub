@@ -354,8 +354,11 @@ push and leaves the screen unable to wake (`AGENTS.md`).
 | 语音速记 | `MemoPage.qml`. Hold and talk; the WAV goes to `POST /api/pen/voice-memo` and is filed. Needs the home hub |
 | 朗读 | `ReadaloudPage.qml`. The texts pushed on the owner's 推送朗读 page, newest first; a tap reads one whole on the pen. Needs the home hub |
 | 录音 (the first card of the home's second page) | `RecorderPage.qml`. Tap once to start, talk, tap again to stop. An MP3 on the pen, with the page's address for a phone under 传到手机. See the recorder section below |
+| 音色 (a cell of the factory 设置 page, above 声音) | `VoicesPage.qml`, opened from the cell that `SettingsVoiceRow.qml` puts into the factory's grid when that page is shown. The ten voices of `voices.json` (the plan's 2.0 model), four on a page and three pages like the home's: a drag turns the page and the pager at the foot says how many there are. A tap makes a voice the pen's and plays a sample of it, by the plan's voice alone (asked once more when a connection stalls), and the last one tapped is the one every Chinese answer, reading and translation is spoken in. A tap on a volume key steps through them |
 
-What the pen says comes through `speak_once.sh`. With `ARK_PLAN_API_KEY` in
+What the pen says comes through `speak_once.sh`. For Chinese it asks the plan
+for the voice saved in `/userdata/vibewand/voice.json` (`voices_once.sh
+voices-pick` writes it; nothing chosen is the default of `voices.json`, 高冷女声 until the owner picks). With `ARK_PLAN_API_KEY` in
 `cloud.env` the text goes in one request to the plan's voice
 (`doubao-seed-tts-2.0`, bare PCM over HTTPS) and is played as it arrives:
 measured on the pen on 2026-12-15, a 65-character text starts at 1.5 s and a

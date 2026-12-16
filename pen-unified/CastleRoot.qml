@@ -1,5 +1,7 @@
 // CastleRoot.qml: the stock app's main.qml with CastleHome as initialItem
 // and the stock black StatusBar hidden on the Castle home screen (depth === 1).
+// One more thing stands beside the page stack: SettingsVoiceRow, which gives
+// the factory 设置 page its 音色 cell when that page is shown.
 import QtQuick 2.9
 import QtQuick.Controls 2.2
 import QtMultimedia 5.9
@@ -39,6 +41,11 @@ App {
         Component.onCompleted: {
             PenSettings.pageStack = stack
         }
+    }
+
+    // Watches the stack for the factory 设置 page (SettingsVoiceRow.qml).
+    SettingsVoiceRow {
+        stack: stack
     }
 
     VolumeSlider {

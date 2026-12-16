@@ -554,9 +554,9 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
         if line and not line.startswith("#")
     ]
     # recorder-1 stays the trunk's batch of the single system (its own files,
-    # the recorder's four, the plan's two, the side keys' two and the
-    # translation's three: twenty-six lines); unified-1 has grown since (the
-    # engine and the music room), so
+    # the recorder's four, the plan's two, the side keys' two, the
+    # translation's three and the voices' four: thirty lines); unified-1 has
+    # grown since (the engine and the music room), so
     # every line of recorder-1 has to be a line of unified-1 still, with the
     # same bytes, target and mode.
     whole_lines = {
@@ -567,11 +567,18 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
             if line and not line.startswith("#")
         )
     }
-    assert len(lines) == 26
+    assert len(lines) == 30
     for name, path, mode in lines:
         assert (name.strip(), path.strip(), mode.strip()) in whole_lines, name
         assert (mine / name.strip()).read_bytes() == (whole / name.strip()).read_bytes(), name
-    for name in ["recorder_once.sh", "sharehttpd", "RecorderPage.qml", "share-index.html"]:
+    for name in [
+        "recorder_once.sh",
+        "sharehttpd",
+        "RecorderPage.qml",
+        "share-index.html",
+        "voices_once.sh",
+        "VoicesPage.qml",
+    ]:
         assert f"| /userdata/vibewand/unified/{name} |" in (mine / "manifest").read_text()
     for probe in ["recorder_once.sh", '/sharehttpd" 127.0.0.1 18799', "rec-share-on", "rec-stop"]:
         assert probe in (mine / "check.sh").read_text(), probe
