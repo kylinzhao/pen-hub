@@ -51,7 +51,6 @@ export UNIFIED WORK RECORDER HOSTAPD DNSMASQ IPCMD PIDOF IFACE AP_IP AP_PREFIX \
 
 AP_PID="$WORK/ap-hostapd.pid"
 AP_LOG="$WORK/ap-hostapd.log"
-AP_RC="$WORK/ap-hostapd.rc"
 AP_CONF="$WORK/ap-hostapd.conf"
 AP_SSID_FILE="$WORK/ap.ssid"
 AP_PASS_FILE="$WORK/ap.pass"
@@ -70,9 +69,9 @@ is_ours() {   # is_ours <pid> <program>: a live pid whose first word names our p
               # A pid is used again once its process is gone, and a stale file
               # must never make this helper stop somebody else's process.
     [ -n "$1" ] && alive "$1" && [ -r "$PROC/$1/cmdline" ] \
-        && tr '\0' '\n' <"$PROC/$1/cmdline" | head -n 1 | grep -q "$2"
+        && tr '\0' '\n' 2>/dev/null <"$PROC/$1/cmdline" | head -n 1 | grep -q "$2"
 }
-cmd_of() { tr '\0' ' ' <"$PROC/$1/cmdline" 2>/dev/null; printf ' '; }
+cmd_of() { tr '\0' ' ' 2>/dev/null <"$PROC/$1/cmdline"; printf ' '; }
 daemons() {   # daemons <pid file> <program> [<words of its command line>]: the live
               # pids of a program this helper started, by its pid file and by its
               # name. With the words, a pid counts only when its command line
@@ -125,7 +124,14 @@ stop_station() {   # what has the pen on Wi-Fi is written down as it ran, then s
             line=$(cmd_of "$p")
             case "$line" in *" $IFACE "*) ;; *) continue ;; esac   # only the one of our interface
             grep -q -F -x -- "$line" "$STA_FILE" 2>/dev/null || printf '%s\n' "$line" >>"$STA_FILE"
-            kill "$p" 2>/dev/null
+        done
+    done
+    # wpa_supplicant leaves by its own door when it can: it shuts what it holds
+    # with the driver (a scan above all) before it goes.
+    command -v wpa_cli >/dev/null 2>&1 && wpa_cli -i "$IFACE" terminate >/dev/null 2>&1
+    for prog in $STA_PROGS; do
+        for p in $("$PIDOF" "$prog" 2>/dev/null); do
+            is_ours "$p" "$prog" && cmd_of "$p" | grep -q -- " $IFACE " && kill "$p" 2>/dev/null
         done
     done
     gone=$(now)
@@ -164,21 +170,28 @@ ap_up() {   # hostapd with its configuration in RAM: 0 once its log says the hot
     key || return 3
     printf '%s' "$ssid" >"$AP_SSID_FILE"
     printf '%s' "$pass" >"$AP_PASS_FILE"
+    # This hostapd (2.6, built without -f) writes to stdout only: it is kept in
+    # the foreground and its output is the log the answer reads back.
+    #
+    # WMM and management frame protection stay off, and the beacon hostapd hands
+    # the driver first is the one it keeps (2026-12-16, on the real pen): with
+    # WMM on, hostapd hands a second, different beacon once its WPA state machine
+    # is up, the driver of this pen keeps the first, and message 3 of the
+    # handshake carries the second. A client that finds the two different drops
+    # the handshake (a Mac says reason 17, a phone just waits), so no device
+    # could join. With both off, the two beacons are the same and a Mac joined.
     ( umask 077
-      printf 'interface=%s\ndriver=nl80211\nssid=%s\nhw_mode=g\nchannel=%s\nauth_algs=1\nwpa=2\nwpa_key_mgmt=WPA-PSK\nwpa_passphrase=%s\nwpa_pairwise=CCMP\nrsn_pairwise=CCMP\n' \
+      printf 'interface=%s\ndriver=nl80211\nssid=%s\nhw_mode=g\nchannel=%s\nauth_algs=1\nwpa=2\nwpa_key_mgmt=WPA-PSK\nwpa_passphrase=%s\nwpa_pairwise=CCMP\nrsn_pairwise=CCMP\nieee80211w=0\nwmm_enabled=0\nlogger_stdout=-1\nlogger_stdout_level=2\n' \
           "$IFACE" "$ssid" "$AP_CHANNEL" "$pass" >"$AP_CONF" ) || return 3
-    rm -f "$AP_PID" "$AP_LOG" "$AP_RC"
-    # Started away from this shell, so that a stop of it later is not the end of
-    # a job this shell reports. hostapd -B leaves once the hotspot is on or has
-    # failed, and its exit is kept; its log says which.
-    ( ( trap '' HUP; "$HOSTAPD" -B -P "$AP_PID" -f "$AP_LOG" "$AP_CONF"; echo $? >"$AP_RC" ) \
-        >/dev/null 2>&1 </dev/null & )
+    rm -f "$AP_PID" "$AP_LOG"
+    # Started away from this shell and off its stdio, so that a stop of it later
+    # is not the end of a job this shell reports.
+    ( ( trap '' HUP
+        exec "$HOSTAPD" -P "$AP_PID" "$AP_CONF" ) >>"$AP_LOG" 2>&1 </dev/null & )
     waited=$(now)
     while [ "$(( $(now) - waited ))" -lt "$AP_WAIT" ]; do
         grep -q 'AP-ENABLED' "$AP_LOG" 2>/dev/null && return 0
-        if [ -f "$AP_RC" ]; then
-            sleep 0.2
-            grep -q 'AP-ENABLED' "$AP_LOG" 2>/dev/null && return 0
+        if [ -s "$AP_PID" ] && ! alive "$(cat "$AP_PID" 2>/dev/null)"; then
             return 1
         fi
         sleep 0.2
@@ -210,7 +223,7 @@ hotspot_off() {   # the hotspot and what hands out addresses on it; the pen is n
     stop_daemons "$AP_PID" "$HOSTAPD_NAME" "$AP_CONF" KILL
     "$IPCMD" link set "$IFACE" down >/dev/null 2>&1
     "$IPCMD" addr flush dev "$IFACE" >/dev/null 2>&1
-    rm -f "$AP_PID" "$DNS_PID" "$AP_CONF" "$DNS_CONF" "$AP_LOG" "$AP_RC" "$DNS_LEASES" \
+    rm -f "$AP_PID" "$DNS_PID" "$AP_CONF" "$DNS_CONF" "$AP_LOG" "$DNS_LEASES" \
         "$AP_SSID_FILE" "$AP_PASS_FILE"
     return 0
 }

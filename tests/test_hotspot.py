@@ -37,24 +37,26 @@ STAY = "while :; do sleep 1; done\n"
 STUBS = {
     "hostapd": WARM
     + SAYS_ITSELF
-    + """pidfile=""; log=""
+    + """pidfile=""
 while [ $# -gt 0 ]; do
     case "$1" in
         -P) pidfile=$2; shift 2 ;;
-        -f) log=$2; shift 2 ;;
-        -B) shift ;;
         *) conf=$1; shift ;;
     esac
 done
 echo "hostapd $*" >>"$STUB_DIR/calls.log"
 if [ -n "${HOSTAPD_FAIL:-}" ]; then
-    echo "nl80211: Could not configure driver mode" >"$log"
-    echo "wlan0: Unable to setup interface." >>"$log"
+    echo "nl80211: Could not configure driver mode"
+    echo "wlan0: Unable to setup interface."
     exit 1
 fi
 grep -q '^ssid=' "$conf" || exit 1
+grep -q '^logger_stdout_level=' "$conf" || exit 1
+# what keeps the first beacon and message 3 the same on the real pen
+grep -q '^ieee80211w=0$' "$conf" || exit 1
+grep -q '^wmm_enabled=0$' "$conf" || exit 1
 echo $$ >"$pidfile"
-echo "wlan0: AP-ENABLED" >"$log"
+echo "wlan0: AP-ENABLED"
 """
     + STAY,
     "dnsmasq": WARM
@@ -334,6 +336,8 @@ def test_on_takes_the_pen_off_its_wifi_and_makes_it_a_hotspot_with_a_password(pe
         "wpa=2",
         "wpa_key_mgmt=WPA-PSK",
         f"wpa_passphrase={on['ap']['pass']}",
+        "ieee80211w=0",
+        "wmm_enabled=0",
     ]:
         assert f"{line}\n" in conf, line
     assert (pen.work / "ap-hostapd.conf").stat().st_mode & 0o777 == 0o600, (
