@@ -69,9 +69,16 @@ second; a whole-table scan took 3 to 5 s with the stock app running.
   `keyword_score`, `phonetic[]`, `exchange_info`, `levelList` (eight exam tags
   and no school grade), `bilingual_example[]`.
 - **It is cased**: `English` and `Monday` are in it, `english` and `monday` are
-  not; 8,892 entries begin with a capital, 69,897 contain a space. So a word is
-  never matched by trying spellings: the pen keeps a table of every headword
-  folded to lower case, built by one scan, and matches on that.
+  not; 8,892 entries begin with a capital, 69,897 contain a space. And the
+  lower-cased headwords are not unique: 188,102 heads fold to 186,824 forms,
+  1,274 of them shared (`ABA` and `aba`, `Abo` and `abo`). **Measured at
+  22:35**: one scan of the whole table by `lower(text)`, joined to 500 asked
+  words and with the meaning read, takes a second; a table of the folds takes a
+  second to build and four to load again. And `first_interpretation` is empty
+  in about one entry of two (255 of 481 in the sample), so the first sense is
+  the second place to look, not a corner. So a word is matched by one scan a
+  sync, and the headword shown is spelled as the text came in when there is
+  such a head, else the all-lower-case one, else the first.
 - The pen's font lacks the glyphs of a phonetic transcription (`records.py`,
   `_pen_detail`), so no phonetic is drawn on a page.
 
@@ -207,8 +214,10 @@ factory dictionary. The parent sees every round in the backend.
 
 - `words`, 生词本: the hub's looked-up words and the pen's own last 30 lookups,
   cached on the pen. **Only words the factory dictionary knows are dictated**,
-  matched on the lower-cased headword; the answer is the dictionary's spelling
-  (`Monday`, not `monday`). A fragment (`GHe`, `J4`) is passed over in silence.
+  matched without regard to case by one scan; the answer is the dictionary's
+  spelling: the head written as the text came in when there is one, else the
+  all-lower-case one, else the first (`Monday` for a scan that left `monday`;
+  `polish` stays `polish` though `Polish` exists). A fragment (`GHe`, `J4`) is passed over in silence.
   The Chinese of such a word is the first sense of the newest `detail` kept for
   it, cut at its first `；` or `，` and at 12 characters; when that is empty,
   the dictionary's short meaning, then its first sense.
@@ -322,7 +331,6 @@ characters, at most 2000 entries, `text` at most 40, `hint` at most 30.
 | `gen/<n>/words.tsv` | the looked-up words as the hub has them: `text`, `last_seen`, `times`, `detail` |
 | `gen/<n>/local.tsv` | the pen's own last 30 lookups, same columns, from a copy of the stock database |
 | `gen/<n>/dict.tsv` | what the factory dictionary said of a word: `text` as asked, `headword`, `short` |
-| `gen/<n>/fold.tsv` | every English headword folded to lower case, beside its spelling: built once by one scan and carried from generation to generation |
 | `gen/<n>/books.tsv`, `gen/<n>/books/<id>.tsv` | the index (`id`, `name`, `updated`, `count`) and each book (`text`, `hint`) |
 | `results.jsonl`, `results.cursor`, `results-bad.jsonl` | the marks, how many lines the hub took, and the lines the hub refused, kept and never sent again |
 | `prefs.json` | `{"mode":"en","gap":10}` |
@@ -459,7 +467,7 @@ double tap): nothing moved.
 
 **Picking the words** (`dict-open`) is `sqlite3` over the files of the current
 generation: `words.tsv` joined to `local.tsv` and `dict.tsv` for `words` (a row
-is a candidate when its folded text is in `fold.tsv`), `results.jsonl` for
+is a candidate when `dict.tsv` has a headword for it), `results.jsonl` for
 `wrong`, `books/<id>.tsv` for a book. The day bounds come from sqlite's own
 calendar (`date('now','localtime')`, `'-2 days'`, `'-6 days'`), since busybox
 `date` has no `-d`; every time is cut to 19 characters first; the random
@@ -662,10 +670,12 @@ in the backend within a minute of the pen coming home). It takes the lock for
 the worker alone, and returns at once. The worker:
 
 1. **The pen's own, with no network**: a copy of the stock database (the journal
-   with it, `integrity_check` ok) → `local.tsv` of the new generation;
-   `fold.tsv` built when no generation has it; every text not yet in `dict.tsv`
-   asked of the factory dictionary in one query. So the counts of 当天 are right
-   on a day away from home, with or without credentials.
+   with it, `integrity_check` ok) → `local.tsv` of the new generation; every
+   text not yet in `dict.tsv` asked of the factory dictionary in one query, a
+   scan by `lower(text)` of about a second for five hundred words, the headword
+   and the Chinese chosen as section 2.1 says. So the counts of 当天 are right
+   on a day away from home, with or without credentials, and the minute's tick
+   scans nothing when no word is new.
 2. The marks after `results.cursor`, in batches of 50, to
    `POST /api/pen/dictation/results`. The lines the hub names in `taken` and in
    `rejected` are passed: the cursor moves over them, and a rejected line is
@@ -718,7 +728,8 @@ the page:
   (the marks store: taken, already there, rejected), `tests/test_dictation_pages.py`
   (the backend's two pages), `tests/test_dict_once.py` (every verb on the Mac
   against a dictionary built by the test and a hub stubbed by the environment:
-  scopes and their counts round midnight, the fragments passed over, the fold,
+  scopes and their counts round midnight, the fragments passed over, the headword rule (`monday` to `Monday`, `polish` stays
+  `polish`),
   the wrong list, `again`, `back`, `stale` on a wrong place, publishing once,
   a sync that stops at each step, a rejected line), and the hit boxes of the
   two pages, the longest word and meaning, in the test that holds the others.
@@ -764,8 +775,9 @@ the page:
 3. **The row** (if A): that a `SimpleRow` can be made a child of the column,
    where `stackBefore` puts it, that the page scrolls to it and that its
    neighbours still take their taps: in RAM, a picture, then a finger.
-4. **The dictionary and the fold**: the time the one scan takes that builds
-   `fold.tsv`, the time one query takes for 500 words, the stock app running.
+4. **The dictionary with a thousand asked words**: the scan took a second for
+   five hundred (22:35); a whole first sync's worth is to be timed, the stock
+   app running.
 5. **A round by hand.** Paper, a pencil, and whether 10, 15 or 20 seconds
    suits a grade-4 hand.
 
@@ -808,7 +820,7 @@ before it was taken.
 | Major: 当天 away from home depended on three network steps first | the pen's own data is step 1, with no network (section 9) |
 | Major: files renamed one by one; `/api/words` paged | generations and `CURRENT`; one request (sections 3, 4.1) |
 | Major: a 200 that skipped a line moved the cursor past it; no upload on coming home | `taken` and `rejected`; the minute's tick from `housekeeping.sh` (sections 4.1, 9) |
-| Major: case, empty meanings, two ways to write a time | the folded table; the chain of Chinese; 19 characters (sections 0.2, 0.3, 2.1, 5) |
+| Major: case, empty meanings, two ways to write a time | matched by one scan and the rule for the headword (the folded table the review suggested is gone, see below); the chain of Chinese; 19 characters (sections 0.2, 0.3, 2.1, 5) |
 | Major: encodings, one thread, stale `.in` | fields without tabs or newlines, every verb quick or detached, a body checked before use (sections 3, 5) |
 | Major: the check page lost edits and blanks | a draft on the hub; a cleared meaning stays cleared (section 4.2) |
 | Major: 2,000 meanings in one call; Hermes' persona and tools | GLM alone, 25 a batch, 50 a click (section 4.2) |
@@ -818,3 +830,4 @@ before it was taken.
 | Major: the batch, the ownership check, the evidence | section 10 |
 | Minor: routes, export and delete | the suffix checked, the POST routes named, both in this version (section 4) |
 | Minor: six toggles, a minute | five; two minutes (sections 6.1, 12) |
+| After the review, measured on the pen at 22:35: the lower-cased headwords are not unique (1,274 folds shared), and one scan takes a second where loading a table of folds takes four | no `fold.tsv`; one scan a sync for the words not yet known; the rule for the headword (sections 0.2, 2.1, 9) |
