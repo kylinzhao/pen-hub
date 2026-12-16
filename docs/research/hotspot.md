@@ -96,11 +96,15 @@ Everything ran from RAM, nothing on flash, with the pen on the cable:
 - `ap-off` the way the page calls it: hostapd, dnsmasq and the share server
   end, and what had the pen on Wi‑Fi starts again as it ran. At 21:13 the pen
   was back on `test1` with `192.168.118.137`.
+- From a Mac, with the watch on and forty seconds of wrong addresses: the
+  hotspot stayed (above). From a pen that was on a Wi‑Fi, it lasted four and
+  a half minutes before the stock app took the interface back (§4.3).
 
 **Not verified.** The owner's phone on the page after the second fix (two
-tries before it failed, §4.2); the page by hand after `apply` (传到手机, the
-three lines, 关闭热点); AP and station on one radio; how long a recording takes
-to a phone.
+tries before it failed, §4.2); a hotspot that outlives the stock app's
+Wi‑Fi reconnect (§4.3); the page by hand after `apply` (传到手机, the three
+lines, 关闭热点); AP and station on one radio; how long a recording takes to
+a phone.
 
 ### 4.1 No device could join: two beacons
 
@@ -148,7 +152,32 @@ address answers every kind of request and lives, because no watcher looks at
 it; a logger that greps ten patterns into each of 170 processes looks once in
 two seconds and sees nothing short-lived.
 
-### 4.3 What the cable does, for anyone who debugs from adb
+### 4.3 The stock app takes the interface back
+
+At 21:14 the hotspot was opened from a pen that was on `test1`; at 21:19:20,
+273 seconds later, `ifconfig wlan0 down` ran from the stock app's session
+(kernel log: `Comm: ifconfig`, `WLAN OFF DONE`, `wifi shut off power`, a
+warning in `cfg80211_netdev_notifier_call`), and at 21:27 the chip came back
+with `wpa_supplicant -B -i wlan0 -c /data/cfg/wpa_supplicant.conf -d` and
+`dhcpcd wlan0 -AL -t 0` beside it. hostapd lived until the interface came
+back and then left (`Failed to set beacon parameters`, `AP-DISABLED`), dnsmasq
+left with its address, and the share server went on serving an address the
+pen no longer had. The stock app embeds Rockchip's `RK_wifi_*` calls
+(`RK_wifi_restart_network`, `RK_wifi_reset`, `RK_wifi_connect`, …); which of
+them fires, and on what condition, is not known. What is known: every earlier
+hotspot that evening was opened from a pen on no Wi‑Fi and lived as long as
+it was left (up to twelve minutes); this one was opened from a pen on a Wi‑Fi
+and lost the interface after four and a half minutes.
+
+The watch now looks for hostapd too and, after two looks without it, does
+what `ap-off` does: the share server of the hotspot is stopped even then,
+the interface is flushed, and what had the pen on Wi‑Fi starts again. It
+does not stop the stock app. A guard for that is the hook's work (answering
+the `RK_wifi_*` calls that reset the interface while the hotspot is on) and
+is not built; until then a hotspot opened from a pen that was on a Wi‑Fi may
+last under five minutes.
+
+### 4.4 What the cable does, for anyone who debugs from adb
 
 The shell of an `adb shell` command ends with SIGHUP to its process group. A
 daemon started from that shell survives only with the signal ignored, which
@@ -159,7 +188,7 @@ it, died with its server at the end of the command (20:10, 20:14). A Mac may
 also not see the hotspot at once (`Could not find network` for up to forty
 seconds after `AP-ENABLED`): ask again.
 
-### 4.4 What is left to do on the pen
+### 4.5 What is left to do on the pen
 
 1. The owner's phone joins `TR205-xxxx` with the password and opens the
    address of the moment: play, download, delete, and the time one recording

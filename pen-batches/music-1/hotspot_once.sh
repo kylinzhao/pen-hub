@@ -250,17 +250,21 @@ ap_json() {   # the ap object of every answer
     fi
 }
 
-watch_share() {   # when the share server has left by its idle rule, the hotspot goes too,
-                  # after two looks in a row without it: one look is no proof
-                  # (2026-12-16, on the real pen, a look that misread pidof's
-                  # answer took the hotspot away from a phone on its first page)
+watch_share() {   # the hotspot goes when two looks in a row find no share
+                  # server (it has left by its idle rule) or no hostapd (something
+                  # else took the interface down: the stock app's own Wi-Fi
+                  # reconnect did on 2026-12-16, 21:19): the server would serve
+                  # nobody. Two looks, because one is no proof (that evening a
+                  # look that misread pidof's answer took the hotspot away from
+                  # a phone on its first page).
     ( trap '' HUP
       missed=0
       while :; do
           seen=$(daemons "$WORK/share.pid" "$SHARE_NAME")
-          [ -z "${AP_WATCH_LOG:-}" ] || printf '%s seen=%s pidfile=%s\n' "$(date +%T)" \
-              "${seen:-none}" "$(cat "$WORK/share.pid" 2>/dev/null)" >>"$AP_WATCH_LOG"
-          if [ -n "$seen" ]; then
+          ap=$(hotspot && echo on)
+          [ -z "${AP_WATCH_LOG:-}" ] || printf '%s seen=%s ap=%s pidfile=%s\n' "$(date +%T)" \
+              "${seen:-none}" "${ap:-off}" "$(cat "$WORK/share.pid" 2>/dev/null)" >>"$AP_WATCH_LOG"
+          if [ -n "$seen" ] && [ -n "$ap" ]; then
               missed=0
           else
               missed=$((missed + 1))
@@ -314,9 +318,12 @@ case "$kind" in
             sleep 0.2
         done
         trap 'rmdir "$OFF_LOCK" 2>/dev/null' EXIT
-        # The share server is stopped only while the hotspot is on: then it
-        # serves on the hotspot's address and nowhere else.
-        hotspot && "$RECORDER" rec-share-off >/dev/null 2>&1
+        # The share server of the hotspot is stopped with it, also when
+        # hostapd is already gone: it serves on the hotspot's address and
+        # nowhere else. A share on a Wi-Fi, at another address, is not ours.
+        if hotspot || [ "$(cat "$WORK/share.ip" 2>/dev/null)" = "$AP_IP" ]; then
+            "$RECORDER" rec-share-off >/dev/null 2>&1
+        fi
         if hotspot || [ -s "$STA_FILE" ]; then
             hotspot_off
             start_station

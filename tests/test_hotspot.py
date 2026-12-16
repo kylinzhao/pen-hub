@@ -513,6 +513,23 @@ def test_when_the_share_server_has_left_by_its_idle_rule_the_hotspot_goes_too(pe
     assert pen.running("hostapd") == [] and pen.running("dnsmasq") == []
 
 
+def test_when_something_else_takes_the_interface_down_the_hotspot_closes_too(pen):
+    pen.on_wifi()
+    assert pen.on()["ap"]["on"] is True
+    assert len(pen.running("sharehttpd")) == 1
+
+    # hostapd ends when another program sets the interface down (2026-12-16,
+    # 21:19, the stock app's Wi-Fi reconnect); the server lives on.
+    for pid in pen.running("hostapd"):
+        os.kill(pid, signal.SIGKILL)
+
+    assert pen.wait_until(
+        lambda: pen.running("sharehttpd") == [] and pen.address() == "192.168.118.137"
+    ), "the server was left serving a hotspot that is not there"
+    assert pen.running("dnsmasq") == []
+    assert len(pen.running("wpa_supplicant")) == 1
+
+
 def a_server_on_a_lost_pid_file(pen) -> str:
     """The hotspot open, its pid file blank (pidof is all a look has) and, when
     asked, a request being served: a second process of the server's name."""
