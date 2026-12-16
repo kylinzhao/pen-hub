@@ -11,6 +11,7 @@
 #   readaloud                       readaloud_once.sh: newest pushed texts
 #   readaloud-read                  readaloud_once.sh: speak one pushed text
 #   rec-*                           recorder_once.sh (录音笔: start, stop, state, list, delete, share-on, share-off)
+#   ap-on | ap-off | ap-state        hotspot_once.sh (the pen as a hotspot of its own)
 #   stop-tts                        silence the pen
 set -u
 
@@ -57,6 +58,7 @@ case "$verb" in
         sh "$UNIFIED/stop_speech.sh"
         printf '{"ok":true}\n'
         ;;
+    ap-*) exec "$UNIFIED/hotspot_once.sh" "$verb" ;;
     octave-*) exec "$UNIFIED/octave_once.sh" "$verb" ;;
     radio-*) exec "$UNIFIED/radio_once.sh" "$verb" ;;
     tuner-*) exec "$UNIFIED/tuner_once.sh" "$verb" ;;

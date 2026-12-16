@@ -8,6 +8,7 @@ share-index.html | /userdata/vibewand/unified/share-index.html | 644
 ask_once.sh | /userdata/vibewand/unified/ask_once.sh | 755
 capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755
 hear_once.sh | /userdata/vibewand/unified/hear_once.sh | 755
+hotspot_once.sh | /userdata/vibewand/unified/hotspot_once.sh | 755
 octave_once.sh | /userdata/vibewand/unified/octave_once.sh | 755
 pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
 radio_geoip.sh | /userdata/vibewand/unified/radio_geoip.sh | 755
