@@ -32,6 +32,7 @@ SHAREHTTPD="${SHAREHTTPD:-$UNIFIED/sharehttpd}"
 SHARE_PAGE="${SHARE_PAGE:-$UNIFIED/share-index.html}"
 SHARE_PORT="${SHARE_PORT:-80}"
 SHARE_IDLE="${SHARE_IDLE:-900}"
+MUSIC_LIB="${MUSIC_LIB:-/userdata/vibewand/music}"   # 我的音乐's folder: given to the server when it is there
 SPACE_WATCH="${SPACE_WATCH:-10}"   # seconds between two looks at the room left
 PROC="${PROC:-/proc}"           # where a pid says which program it is
 PIDOF="${PIDOF:-pidof}"
@@ -165,7 +166,14 @@ share_on() {   # the server on the pen's Wi-Fi address: 0 it serves, 1 no addres
     token=$(printf '%08d' $(( $(head -c 4 "$URANDOM" | cksum | cut -d' ' -f1) % 100000000 )))
     printf '%s' "$ip" >"$SHARE_IP"
     printf '%s' "$token" >"$SHARE_TOKEN"
+    # The library's folder goes to the server as MUSIC_DIR when it is there,
+    # and the one page then carries the 音乐 tab beside the recordings
+    # (docs/research/music.md section 5); without it the recordings are
+    # served alone, as before.
+    music_dir="$MUSIC_LIB"
+    [ -d "$music_dir" ] || music_dir=""
     ( trap '' HUP
+      MUSIC_DIR="$music_dir" \
       exec "$SHAREHTTPD" "$ip" "$SHARE_PORT" "$token" "$REC_DIR" "$SHARE_PAGE" "$SHARE_IDLE" ) \
         >/dev/null 2>&1 </dev/null &
     printf '%s\n' "$!" >"$SHARE_PID"

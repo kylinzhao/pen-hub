@@ -180,7 +180,7 @@ through `player-state.json`.
 | `lib-seek <±seconds>` | the track is restarted at `pos` plus or minus the frames the seconds are at this file's rate, as a pause and resume are (the decoder is cheap: 28 ms to the first bytes). |
 | `lib-step <±1>` | the track before or after this one in the mode's order, started. |
 | `lib-mode <list\|one\|shuffle>` | `{"ok":true,"mode"}`; saved in `prefs.json`. `one` repeats the track; `shuffle` picks another than this one. |
-| `lib-add <name>` (the hook's `lib-commit`) | the only way a file enters the library. `name` is a file in `music/incoming/` that `api/upload` wrote and renamed to `<name>.mp3`; the helper checks it (section 5), gives it its id, moves it into place, writes its line, and answers `{"ok":true,"id","title","artist","dur"}` or `{"ok":false,"error":"not_mp3\|no_room\|cannot_write"}`, in which case the file goes. The server calls it over the loopback at the end of an upload (section 5); a bulk tool over the cable can call the same verb later. |
+| `lib-add <name>` | the only way a file enters the library (the share server asks the hook for it after an upload). `name` is a file in `music/incoming/` that `api/upload` wrote and renamed to `<name>.mp3`; the helper checks it (section 5), gives it its id, moves it into place, writes its line, and answers `{"ok":true,"id","title","artist","dur"}` or `{"ok":false,"error":"not_mp3\|no_room\|cannot_write"}`, in which case the file goes. The server calls it over the loopback at the end of an upload (section 5); a bulk tool over the cable can call the same verb later. |
 | `lib-delete <id>` | removes the line, the file and the track's remembered position; a track that plays is refused with `playing`. |
 | `lib-share-on`, `lib-share-off` | the same `sharehttpd` the recorder starts, with both folders, so one address carries the 录音 and 音乐 tabs (section 5). Started by the recorder's own `rec-share-on` when the library's folder is there; these two verbs are the music page's way to ask for it and to end it, and answer the same `share` object: `{"ok":true,"share":{"on":true,"url":"http://<ip>/<token>/#music"}}` with the page opened on its music tab; `no_wifi`, `no_server` as the recorder's do. A server already up is left as it is and its address is answered. |
 
@@ -253,35 +253,70 @@ goes into **that same address and that same page**, as a second tab beside
 录音: the page gets `录音 | 音乐`, and under 音乐 the upload and the library.
 A page of its own for the music (the other choice put) was not taken.
 
-What the pick costs, said before it was taken and written here so it is not
-rediscovered: `sharehttpd` serves two folders at once, and the recorder's
-page and its tests change with it.
+**What the pick costs, said before it was taken and written here so it is not
+rediscovered:** the recorder's page changes (a second tab), and `sharehttpd`
+learns the music paths. The recorder's paths, their tests and their table do
+not change: see the next paragraph for how the server was kept from learning a
+second table.
 
-**Two folders in `sharehttpd`.** Read in the source on 2026-12-16: the folder
-is the fifth command-line argument (`argv[4]` into `g_dir`), and three
-globals grow from it alone, `g_dir`, `g_index` (`<dir>/index.tsv`) and the
-buffers `g_index_buf` and `g_table`; `g_work` comes from the environment. So
-one folder is assumed in about a dozen places, all through those names. The
-change is one small struct (dir, index, its two buffers, and a name for the
-table's rows, `recordings` or `tracks`) and two instances, chosen by the
-first word of the path after the token: `/rec/...` is the recorder's, the
-recorder's own as it is today so that its page and its tests keep their
-paths; `/music/...` the library's, with `api/list`, `api/file/<id>`,
-`api/delete` answering the library's table and one more, `api/upload`. The
-command line grows by one pair, the library's folder and its page: a server
-started without it serves the recorder alone, as today. The recorder's helper
-(`rec-share-on`) starts it with both when the library's folder exists.
+**The server knows no track (as built, 2026-12-16 night).** The first draft of
+this section had `sharehttpd` read two tables, one struct with two instances.
+Reading the source to build it showed the server bound to the recorder's
+shapes in thirteen functions: `parse_row` wants five columns (a track has
+seven), `send_list` writes the recorder's JSON, `recording_now` reads
+`rec.id` and `rec.pid`, `is_id` and the lock are the recorder's. A second
+table would have forked every one of them, and written the library's rules a
+second time in freestanding C, which is the shape the owner did not take
+(decision 4). **So the server carries bytes and nothing else**: under
+`<token>/music/` it writes an upload to disk, sends a file, and hands every
+question about tracks to the hook, which runs `lib_once.sh`. The owner was
+asked which of the two shapes to build and did not answer that night; this is
+the one that follows decision 4, and the other can be added on top of it
+(a table-reading `music/api/list`) without undoing it. **The recorder's paths
+stay where they are** (`api/list`, `api/file/`, `api/delete`): the draft's
+move of them under `/rec/` was not needed, for the page is ours and the
+asymmetry lives inside it alone.
 
-**In `sharehttpd.c`:** a `POST api/upload` whose body is the whole file
-(`Content-Type: audio/mpeg`, not multipart: the page reads the `File` with
-`fetch` and sends the bytes, so the server never parses a boundary). The
-request head is read as now; the body is not held in memory but written, as
-it arrives, to `<library>/incoming/<token>.part` in `FILE_BUF` pieces, with a
-cap read from the command line (32 MB) and the free room asked of the disk
-first. When `Content-Length` bytes are in, the server renames the piece to
-`<token>.mp3` and answers what came of the hand-over. The server's
-five-second request limit is lifted for `api/upload` alone: its body is read
-until `Content-Length` is reached or the thirty-second stall rule ends it.
+The paths, as `tests/test_share_music.py` holds them:
+
+| Under `<token>/music/` | What the server does |
+| --- | --- |
+| `POST api/upload` | The body is the whole file (`Content-Type: audio/mpeg`, not multipart: the page sends the `File` through `XMLHttpRequest` for its progress). It is written as it comes to `<music>/incoming/<name>.part`, `name` eight marks of `a-z0-9` from `/dev/urandom`; capped at 32 MB and at the room (20 MB must stay), both answered from `Content-Length` before a byte is read. When the length is in, the part is renamed `<name>.mp3` and the hook is asked `lib-add` with the name as the body; what it answered is the answer. A body that stops, or thirty seconds without a byte, loses its part and asks nobody. |
+| `GET api/list`, `GET api/state` | `ask_hook("lib-list")`, `ask_hook("lib-state")`, answered as they are. A query is dropped before the hook. |
+| `POST api/delete` | The body `id=<id>` (512 bytes at most, read after the routes as the recorder's is); the bare id goes to the hook as `lib-delete`. |
+| `GET`/`HEAD api/file/<id>[?dl=1]` | `<music>/<id>.mp3` sent whole or as `Range` asks, named for a download with `?dl=1`. The server looks no line up: the file is the id's. |
+| anything else | 404. |
+
+**How the server finds the library and the hook.** Both from the environment,
+as `WORK` already did; the command line is as it was, so the recorder's tests
+and its stubs stand. `MUSIC_DIR` is the library's folder: without it every
+`music/` path is 404 and the server is the recorder's alone. `HOOK_PORT` is
+the hook's port, 18791 by default; the tests on a Mac name another. The
+recorder's `rec-share-on` gives `MUSIC_DIR` when the library's folder exists
+(`MUSIC_LIB`, `/userdata/vibewand/music`), and nothing when it does not.
+
+**`ask_hook`** is the server's one request as a client: `connect` to
+`127.0.0.1:<port>`, `POST /<verb>` with the body, the answer's head read for
+`Content-Length`, the body kept in `g_hook`. **A body handed to it must not
+point into `g_hook`**, which is where the request is built (found on the Mac:
+the request line came back as the body). The hook answers in under a second
+on the pen; `HOOK_MS` (10 s) is the ceiling, and after it the answer is
+`no_hook`.
+
+**Two facts of the pen found the night this was built.**
+- **`s_timeout` fails on the pen.** `setsockopt(SO_RCVTIMEO)` through the
+  program's own `sc(105, …)` returns −8 on the pen while `connect` stands
+  (`ask_hook: connect 0+ timeout 8-`, read from a diagnostic build), and the
+  recorder's `answer()` has called it unchecked since it was written, so the
+  server has run with no socket timeout and its polls and stall clocks for
+  its brace. `ask_hook` now asks only the connect's answer and keeps its own
+  clock. **What the −8 is is not read**: 8 is `ENOEXEC` in the generic table,
+  which `setsockopt` does not return; whether the syscall's sixth argument
+  reaches the kernel on this path is the next thing to look at. It is not
+  this feature's to fix, and it is written here so that whoever touches
+  `s_timeout` next starts from it.
+- **The hook leaves a file for every request it gets** (`<work>/<verb>.in`):
+  that is how a request that reached it is told from one that did not.
 
 **Who hands the part to the library: the server calls the hook** (the
 owner's pick, 2026-12-16, about 19:30, asked one question at a time). The
@@ -290,28 +325,27 @@ browser page runs on the phone and cannot reach the pen's loopback
 runs no program today (read in the source on 2026-12-16: its `do_delete`
 rewrites `index.tsv` itself under `flock`, with no shell; the binary is
 freestanding and has no `exec`). So at the end of `api/upload` the server
-makes one connection of its own to `127.0.0.1:18791`, sends
-`POST /lib-commit` with the part's name as the body, waits for the answer,
-and gives the page what the hook answered. `lib-commit` is `pen_cmd.sh`'s
-name for `lib_once.sh lib-add <name>`, in the dispatcher's one line.
+makes one connection of its own to the hook, sends `POST /lib-add` with the
+part's name as the body, waits for the answer, and gives the page what the
+hook answered. **There is no `lib-commit`**: the draft's second name for
+`lib-add` was one concept more than the thing needs.
 
 - The library's rules live in the helper alone, in shell, where they can be
-  tested as every helper is (`tests/test_library.py`); the server gains one
-  client socket, about the size of `send_stream` run backwards.
+  tested as every helper is (`tests/test_library.py`); the server gained one
+  client function (`ask_hook`), and is 24,872 bytes of the cable's 49,152.
 - The hook runs inside the stock app, so a song goes in only while the app is
   up. The page is what starts the server, so the two are up together as a
   rule; but the server is a process of its own and outlives the app (it
   ends by its idle rule, fifteen quiet minutes), so a phone that uploads
   while the app has been restarted, and the hook with it, meets no hook.
-  Then the part is answered `{"ok":false,"error":"no_hook"}`, the page says
-  笔上的程序没有在运行，回到“我的音乐”再试, and the part is kept in `incoming/`
-  for the next `lib-list`, which adopts a whole part as the recorder adopts
-  a recording.
+  Then the part is answered `{"ok":false,"error":"no_hook","part":"<name>"}`,
+  the page says 笔上的程序没有在运行。回到“我的音乐”页，它会自己出现, and the
+  whole file stays in `incoming/` for the next `lib-list`, which adopts a
+  whole part as the recorder adopts a recording.
 - The other shape, the server filing the track itself in C as `do_delete`
   unfiles a recording, was not taken: it would write the rules twice and
   need the ID3 parse, UTF-16 to UTF-8 included, in C with no `iconv` to lean
   on.
-
 ## 6. Where the card goes: the owner's pick, E
 
 The owner's word (2026-12-16, about 18:00): "开第五页，但是音乐播放放到第二页
@@ -424,13 +458,17 @@ title large, the sound goes on.
 - `stop_speech.sh`: nothing. It already ends `aplay`.
 - `src/pen_hub/share/index.html`: the 录音 and 音乐 tabs; under 音乐 the
   upload, its progress, and the library.
-- `share_httpd.c`: two folders behind one server (`/rec/...` and
-  `/music/...`), `api/upload` with the body streamed to `incoming/`, and the
-  one loopback request to the hook's `lib-commit`. Built by
-  `pen-unified/share_build.sh`, and watched against 49,152 bytes.
-- `recorder_once.sh`: `rec-share-on` starts the server with the library's
-  folder and page when the library's folder is there; nothing else in it
-  changes.
+- `share_httpd.c`: the 音乐 paths under `<token>/music/` (section 5): the
+  upload's body streamed to `incoming/`, a track's file with `Range`, and
+  every question about tracks handed to the hook by `ask_hook`. The
+  recorder's paths are as they were. `MUSIC_DIR` and `HOOK_PORT` come from
+  the environment. Built by `pen-unified/share_build.sh`: 24,872 bytes of
+  the cable's 49,152, and `tests/test_share_httpd.py` holds the committed
+  binary to the committed source.
+- `recorder_once.sh`: `rec-share-on` gives the server `MUSIC_DIR` when the
+  library's folder is there (`MUSIC_LIB`), and nothing when it is not;
+  nothing else in it changes. Its stub in `tests/test_recorder.py` writes the
+  environment it was given, and one test reads it.
 - `tests/test_unified.py`: the counts become `[3, 4, 4, 4]` and its Node
   script's taps move with the cards (录音 is on page 3 now); the count of
   fourteen and `pageCount: 4` stay. **This file states a requirement; the
@@ -462,6 +500,19 @@ goes on from 144; pause holds and resume goes on; seek and step answer;
 nothing of the chain is left after `lib-stop`. What the pen taught that the
 Mac could not is in section 3 and section 4 (busybox awk, `od`, the pause).
 
+**Done for step 2 on the pen on 2026-12-16, about 23:30, in RAM, with the real
+hook.** The aarch64 `sharehttpd` (24,872 bytes) runs under the pen's busybox
+with `MUSIC_DIR` on a folder in `/tmp`; a 300 KB body posted with the pen's
+`curl` lands whole in `incoming/` under its eight-mark name and is renamed
+`.mp3`; the recorder's `api/list` answers as before; and `ask_hook` reaches
+the real hook on 18791 and brings its answer back, which that night was
+`{"ok":false,"error":"unknown_verb"}`: the flash's `pen_cmd.sh` has no `lib-*`
+line until the batch goes on, and the hook's answer to a direct request was
+the same. **Not reached from this Mac:** the pen was on another Wi-Fi
+(192.168.118.x), so the round went over the loopback, not the air, and the
+page was not opened from a phone. The last hop of the road in, the real hook
+running the real `lib_once.sh` on the pen, waits for the batch.
+
 Still open, in this order:
 
 1. **Listen.** The chain `mpg123 -s | aplay -r 44100 -c 2` on the speaker at a
@@ -478,12 +529,15 @@ Still open, in this order:
    00:42 / 01:30`, a tap goes on from 0:42.
 3. **A UTF-16BE tag and a tag with a cover picture** (`APIC`, a frame the
    reader steps over): both read on the Mac, neither on the pen.
-4. **The upload from a phone.** A 5 MB file: the time it takes, the title
-   read, the row on the page. A 30 MB file: the room and the stall rule. An
-   upload while the stock app is down: `no_hook`, and the part adopted at the
-   next `lib-list`.
-5. **`sharehttpd`'s size** after the change, against 49,152. `lib_once.sh`
-   is 30 KB of the cable's 49 by itself: it goes to the pen as one file, and
-   what is added to it from here is watched.
+4. **The upload from a phone, after the batch.** The real hook running the
+   real `lib_once.sh`: a 5 MB file, the time it takes, the title read, the
+   row on the page; a 30 MB file: the room and the stall rule; an upload
+   while the stock app is down: `no_hook`, and the part adopted at the next
+   `lib-list`. On the Mac the page was driven in headless Chrome against the
+   real server and a stand-in hook (`tests/fake_hook.py`): the tab, an
+   upload with its progress, the library, `#music`.
+5. **`s_timeout`'s −8 on the pen** (section 5): what it is, and whether the
+   recorder's server has a timeout at all. `lib_once.sh` is 31 KB of the
+   cable's 49 by itself: what is added to it from here is watched.
 6. **A finger.** Every hit box of both pages (section 7) in a test, a
    picture from the pen's own Qt (`tools/ui_preview`), and the owner's tap.

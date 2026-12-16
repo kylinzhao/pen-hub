@@ -71,6 +71,7 @@ exit 0
     "iw": WARM + 'echo "iw $*" >>"$STUB_DIR/calls.log"\n',
     "sharehttpd": WARM
     + """echo "sharehttpd $*" >>"$STUB_DIR/calls.log"
+echo "MUSIC_DIR=$MUSIC_DIR" >>"$STUB_DIR/calls.log"
 echo $$ >"$STUB_DIR/sharehttpd.pid"
 mkdir -p "$PROC/$$" && printf '%s\\0%s\\0' "$0" "$1" >"$PROC/$$/cmdline"
 while :; do sleep 1; done
@@ -516,6 +517,21 @@ def test_a_new_address_restarts_the_server_with_a_new_token(pen):
     assert second["url"].startswith("http://10.148.7.137/")
     assert not pen.alive(pid), "the server on the old address is gone"
     assert len(pen.calls("sharehttpd")) == 2
+
+
+def test_the_server_is_given_the_library_s_folder_only_when_it_is_there(pen):
+    """rec-share-on starts the one server for the recordings and, when
+    docs/research/music.md's library has its folder, for the songs too: the
+    folder is MUSIC_DIR in the server's environment, and empty without it."""
+    pen.set_wifi("192.168.50.2")
+    assert pen.share_on()["share"]["on"] is True
+    assert "MUSIC_DIR=" in (pen.knobs / "calls.log").read_text().splitlines()
+    pen.run("rec-share-off")
+    library = pen.rec.parent / "music"
+    (library / "incoming").mkdir(parents=True)
+    assert pen.run("rec-share-on", env={"MUSIC_LIB": str(library)})["share"]["on"] is True
+    assert f"MUSIC_DIR={library}" in (pen.knobs / "calls.log").read_text().splitlines()
+    pen.run("rec-share-off")
 
 
 def test_share_on_without_the_server_answers_no_server(pen):

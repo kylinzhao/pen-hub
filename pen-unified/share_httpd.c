@@ -218,6 +218,11 @@ static int s_accept(int fd)
     return (int)sc(242, fd, 0, 0, 0, 0, 0);
 }
 
+static int s_connect(int fd, const struct sockaddr_in_x *addr)
+{
+    return (int)sc(203, fd, (long)addr, sizeof(*addr), 0, 0, 0);
+}
+
 static int s_timeout(int fd, int seconds)
 {
     struct timeval_x tv;
@@ -444,6 +449,16 @@ static int s_accept(int fd)
     return accept(fd, 0, 0);
 }
 
+static int s_connect(int fd, const struct sockaddr_in_x *addr)
+{
+    struct sockaddr_in in;
+    memset(&in, 0, sizeof(in));
+    in.sin_family = AF_INET;
+    in.sin_port = addr->port;
+    in.sin_addr.s_addr = addr->addr;
+    return connect(fd, (struct sockaddr *)&in, sizeof(in));
+}
+
 static int s_timeout(int fd, int seconds)
 {
     struct timeval tv;
@@ -576,8 +591,18 @@ static void s_on_term(void (*handler)(int))
 #endif
 #define WRONG_TOKEN_MS 1000
 #define POLL_MS 1000
+#define HOOK_PORT 18791        /* the hook's loopback server, inside the stock app; HOOK_PORT in the
+                                 * environment names another, for the tests on a Mac */
+#define HOOK_MS 10000          /* how long a verb may take: lib-add reads the file's tag */
+#define HOOK_MAX 8192          /* the hook answers at most this (qt_load_hook.c: out[8192]) */
+#define UPLOAD_MAX (32ull * 1024 * 1024) /* the largest file api/upload takes */
+#define UPLOAD_FREE (20ull * 1024 * 1024) /* room that must stay after it */
+#define UPLOAD_SECONDS 600     /* a phone on Wi-Fi: 32 MB in ten minutes is slow enough */
+#define PART_NAME "abcdefgh"   /* a part's name: eight of a-z0-9 */
 
 static char g_dir[PATH_MAX_X];
+static char g_music[PATH_MAX_X];   /* the library's folder (MUSIC_DIR), "" when the server has none */
+static long g_hook_port = HOOK_PORT;
 static char g_page_path[PATH_MAX_X];
 static char g_work[PATH_MAX_X];
 static char g_index[PATH_MAX_X + 32];
@@ -588,6 +613,7 @@ static char g_table[INDEX_MAX];
 static char g_page_buf[PAGE_MAX];
 static char g_file_buf[FILE_BUF];
 static char g_json[ROWS_MAX * (ID_MAX + NAME_MAX_X + 128) + 128]; /* a row is 41 marks and three numbers */
+static char g_hook[HOOK_MAX];  /* the hook's last answer, as its body */
 
 static u64 xlen(const char *s)
 {
@@ -1278,6 +1304,356 @@ static int query_has(const char *query, u64 query_n, const char *name, const cha
     return 0;
 }
 
+/* Asks the hook (qt_load_hook.c, on 127.0.0.1:18791 inside the stock app) to
+ * run `verb` with `body`, and keeps the answer's body in g_hook. The hook
+ * saves the body to <work>/<verb>.in, runs pen_cmd.sh <verb> and answers what
+ * the helper wrote, one line of JSON. Returns the answer's length, 0 when the
+ * hook could not be reached or said nothing in time. A blocking connect to a
+ * port nobody listens on is refused at once on the loopback; the socket is
+ * given a timeout anyway, for a busy app. `body` must not point into g_hook,
+ * the buffer the request is built in. */
+static u64 ask_hook(const char *verb, const char *body)
+{
+    struct sockaddr_in_x addr;
+    int fd, sent_all = 1;
+    long port = g_hook_port;
+    u64 n = 0, have = 0, want = 0, began, i, head_end = 0;
+
+    memset(&addr, 0, sizeof(addr));
+    addr.family = AF_INET;
+    /* 127.0.0.1 is 0x7f000001 in the order the wire wants: the last byte first. */
+    addr.addr = 0x0100007fu;
+    addr.port = (u16)(((port & 0xff) << 8) | ((port >> 8) & 0xff));
+    put(g_hook, &n, "POST /");
+    put(g_hook, &n, verb);
+    put(g_hook, &n, " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: ");
+    put_u(g_hook, &n, xlen(body));
+    put(g_hook, &n, "\r\nConnection: close\r\n\r\n");
+    put(g_hook, &n, body);
+    if (n >= HOOK_MAX - 1)
+        return 0;
+    g_hook[n] = 0;
+    fd = s_socket();
+    if (fd < 0)
+        return 0;
+    {
+        long c = s_connect(fd, &addr);
+#ifdef HOOKTEST
+        {
+            char line[96];
+            u64 k = 0;
+            long t = c == 0 ? s_timeout(fd, (HOOK_MS + 999) / 1000) : 0;
+            put(line, &k, "ask_hook: connect ");
+            put_u(line, &k, (u64)(c < 0 ? -c : c));
+            put(line, &k, c < 0 ? "- timeout " : "+ timeout ");
+            put_u(line, &k, (u64)(t < 0 ? -t : t));
+            put(line, &k, t < 0 ? "-\n" : "+\n");
+            line[k] = 0;
+            s_write(2, line, k);
+        }
+#else
+        /* The socket's own timeout is a belt, not the brace: on the pen the
+         * setsockopt for it has been read to fail (measured 2026-12-16, errno
+         * 8 from the pen's build) while the connect stands, and the loop
+         * below keeps its own clock (HOOK_MS) and polls. So its answer is
+         * not asked. */
+        if (c == 0)
+            s_timeout(fd, (HOOK_MS + 999) / 1000);
+#endif
+        if (c != 0) {
+            s_close(fd);
+            return 0;
+        }
+    }
+    s_send_timeout(fd, (HOOK_MS + 999) / 1000);
+    while (have < n) {
+        long wrote = s_write(fd, g_hook + have, n - have);
+        if (wrote <= 0) {
+            sent_all = 0;
+            break;
+        }
+        have += (u64)wrote;
+    }
+    have = 0;
+    began = s_now_ms();
+    while (sent_all) {
+        long got;
+        if (have >= HOOK_MAX - 1 || s_now_ms() - began > HOOK_MS)
+            break;
+        if (s_poll(fd, 200) <= 0)
+            continue;
+        got = s_read(fd, g_hook + have, HOOK_MAX - 1 - have);
+        if (got <= 0)
+            break;
+        have += (u64)got;
+        g_hook[have] = 0;
+        /* the head ends at its first empty line */
+        if (!head_end) {
+            for (i = 1; i < have; i++) {
+                if (g_hook[i] == '\n' && g_hook[i - 1] == '\n') {
+                    head_end = i + 1;
+                    break;
+                }
+                if (g_hook[i] == '\n' && g_hook[i - 1] == '\r' && i >= 2 && g_hook[i - 2] == '\n') {
+                    head_end = i + 1;
+                    break;
+                }
+            }
+            if (!head_end)
+                continue;
+            /* how long Content-Length says the body is */
+            for (i = 0; i < head_end;) {
+                u64 j = i, line_len;
+                while (j < head_end && g_hook[j] != '\n')
+                    j++;
+                line_len = j - i;
+                if (line_len && g_hook[i + line_len - 1] == '\r')
+                    line_len--;
+                if (xheader(g_hook + i, "content-length")) {
+                    const char *c = g_hook + i + 15;
+                    u64 cn = line_len >= 15 ? line_len - 15 : 0;
+                    while (cn && *c == ' ') {
+                        c++;
+                        cn--;
+                    }
+                    if (digits_only(c, cn) && cn <= 9)
+                        want = to_u(c, cn);
+                }
+                i = j + 1;
+            }
+            /* the body is moved to the front of the buffer as it comes: the
+             * destination lies before the source, so the forward copy is right */
+            memcpy(g_hook, g_hook + head_end, have - head_end);
+            have -= head_end;
+            g_hook[have] = 0;
+            if (have >= want)
+                break;
+        }
+    }
+    s_close(fd);
+#ifdef HOOKTEST
+    {
+        char line[256];
+        u64 k = 0;
+        put(line, &k, "ask_hook: sent ");
+        put_u(line, &k, n);
+        put(line, &k, " have ");
+        put_u(line, &k, have);
+        put(line, &k, " want ");
+        put_u(line, &k, want);
+        put(line, &k, " head_end ");
+        put_u(line, &k, head_end);
+        put(line, &k, " got [");
+        putn(line, &k, g_hook, have < 60 ? have : 60);
+        put(line, &k, "]\n");
+        line[k] = 0;
+        s_write(2, line, k);
+    }
+#endif
+    if (want == 0 || have < want || have >= HOOK_MAX)
+        return 0;
+    g_hook[want] = 0;
+    return want;
+}
+
+static void answer_music(int cli, const char *method, u64 method_n, const char *rest, u64 target_n,
+                         const char *query, u64 query_n, long content_length, const char *range,
+                         u64 range_n, const char *body, u64 body_n);
+
+static void send_track(int cli, int head_only, const char *id, u64 id_n, const char *range,
+                       u64 range_n, int download);
+
+/* GET or HEAD api/file/<id>: the track's MP3, whole or as the Range asks. The
+ * server looks no line up: a track's file is <music>/<id>.mp3, and the id is
+ * what may reach a path (is_id: letters, digits, _ and -). */
+static void send_track(int cli, int head_only, const char *id, u64 id_n, const char *range,
+                       u64 range_n, int download)
+{
+    char path[PATH_MAX_X + 48], extra[512];
+    long size;
+    u64 first = 0, last, length, n = 0;
+    int wanted;
+
+    if (!is_id(id, id_n) || id_n > 23) {
+        say(cli, head_only, 404, UNKNOWN_ID);
+        return;
+    }
+    n = 0;
+    put(path, &n, g_music);
+    put(path, &n, "/");
+    putn(path, &n, id, id_n);
+    put(path, &n, ".mp3");
+    path[n] = 0;
+    size = file_size(path);
+    if (size < 0) {
+        say(cli, head_only, 404, UNKNOWN_ID);
+        return;
+    }
+    length = (u64)size;
+    last = length ? length - 1 : 0;
+    wanted = range ? parse_range(range, range_n, length, &first, &last) : WHOLE;
+    if (wanted == NONE) {
+        char content_range[64];
+        u64 k = 0;
+        put(content_range, &k, "Accept-Ranges: bytes\r\nContent-Range: bytes */");
+        put_u(content_range, &k, length);
+        put(content_range, &k, "\r\n");
+        content_range[k] = 0;
+        respond(cli, head_only, 416, "application/json",
+                xlen("{\"ok\":false,\"error\":\"range_not_satisfiable\"}"), content_range,
+                "{\"ok\":false,\"error\":\"range_not_satisfiable\"}");
+        return;
+    }
+    n = 0; /* n served the path: the extra headers start at the buffer's front */
+    put(extra, &n, "Accept-Ranges: bytes\r\n");
+    if (wanted == PART) {
+        length = last - first + 1;
+        put(extra, &n, "Content-Range: bytes ");
+        put_u(extra, &n, first);
+        put(extra, &n, "-");
+        put_u(extra, &n, last);
+        put(extra, &n, "/");
+        put_u(extra, &n, (u64)size);
+        put(extra, &n, "\r\n");
+    }
+    if (download) {
+        put(extra, &n, "Content-Disposition: attachment; filename=\"");
+        putn(extra, &n, id, id_n);
+        put(extra, &n, ".mp3\"\r\n");
+    }
+    extra[n] = 0;
+    respond(cli, head_only, wanted == PART ? 206 : 200, "audio/mpeg", length, extra, 0);
+    if (head_only || length == 0)
+        return;
+    send_stream(cli, path, first, length);
+}
+
+/* POST api/upload: the body is a whole MP3. It is not held but written, as it
+ * comes, to <music>/incoming/<name>.part, and renamed to <name>.mp3 when
+ * Content-Length bytes are in; then the hook is asked to file it (lib-add,
+ * the name as the body) and what it answered is the answer. A body that
+ * stops, runs past the cap or the room is cut, and its part goes: the
+ * helper only ever sees a whole file. */
+static void do_upload(int cli, long content_length, const char *body, u64 body_n)
+{
+    char path[PATH_MAX_X + 48], part[PATH_MAX_X + 48], name[9], json[128];
+    const char alphabet[] = "abcdefghijklmnopqrstuvwxyz0123456789";
+    unsigned char seed[8];
+    long room;
+    u64 left, n = 0, began = s_now_ms(), moved;
+    int fd = -1, i, complete = 0;
+
+    if (content_length <= 0) {
+        say(cli, 0, 200, "{\"ok\":false,\"error\":\"bad_request\"}");
+        return;
+    }
+    left = (u64)content_length;
+    if (left > UPLOAD_MAX) {
+        say(cli, 0, 200, "{\"ok\":false,\"error\":\"too_large\"}");
+        return;
+    }
+    room = s_free_bytes(g_music);
+    if (room >= 0 && (u64)room < left + UPLOAD_FREE) {
+        say(cli, 0, 200, "{\"ok\":false,\"error\":\"no_room\"}");
+        return;
+    }
+    /* a name of eight marks out of the pen's random */
+    {
+        int u = s_open_read("/dev/urandom");
+        if (u < 0 || s_read(u, seed, sizeof(seed)) != (long)sizeof(seed)) {
+            if (u >= 0)
+                s_close(u);
+            say(cli, 0, 200, "{\"ok\":false,\"error\":\"cannot_write\"}");
+            return;
+        }
+        s_close(u);
+    }
+    for (i = 0; i < 8; i++)
+        name[i] = alphabet[seed[i] % 36];
+    name[8] = 0;
+    n = 0;
+    put(part, &n, g_music);
+    put(part, &n, "/incoming/");
+    put(part, &n, name);
+    put(part, &n, ".part");
+    part[n] = 0;
+    n = 0;
+    put(path, &n, g_music);
+    put(path, &n, "/incoming/");
+    put(path, &n, name);
+    put(path, &n, ".mp3");
+    path[n] = 0;
+    fd = s_open_new(part);
+    if (fd < 0) {
+        say(cli, 0, 200, "{\"ok\":false,\"error\":\"cannot_write\"}");
+        return;
+    }
+    moved = began;
+    /* what the head's read brought of the body already */
+    if (body_n) {
+        u64 first = body_n < left ? body_n : left;
+        if (write_all(fd, body, first) < 0) {
+            s_close(fd);
+            s_unlink(part);
+            say(cli, 0, 200, "{\"ok\":false,\"error\":\"cannot_write\"}");
+            return;
+        }
+        left -= first;
+    }
+    while (left) {
+        long got;
+        u64 want = left < FILE_BUF ? left : FILE_BUF;
+        if (s_now_ms() - began > UPLOAD_SECONDS * 1000 ||
+            s_now_ms() - moved >= (u64)STALL_SECONDS * 1000)
+            break; /* too long altogether, or nothing came for thirty seconds */
+        got = s_read(cli, g_file_buf, want);
+        if (got < 0) {
+            if (s_would_block(got))
+                continue;
+            break;
+        }
+        if (got == 0)
+            break; /* the phone went away */
+        if (write_all(fd, g_file_buf, (u64)got) < 0)
+            break; /* the disk is full: the room was an estimate */
+        left -= (u64)got;
+        moved = s_now_ms();
+    }
+    s_close(fd);
+    if (left == 0 && s_rename(part, path) == 0)
+        complete = 1;
+    else
+        s_unlink(part);
+    if (!complete) {
+        say(cli, 0, 200, "{\"ok\":false,\"error\":\"incomplete\"}");
+        return;
+    }
+    if (ask_hook("lib-add", name)) {
+        respond(cli, 0, 200, "application/json", xlen(g_hook), "", g_hook);
+        return;
+    }
+    /* no hook: the whole file stays in incoming/ for the next lib-list to adopt */
+    n = 0;
+    put(json, &n, "{\"ok\":false,\"error\":\"no_hook\",\"part\":\"");
+    put(json, &n, name);
+    put(json, &n, "\"}");
+    json[n] = 0;
+    say(cli, 0, 200, json);
+}
+
+/* What came of asking the hook: its answer as it is, or no_hook when the
+ * stock app is down (the hook lives inside it) or it said nothing in time.
+ * The page shows the one and keeps the other for a retry. */
+static const char NO_HOOK[] = "{\"ok\":false,\"error\":\"no_hook\"}";
+
+static void forward(int cli, int head_only, const char *verb, const char *body)
+{
+    if (ask_hook(verb, body))
+        respond(cli, head_only, 200, "application/json", xlen(g_hook), "", g_hook);
+    else
+        say(cli, head_only, 200, NO_HOOK);
+}
+
 /* One connection: read the head and what follows it, answer once. */
 static void answer(int cli)
 {
@@ -1387,6 +1763,15 @@ static void answer(int cli)
             break;
         }
 
+    /* Everything under music/ is answer_music's, before any body is read: with
+     * no library's folder it says 404 itself, and an upload's body is never
+     * held against the 512 bytes a delete's may take. */
+    if (target_n > 6 && xsame(rest, "music/", 6)) {
+        answer_music(cli, method, method_n, rest + 6, target_n - 6, query, query_n,
+                     content_length, range, range_n, g_head + head_end, len - head_end);
+        return;
+    }
+
     /* A delete's body: 512 bytes are more than an id needs. */
     if (content_length > BODY_MAX) {
         say(cli, 0, 413, TOO_LARGE);
@@ -1411,6 +1796,17 @@ static void answer(int cli)
             not_allowed(cli, "GET, HEAD");
         return;
     }
+    /* HOOKTEST: a way in for the Mac's tests; not in the pen's build. */
+#ifdef HOOKTEST
+    if (target_n == 9 && xsame(rest, "hook-test", 9)) {
+        u64 got = ask_hook("lib-state", "");
+        if (got)
+            say(cli, 0, 200, g_hook);
+        else
+            say(cli, 0, 200, "{\"ok\":false,\"error\":\"no_hook\"}");
+        return;
+    }
+#endif
     if (target_n == 8 && xsame(rest, "api/ping", 8)) {
         if (is_get || is_head)
             say(cli, is_head, 200, "{\"ok\":true}");
@@ -1542,6 +1938,7 @@ int run(int argc, char **argv, char **envp)
     put(g_base, &n, argv[3]);
     put(g_base, &n, "/");
 
+    char **envp_start = envp;
     for (; *envp; envp++)
         if (xprefix(*envp, "WORK="))
             break;
@@ -1549,6 +1946,31 @@ int run(int argc, char **argv, char **envp)
         memcpy(g_work, *envp + 5, xlen(*envp + 5) + 1);
     else
         memcpy(g_work, "/tmp/vibewand-pen-cmd", sizeof "/tmp/vibewand-pen-cmd");
+
+    /* The library's folder, when the helper gives one (MUSIC_DIR): the server
+     * then answers the 音乐 tab too. Without it the server is the recorder's
+     * alone, and every music path is 404. */
+    g_music[0] = 0;
+    {
+        char **e;
+        for (e = envp_start; e && *e; e++)
+            if (xprefix(*e, "MUSIC_DIR="))
+                break;
+        if (e && *e && xlen(*e + 10) < sizeof(g_music)) {
+            u64 m = xlen(*e + 10);
+            memcpy(g_music, *e + 10, m + 1);
+            while (m > 1 && g_music[m - 1] == '/')
+                g_music[--m] = 0;
+        }
+        for (e = envp_start; e && *e; e++)
+            if (xprefix(*e, "HOOK_PORT="))
+                break;
+        if (e && *e) {
+            long p = parse_number(*e + 10, 1, 65535);
+            if (p > 0)
+                g_hook_port = p;
+        }
+    }
 
     srv = s_socket();
     if (srv < 0)
@@ -1631,3 +2053,108 @@ void entry(u64 *sp)
 }
 
 #endif
+
+/* The 音乐 tab's paths, under /<token>/music/. The server knows no track: a
+ * list, a state and a delete are the hook's verbs (lib_once.sh), answered as
+ * they are; a file is a file of the folder; an upload is bytes written to the
+ * folder's incoming/ and then handed to the hook by its name. */
+static void answer_music(int cli, const char *method, u64 method_n, const char *rest, u64 target_n,
+                         const char *query, u64 query_n, long content_length, const char *range,
+                         u64 range_n, const char *body, u64 body_n)
+{
+    int is_get = method_n == 3 && xsame(method, "GET", 3);
+    int is_head = method_n == 4 && xsame(method, "HEAD", 4);
+    int is_post = method_n == 4 && xsame(method, "POST", 4);
+
+    if (!g_music[0]) { /* the server was started without a library's folder */
+        say(cli, 0, 404, NOT_FOUND);
+        return;
+    }
+    if (target_n == 10 && xsame(rest, "api/upload", 10)) {
+        if (!is_post) {
+            not_allowed(cli, "POST");
+            return;
+        }
+        do_upload(cli, content_length, body, body_n);
+        return;
+    }
+    if (target_n == 8 && xsame(rest, "api/list", 8)) {
+        if (is_get || is_head)
+            forward(cli, is_head, "lib-list", "");
+        else
+            not_allowed(cli, "GET, HEAD");
+        return;
+    }
+    if (target_n == 9 && xsame(rest, "api/state", 9)) {
+        if (is_get || is_head)
+            forward(cli, is_head, "lib-state", "");
+        else
+            not_allowed(cli, "GET, HEAD");
+        return;
+    }
+    if (target_n == 10 && xsame(rest, "api/delete", 10)) {
+        if (!is_post) {
+            not_allowed(cli, "POST");
+            return;
+        }
+        if (content_length > BODY_MAX) {
+            say(cli, 0, 200, TOO_LARGE);
+            return;
+        }
+        /* the body is id=<id>, as the recorder's delete: what the head's read
+         * already brought, then the rest from the socket */
+        {
+            char form[BODY_MAX + 1];
+            u64 have = body_n < (u64)content_length ? body_n : (u64)content_length, began = s_now_ms();
+            const char *id = 0;
+            u64 id_n = 0, i;
+            /* what came with the head, then the rest from the socket */
+            memcpy(form, body, have);
+            while ((long)have < content_length) {
+                long got;
+                if (s_now_ms() - began > REQUEST_SECONDS)
+                    return;
+                got = s_read(cli, form + have, (u64)content_length - have);
+                if (got <= 0)
+                    return;
+                have += (u64)got;
+            }
+            form[have] = 0;
+            for (i = 0; !id && i + 3 <= have; i++) {
+                if (xsame(form + i, "id=", 3) && (i == 0 || form[i - 1] == '&')) {
+                    id = form + i + 3;
+                    for (id_n = 0; id + id_n < form + have && id[id_n] != '&'; id_n++)
+                        ;
+                }
+            }
+            while (id_n && (id[id_n - 1] == '\n' || id[id_n - 1] == '\r' || id[id_n - 1] == ' '))
+                id_n--;
+            if (!id || !is_id(id, id_n)) {
+                say(cli, 0, 200, UNKNOWN_ID);
+                return;
+            }
+            /* the bare id, as lib_once.sh takes it. Kept in a buffer of this
+             * function's: ask_hook builds its request in g_hook, so a body
+             * that lived there would be overwritten before it was sent. */
+            {
+                char bare[ID_MAX + 1];
+                for (i = 0; i < id_n && i < ID_MAX; i++)
+                    bare[i] = id[i];
+                bare[i] = 0;
+                forward(cli, 0, "lib-delete", bare);
+            }
+        }
+        return;
+    }
+    if (target_n >= 9 && xsame(rest, "api/file/", 9)) {
+        if (!(is_get || is_head)) {
+            not_allowed(cli, "GET, HEAD");
+            return;
+        }
+        send_track(cli, is_head, rest + 9, target_n - 9, range, range_n,
+                   query && query_has(query, query_n, "dl", "1"));
+        return;
+    }
+    (void)query_n;
+    say(cli, 0, 404, NOT_FOUND);
+}

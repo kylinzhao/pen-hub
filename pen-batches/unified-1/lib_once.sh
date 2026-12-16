@@ -25,11 +25,11 @@
 #   lib-add <name>     files a whole part of <LIB_DIR>/incoming/ (api/upload's)
 #   lib-delete <id>
 #   lib-share-on | lib-share-off   the recorder's sharehttpd, started by the
-#                      recorder's own rec-share-on. As this is written the
-#                      server still has the recorder's folder alone: the
-#                      音乐 tab and api/upload are the next step (music.md
-#                      section 5), and until they are built this answers the
-#                      address of a page that has no music on it.
+#                      recorder's own rec-share-on, which gives the server
+#                      this library's folder as MUSIC_DIR: the page it serves
+#                      then carries the 音乐 tab, whose paths under music/
+#                      come back to this helper through the hook (music.md
+#                      section 5).
 #
 # A refusal is {"ok":false,"error":"<why>"}: bad_id, bad_verb, bad_mode,
 # bad_seek, bad_step, no_such_track, not_playing, not_paused, playing,
@@ -704,8 +704,7 @@ case "$verb" in
         ok "\"id\":\"$body\""
         ;;
     lib-share-on | lib-share-off)
-        # The recorder's server, for now with the recorder's folder alone
-        # (the head of this file says what is still to come).
+        # The recorder's server, with this library's folder when it has one
         exec "$RECORDER" "${verb#lib-}"
         ;;
     *)
