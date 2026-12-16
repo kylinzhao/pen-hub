@@ -1,0 +1,131 @@
+# deploy/203/checks.py --rehearse --env ~/pen-hub/shared/env --release ~/pen-hub/releases/33c8c8028220
+# on 192.168.50.203 (macOS 13.6.9, Intel), 2026-12-16 12:13:37 to 12:15:17. The checks script as rewritten
+# for step 5 of docs/handoffs/home-agent-203-round3.md, on the staged release of main 33c8c8028220, with the
+# environment file production runs on today (7 settings: no fallback brain in it). The complete file has not
+# reached this machine (step 1), so the one [FAIL] below is expected: the fallback is not configured.
+# The instances bound 127.0.0.1 alone, kept their records in directories of their own (copies of the hub's),
+# read the model where it lies, asked Hermes in conversations of their own (pen-hub:deploy-check-<stamp>) and
+# were stopped; the gateway read a copy of the certificate set under <its home>/data/revival-certs.
+# The hub and the gateway as they serve were asked nothing: lookups.jsonl and memos.jsonl in
+# ~/pen-hub/shared/data and the pids of the two services (49743, 49753) were the same before and after.
+# One to look at: the gateway's 对话翻译 zh->en answered in Chinese, a reply and not a translation, in 8.76 s
+# (the same sentence through the hub's /api/pen/translate was translated, in 3.70 s). Twelve more answers,
+# 2026-12-16T1216-203-gateway-translate-samples.txt: 1 answer in 16 was a reply.
+
+deploy/203/checks.py on zhaoliagdeMBP28 at 2026-12-16 12:13:37
+rehearsal of 33c8c8028220 with env (7 settings); the hub and the gateway as they serve are not asked
+
+THE REHEARSAL: 33c8c8028220 once more on this machine, alone
+[ok] the ports of the instances (8795, 8768, 8769, 18080, 18443, 18780, 18783): none of them in use
+[note] the pen_hub instance: up after 3 s, pid 27812; bound 127.0.0.1:8768 127.0.0.1:8769 127.0.0.1:8795
+[ok] ports of the pen_hub instance: 127.0.0.1 alone, and only its own
+
+The hub's door
+[ok] GET /healthz: {"hermes": "ok"}
+[ok] GET /api/status: {"pen_connected": false, "battery": null}
+[ok] GET /api/status without the token: {"error": "missing or wrong bearer token"}
+[ok] GET / without a session (the login form): 200, 4203 bytes, text/html; charset=utf-8
+[note] GET /login: 404; the form is at / and posts to /login
+[ok] GET /words without a session: 303 -> /?next=/words
+[ok] GET /history without a session: 303 -> /?next=/history
+[ok] GET /memos without a session: 303 -> /?next=/memos
+[ok] GET /readaloud without a session: 303 -> /?next=/readaloud
+[ok] GET /status without a session: 303 -> /?next=/status
+[ok] GET /api/words from a browser without a session: 303 -> /
+[ok] POST /login with a wrong passphrase (the form again, 401): 401, 4272 bytes
+
+The pen's routes
+[ok] POST /api/pen/read-photo (460800 bytes of NV12): 200 in 0.93 s {"ok": true, "text": "小猫在花园里追蝴蝶。The quick brown fox"}
+[ok] POST /api/pen/read-photo with one byte missing: 422 {"error": "a photo is one NV12 frame of 640 by 480, 460800 bytes"}
+[ok] POST /api/pen/capture/<id> for a capture nobody asked for: 410 {"error": "that capture is no longer wanted"}
+[ok] POST /api/pen/transcribe (shiji_dian.wav): 200 in 0.08 s {"ok": true, "text": "现在几点"}
+[ok] POST /api/pen/transcribe (mingtian_mai_niunai.wav): 200 in 0.09 s {"ok": true, "text": "明天买牛奶"}
+[ok] POST /api/pen/transcribe (konglong_weishenme_miejue.wav): 200 in 0.10 s {"ok": true, "text": "恐龙为什么会灭绝"}
+[ok] POST /api/pen/ask: 200 in 5.28 s, 117 characters: 大约六千六百万年前，有一颗特别大的小行星撞到了地球上，引起了大火和遮天蔽日的灰尘，太阳晒不到地面，植物枯死了，恐龙没有东西吃，就慢慢灭绝了。不过别难过，恐龙并没有完全消失哦，今天的鸟类就是恐龙的后代，所以麻雀也可以算是小恐龙的亲戚呢。
+[ok] POST /api/pen/ask under the 30 s a child waits: 5.28 s
+[ok] POST /api/pen/voice-ask: 200 in 4.54 s, heard '恐龙为什么会灭绝', 130 characters: {"ok": true, "text": "因为很久很久以前，大约六千六百万年前，一颗巨大的小行星撞上了地球，引发了大火，灰尘把太阳光都挡住了，天气变得又冷又暗，植物死了，恐龙找不到吃的，就渐渐灭绝了。科学家在地下还找到过那次撞击留下的大坑呢。对了，小鸟其实是恐龙的后代，所以恐龙的亲戚今天还在天上飞呢。", "question": "恐龙为什么会灭绝"}
+[ok] POST /api/pen/translate zh->en: 200 in 3.70 s {"ok": true, "text": "The weather is really nice today, let's go play at the park.", "error": ""}
+[ok] POST /api/pen/translate zh->ja: 200 in 4.65 s {"ok": true, "text": "すみません、お手洗いはどこですか？", "error": ""}
+[ok] POST /api/pen/translate zh->fr: 200 in 3.14 s {"ok": true, "text": "Je voudrais boire un verre d'eau.", "error": ""}
+[ok] POST /api/pen/translate en->zh: 200 in 3.31 s {"ok": true, "text": "图书馆在哪里？", "error": ""}
+[ok] POST /api/pen/voice-translate?source=zh&target=en: 200 in 4.30 s {"ok": true, "text": "Buy milk tomorrow.", "heard": "明天买牛奶", "error": ""}
+[ok] POST /api/pen/voice-memo (one memo, the fixture's words): 200 in 0.08 s {"ok": true, "id": "221d8dd70b1a4d03bb498ed3a549460f", "text": "明天买牛奶"}
+[ok] POST /api/pen/voice-memo again, same Idempotency-Key (no second memo): 200, the same memo
+[ok] POST /api/pen/lookups with the 10 rows the pen already posted: 200 {"added": 0, "known": 10, "skipped": 0}
+[ok] GET /api/pen/capture/wait with no capture waiting: 204 after 30.0 s (held for capture_wait_s, 30)
+
+The owner's backend, through the token's door
+[ok] GET /api/words: 200, 3 rows, 574 bytes
+[ok] GET /api/history: 200, 10 rows, 1948 bytes
+[ok] GET /api/memos: 200, 2 rows, 283 bytes
+[ok] GET /api/readaloud: 200, 0 rows, 18 bytes
+[ok] GET /api/words?q=ove: 200, total 1
+[ok] GET /api/history?q=ove: 200, total 3
+[ok] GET /api/words/export.csv: 200, 246 bytes, text/csv; charset=utf-8
+[ok] GET /api/words/export.xlsx: 200, 5132 bytes, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, b'PK'
+[ok] GET /api/history/export.csv: 200, 868 bytes, text/csv; charset=utf-8
+[ok] GET /api/history/export.xlsx: 200, 5613 bytes, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, b'PK'
+[ok] GET /api/memos/export.csv: 200, 102 bytes, text/csv; charset=utf-8
+[ok] GET /api/memos/export.xlsx: 200, 5020 bytes, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, b'PK'
+[ok] GET /api/words/export.csv from a browser without a session: 303 -> /
+the hub instance's log, the last lines:
+  hub up: tcp=8768 discovery=8769 http=http://127.0.0.1:8795
+[note] the pen_hub instance: stopped, exit 0
+[note] the pen_hub.revival instance: up after 1 s, pid 28172; bound 127.0.0.1:18080 127.0.0.1:18443 127.0.0.1:18780 127.0.0.1:18783
+[ok] ports of the pen_hub.revival instance: 127.0.0.1 alone, and only its own
+
+The stock app's gateway
+[ok] GET /tr/wifi/test.do (the pen's internet probe): 204 0 bytes
+[ok] GET /health: 200 {"ok": true, "uptime_sec": 0.7, "bound_ports": {"http": [18780, 18080], "https": [18783, 18443]}, "asr_backend": "uninitialized", "llm_configured": true, "edge_tts_voice": "zh-CN-XiaoxiaoNeural", "counters": {"portal_204": 1, "zhiyin_token"
+[ok] POST /api/little/timo/qa (问百科): 200 in 4.08 s, 116 characters: 因为阳光看起来是白色的，其实里面偷偷藏着好多颜色呢。下雨后空中有许多小水滴，阳光钻进水滴里会拐弯，把各种颜色分开来，就像透过三棱镜一样，于是红橙黄绿青蓝紫就排好了队，挂在天上变成彩虹。最早给这些颜色数出"七"种的，是大科学家牛顿哦。
+[ok] POST /api/little/timo/qa under the 30 s a child waits: 4.08 s
+[ok] POST /apis/mt/v1/translate_text zh->en (对话翻译, over TLS): 200 in 8.76 s {"translated_text":"好啊！天气这么好，正适合出门走走～公园里阳光充足，空气也新鲜。\n\n你想去公园做点什么？可以散散步、找片草坪野餐，或者租个自行车沿着湖边骑一圈。要是想动起来，也可以带上羽毛球或飞盘。记得涂点防晒、带瓶水，玩得开心点！"}
+[ok] POST /apis/mt/v1/translate_text zh->ja (对话翻译, over TLS): 200 in 2.86 s {"translated_text":"すみません、トイレはどこですか？"}
+[ok] POST /apis/mt/v1/translate_text zh->fr (对话翻译, over TLS): 200 in 2.64 s {"translated_text":"Je veux boire un verre d'eau."}
+[ok] POST /apis/mt/v1/translate_text en->zh (对话翻译, over TLS): 200 in 3.20 s {"translated_text":"图书馆在哪里？"}
+[ok] POST /apis/tts/v1/synthesize zh-cmn-Hans-CN, female: 200 in 4.75 s, 15120 bytes, audio/mpeg, starts fff364
+[ok] POST /apis/tts/v1/synthesize en-US, female: 200 in 1.19 s, 15120 bytes, audio/mpeg, starts fff364
+[ok] POST /apis/tts/v1/synthesize ja-JP, female: 200 in 1.26 s, 10368 bytes, audio/mpeg, starts fff364
+[ok] POST /apis/tts/v1/synthesize fr-FR, female: 200 in 1.19 s, 9648 bytes, audio/mpeg, starts fff364
+
+The certificate set, and what the gateway serves
+root CA: subject=C=CN, O=VibeWand Local Revival Dev, OU=TR205 Local Interoperability, CN=VibeWand Local Revival Root CA
+notAfter=Dec 10 17:32:40 2036 GMT
+its sha256 fingerprint: 29:F2:FF:AD:93:60:D5:29:E6:E6:E6:79:47:76:CA:4D:D6:9A:24:84:E6:BF:81:1D:D2:13:BD:67:C0:15:97:02
+[ok] 582ee95a.0, what the pen was given: the root CA, byte for byte
+[ok] a3f2b6ce.0, what the pen was given: the root CA, byte for byte
+[ok] the certificate on :18443 for api.zhiyin.sogou.com: verifies against the root CA, leaf sha256 8420221b7b5e80bb
+[ok] the leaf the gateway serves is the one on disk: on disk sha256 8420221b7b5e80bb
+the gateway instance's log, the last lines:
+  [SogouRevival 12:15:01] [MT] [zh-cmn-Hans-CN -> fr-FR] '我想喝一杯水。' => 'Je veux boire un verre d'eau.'
+  [SogouRevival 12:15:04] [MT] [en-US -> zh-cmn-Hans-CN] 'Where is the library?' => '图书馆在哪里？'
+  [SogouRevival 12:15:09] [TTS] lang=zh-cmn-Hans-CN speaker=female len=15120B text='你好，很高兴认识你。'
+  [SogouRevival 12:15:10] [TTS] lang=en-US speaker=female len=15120B text='Hello, nice to meet you.'
+  [SogouRevival 12:15:11] [TTS] lang=ja-JP speaker=female len=10368B text='こんにちは。'
+  [SogouRevival 12:15:12] [TTS] lang=fr-FR speaker=female len=9648B text='Bonjour.'
+[note] the pen_hub.revival instance: stopped, exit 0
+
+The fallback brain: the release's hub with Hermes out of reach
+[note] the fallback in the environment file: NOT enabled: a name is empty
+[FAIL] POST /api/pen/ask with Hermes out of reach: the fallback is not configured
+
+The owner's pages: an instance of the release, signed into with a passphrase made here
+[note] the pen_hub instance: up after 3 s, pid 28350; bound 127.0.0.1:8768 127.0.0.1:8769 127.0.0.1:8795
+[ok] ports of the pen_hub instance: 127.0.0.1 alone, and only its own
+[ok] POST /login with the passphrase made here: 303 -> /words; cookie HttpOnly and SameSite=Strict: yes
+[ok] GET /words signed in: 200, 5184 bytes, title '生词本', 3 rows
+[ok] GET /history signed in: 200, 6417 bytes, title '历史记录', 10 rows
+[ok] GET /memos signed in: 200, 4516 bytes, title '速记', 1 rows
+[ok] GET /readaloud signed in: 200, 4741 bytes, title '推送朗读', 0 rows
+[ok] GET /status signed in: 200, 4578 bytes, title '状态', 3 rows
+[ok] GET /api/words/export.csv as a page's link does, signed in: 200, 246 bytes
+[ok] GET /api/words/export.xlsx as a page's link does, signed in: 200, 5132 bytes
+[ok] GET /api/history/export.csv as a page's link does, signed in: 200, 868 bytes
+[ok] GET /api/history/export.xlsx as a page's link does, signed in: 200, 5613 bytes
+[ok] GET /api/memos/export.csv as a page's link does, signed in: 200, 59 bytes
+[ok] GET /api/memos/export.xlsx as a page's link does, signed in: 200, 4965 bytes
+[ok] POST /logout: 303 -> /
+[ok] GET /words with the cookie of the session that ended: 303 -> /?next=/words
+[note] the pen_hub instance: stopped, exit 0
+
+76 ok, 1 failed, in 100 s

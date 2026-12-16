@@ -1,0 +1,43 @@
+# Ad hoc, not in the repository: the gateway's POST /apis/mt/v1/translate_text asked twelve times (four
+# sentences, three rounds) on an instance of 33c8c8028220 for the moment, 2026-12-16 12:16:57 to 12:17:42 on
+# 192.168.50.203, with today's production environment file: 127.0.0.1 alone on 18080, 18443, 18780 and 18783,
+# a copy of the certificate set, a Hermes conversation of its own. The gateway translates stateless
+# (session_id=""), so nothing of this stayed in any conversation.
+# Read the two lines marked "THE LANGUAGE SPOKEN" as translated: the script's own test counted the kanji of a
+# Japanese answer as Chinese. All twelve were translations, in 2.55 to 5.00 s. With the rehearsal's four
+# (2026-12-16T1213-203-rehearsal-33c8c80-current-env.txt): 1 answer in 16 was a reply in the language spoken,
+# zh->en, in 8.76 s; the fifteen translations took 2.55 to 5.00 s.
+
+[note] the pen_hub.revival instance: up after 1 s, pid 28893; bound 127.0.0.1:18080 127.0.0.1:18443 127.0.0.1:18780 127.0.0.1:18783
+[ok] ports of the pen_hub.revival instance: 127.0.0.1 alone, and only its own
+#1 zh->en: 200 in 3.39 s; 61 characters; translated: The weather is really nice today — let's go play at the park.
+#2 zh->ja: 200 in 4.01 s; 16 characters; translated: すみません、トイレはどこですか？
+#3 zh->fr: 200 in 4.00 s; 29 characters; translated: Je veux boire un verre d'eau.
+#4 en->zh: 200 in 2.72 s; 7 characters; translated: 图书馆在哪里？
+#5 zh->en: 200 in 2.73 s; 60 characters; translated: The weather is really nice today, let's go play in the park.
+#6 zh->ja: 200 in 3.36 s; 17 characters; THE LANGUAGE SPOKEN, not a translation: すみません、お手洗いはどこですか？
+#7 zh->fr: 200 in 3.89 s; 29 characters; translated: Je veux boire un verre d'eau.
+#8 en->zh: 200 in 2.70 s; 7 characters; translated: 图书馆在哪里？
+#9 zh->en: 200 in 3.10 s; 59 characters; translated: The weather is really nice today—let's go play in the park!
+#10 zh->ja: 200 in 5.00 s; 18 characters; THE LANGUAGE SPOKEN, not a translation: すみません、お手洗いはどちらですか？
+#11 zh->fr: 200 in 4.80 s; 33 characters; translated: Je voudrais boire un verre d'eau.
+#12 en->zh: 200 in 2.55 s; 7 characters; translated: 图书馆在哪里？
+2 of 12 came back in the language spoken
+the instance's log, the MT lines:
+  [SogouRevival 12:17:01] [MT] [zh-cmn-Hans-CN -> en-US] '今天天气真好，我们去公园玩吧。' => 'The weather is really nice today — let's go play at the park.'
+  [SogouRevival 12:17:05] [MT] [zh-cmn-Hans-CN -> ja-JP] '请问洗手间在哪里？' => 'すみません、トイレはどこですか？'
+  [SogouRevival 12:17:09] [MT] [zh-cmn-Hans-CN -> fr-FR] '我想喝一杯水。' => 'Je veux boire un verre d'eau.'
+  [SogouRevival 12:17:12] [MT] [en-US -> zh-cmn-Hans-CN] 'Where is the library?' => '图书馆在哪里？'
+  [SogouRevival 12:17:14] [MT] [zh-cmn-Hans-CN -> en-US] '今天天气真好，我们去公园玩吧。' => 'The weather is really nice today, let's go play in the park.'
+  [SogouRevival 12:17:18] [MT] [zh-cmn-Hans-CN -> ja-JP] '请问洗手间在哪里？' => 'すみません、お手洗いはどこですか？'
+  [SogouRevival 12:17:22] [MT] [zh-cmn-Hans-CN -> fr-FR] '我想喝一杯水。' => 'Je veux boire un verre d'eau.'
+  [SogouRevival 12:17:24] [MT] [en-US -> zh-cmn-Hans-CN] 'Where is the library?' => '图书馆在哪里？'
+  [SogouRevival 12:17:28] [MT] [zh-cmn-Hans-CN -> en-US] '今天天气真好，我们去公园玩吧。' => 'The weather is really nice today—let's go play in the park!'
+  [SogouRevival 12:17:33] [MT] [zh-cmn-Hans-CN -> ja-JP] '请问洗手间在哪里？' => 'すみません、お手洗いはどちらですか？'
+  [SogouRevival 12:17:37] [MT] [zh-cmn-Hans-CN -> fr-FR] '我想喝一杯水。' => 'Je voudrais boire un verre d'eau.'
+  [SogouRevival 12:17:40] [MT] [en-US -> zh-cmn-Hans-CN] 'Where is the library?' => '图书馆在哪里？'
+[note] the pen_hub.revival instance: stopped, exit 0
+[note] the pen_hub.revival instance: up after 1 s, pid 28893; bound 127.0.0.1:18080 127.0.0.1:18443 127.0.0.1:18780 127.0.0.1:18783
+[ok] ports of the pen_hub.revival instance: 127.0.0.1 alone, and only its own
+[note] the pen_hub.revival instance: stopped, exit 0
+no value of a secret in what was said
