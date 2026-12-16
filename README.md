@@ -36,6 +36,21 @@ checks, `tests/e2e/test_revival_*.py`, start it on ephemeral ports with the fake
 Hermes and with edge-tts and faster-whisper swapped for `sim/fake_speech.py`.
 Some of them start the real `python -m pen_hub.revival` on free ports.
 
+On the machine that serves the hub, the model and the environment file are
+already there. Point `models/sensevoice` at the model the server keeps, and
+give the tests the mirror alone, not the keys:
+
+```sh
+[ -e models/sensevoice ] || ln -s ~/pen-hub/shared/models/sensevoice models/sensevoice
+export HF_ENDPOINT="$(sh -c '. ~/pen-hub/shared/env; printf %s "$HF_ENDPOINT"')"
+uv run pytest
+```
+
+One check loads faster-whisper, which fetches a model of its own: from 203,
+76 s to give up on huggingface.co and 3 s from the mirror. With these two
+lines the suite gave 1089 passed and 33 skipped there on `33c8c80`
+(`docs/evidence/2026-12-16T1151-203-pytest-on-33c8c80.txt`).
+
 ## Get the model
 
 The speech recogniser needs two files, about 240 MB together, in
