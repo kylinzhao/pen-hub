@@ -117,6 +117,7 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` and `/api/memos/` |
+| `GET /api/pen/wordbooks`, `GET /api/pen/wordbooks/<id>`, `POST /api/pen/dictation/results`, `GET /api/dictation` | 听写. The pen lists the word books and takes one whole (`<id>` is `wb-` and 12 hexadecimal characters, or 404), then posts its marks in batches; a line is named in `taken` or in `rejected`, and no batch is refused as a whole. `GET /api/dictation` lists the marks as `/api/words` does, and the same two exports exist under `/api/dictation/` and `/api/wordbooks/` |
 
 When `PEN_HUB_API_TOKEN` is set, every `/api/*` request needs
 `Authorization: Bearer <token>`. The pen's own ports cannot carry a token;
@@ -174,7 +175,7 @@ reads a word's detail aloud.
 
 ## The owner's backend
 
-The backend is five pages on the hub's HTTP port. A parent opens them in a
+The backend is seven pages on the hub's HTTP port. A parent opens them in a
 browser at home to see the child's word book, history and voice memos, to
 make the pen read, and to see whether the pen and Hermes are working. The
 pages ask for a passphrase, because they show the child's records and can
@@ -217,6 +218,8 @@ form again (2026-12-16, on the home server).
 | Page | What it shows | What you can do there |
 | --- | --- | --- |
 | 生词本, `/words` | Every scanned word once, newest first, with its meaning, when it was last looked up and how many times | Search the word and the meaning. Download the word book as CSV or Excel |
+| 词书, `/wordbooks` | The word books the parent imported: name, words, when updated | Paste a box of words, check and change every Chinese meaning on one page (GLM fills up to 50 at a click), and save. Download the list as CSV or Excel. Delete, with a second tap |
+| 听写, `/dictation` | Each source's rounds and marks, the words marked wrong most, and the latest rounds | Download the marks as CSV or Excel |
 | 历史记录, `/history` | Every lookup, newest first, with its time, what was scanned and what it means | Search. Download the history as CSV or Excel |
 | 速记, `/memos` | Every voice memo, newest first, with its time | Download the memos as CSV or Excel |
 | 推送朗读, `/readaloud` | Whether the pen is connected, and every text pushed to it | Paste a text for the pen to read. Paste a link, read its text in a preview, cut or correct it, then confirm. Read a pushed text again |
@@ -261,6 +264,8 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `memos_path` | `data/memos.jsonl` | Where memos are appended |
 | `lookups_path` | `data/lookups.jsonl` | Where lookups are appended |
 | `readaloud_path` | `data/readaloud.jsonl` | Where pushed read-alouds are appended |
+| `wordbooks_path` | `data/wordbooks.jsonl` | Where the word books imported in the backend are written, one line a change; the latest line for a book wins |
+| `dictation_path` | `data/dictation.jsonl` | Where the marks of every round of 听写 are appended as the pen sent them |
 | `api_token` | (empty) | When set, `/api/*` requires it |
 | `revival_http_port` | `80` | The port the stock app's `tr.teemo.cn` and `test01.iot.sogou.com` come to, once `/etc/hosts` on the pen points them at this machine |
 | `revival_https_port` | `443` | The same for `api.zhiyin.sogou.com` |

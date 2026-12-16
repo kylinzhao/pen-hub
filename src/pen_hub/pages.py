@@ -8,16 +8,32 @@ a page from a store or from a form goes through `esc`.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from html import escape
 from typing import Any
 from urllib.parse import urlencode
 
+from pen_hub.dictation import Round, Source, Tally
 from pen_hub.http import Response
 from pen_hub.ports import Memo
 from pen_hub.readaloud import ReadAloud
 from pen_hub.records import Lookup, Word
+from pen_hub.wordbooks import (
+    MAX_BODY_BYTES,
+    MAX_ENTRIES,
+    MAX_HINT_CHARS,
+    MAX_NAME_CHARS,
+    NO_LETTERS,
+    NOT_UNDERSTOOD,
+    TOO_LONG,
+    TOO_MANY,
+    Draft,
+    Folded,
+    Problem,
+    Topped,
+    WordBook,
+)
 
 esc = escape
 
@@ -26,12 +42,46 @@ FIRST_PAGE = "/words"
 # Every page of the backend behind the door, by path and name, in the order the nav shows them.
 PAGES = {
     "/words": "生词本",
+    "/wordbooks": "词书",
+    "/dictation": "听写",
     "/history": "历史记录",
     "/memos": "速记",
     "/readaloud": "推送朗读",
     "/status": "状态",
 }
 ROWS_PER_PAGE = 50
+
+# How a source of a round, a scope and what was read are named (design 2.1 to 2.3).
+SOURCES = {"words": "生词本", "wrong": "错词"}
+SCOPES = {
+    "today": "当天",
+    "3d": "三天",
+    "7d": "七天",
+    "r50": "随机 50",
+    "r100": "随机 100",
+    "all": "全部",
+    "": "全部",
+}
+MODES = {"en": "听英文", "zh": "听中文"}
+# The words marked wrong most that the 听写 page lists.
+WRONG_SHOWN = 20
+
+# What the 词书 page says after it was sent back with `result`, by what sent it.
+WORDBOOK_OUTCOMES = {
+    "saved": "词书已经保存，笔下一次同步时会拿到它。",
+    "deleted": "词书已经删除。",
+    "gone": "这份草稿已经不在了：三十分钟没有动它，或者不是在这台浏览器上开的。请重新粘贴词表。",
+    "no-book": "这本词书已经不在了。",
+}
+
+# Why a line of the box was left out of a draft, as the parent reads it.
+LEFT_OUT = {
+    NOT_UNDERSTOOD: "没有看懂",
+    NO_LETTERS: "里面没有字母",
+    TOO_LONG: "单词太长了",
+    TOO_MANY: f"超出了 {MAX_ENTRIES} 个词",
+}
+LEFT_OUT_SHOWN = 10
 
 # A cell of a table is the class that lays it out, then its markup, already escaped.
 Cell = tuple[str, str]
@@ -128,6 +178,13 @@ button.small{padding:.2rem .75rem;font-size:.9rem}
 .notice{padding:.5rem .8rem;background:#f3e3ba;border-radius:.35rem}
 .empty{color:#6c5d44}
 .alone{margin:2.5rem 1rem;font-size:1.05rem}
+.stack .after{margin-top:.9rem}
+.meanings input{width:100%;min-width:7rem;padding:.3rem .5rem;font:inherit;color:inherit;
+background:#fff;border:1px solid #cdbc95;border-radius:.35rem}
+.meanings td.num{color:#77684e}
+.mark{font-size:.85rem;color:#77684e;white-space:nowrap}
+.acts{display:flex;flex-wrap:wrap;gap:.6rem;margin:1rem 0}
+.acts button{padding:.55rem .9rem}
 """
 
 
@@ -289,6 +346,218 @@ def preview(*, url: str, text: str, cut: bool) -> Response:
     return _page(_frame("/readaloud", body), title=PAGES["/readaloud"])
 
 
+def wordbooks(
+    books: Sequence[WordBook],
+    *,
+    outcome: str = "",
+    name: str = "",
+    text: str = "",
+    notice: str = "",
+    omitted: str = "",
+) -> Response:
+    """The 词书 page: the books, each with its 删除, and the box a new one is pasted
+    into. A preview that could not start sends the form back with what was typed
+    and `notice` saying why; `outcome` is what WORDBOOK_OUTCOMES names. `omitted`
+    is what `left_out` drew of a box."""
+    body = []
+    if outcome in WORDBOOK_OUTCOMES:
+        body.append(f'<p class="notice">{WORDBOOK_OUTCOMES[outcome]}</p>')
+    if notice:
+        body.append(f'<p class="notice" role="alert">{notice}</p>')
+    if omitted:
+        body.append(omitted)
+    body.append(_exports("wordbooks", ""))
+    if books:
+        rows = "".join(
+            "<tr>"
+            f'<td class="word">{esc(book.name)}</td>'
+            f'<td class="num">{len(book.entries)}</td>'
+            f'<td class="time">{_clock(book.updated)}</td>'
+            '<td class="act"><form method="post" action="/wordbooks/delete">'
+            f'<input type="hidden" name="id" value="{esc(book.id)}">'
+            '<button class="small">删除</button></form></td>'
+            "</tr>\n"
+            for book in books
+        )
+        body.append(
+            '<table>\n<thead><tr><th>词书</th><th class="num">词数</th>'
+            '<th class="time">更新</th><th></th></tr></thead>\n<tbody>\n'
+            + rows
+            + "</tbody>\n</table>"
+        )
+    else:
+        body.append('<p class="empty">还没有词书。在下面粘贴一份词表。</p>')
+    body.append(
+        "<h2>新建词书</h2>\n"
+        '<form method="post" action="/wordbooks/preview" class="stack wide">\n'
+        '<label for="name">词书名</label>\n'
+        f'<input id="name" name="name" maxlength="{MAX_NAME_CHARS}" required value="{esc(name)}">\n'
+        '<label for="text" class="after">词表</label>\n'
+        f'<textarea id="text" name="text" rows="12" required>{esc(text)}</textarea>\n'
+        '<button type="submit">下一步，核对释义</button>\n</form>\n'
+        '<p class="tools">一行一个英文单词，后面可以写上中文：apple 苹果、ice cream 冰淇淋。'
+        f"最多 {MAX_ENTRIES} 个词，{MAX_BODY_BYTES // 1024} KB。</p>"
+    )
+    return _page(_frame("/wordbooks", "\n".join(body)), title=PAGES["/wordbooks"])
+
+
+def wordbook_check(draft: Draft, topped: Topped | None, *, more: bool, error: str = "") -> Response:
+    """The page every meaning of a draft is checked on. One form holds them all:
+    保存 writes the book, 返回修改 brings the box back, and 再补 50 个释义, shown
+    when `more`, asks the brain for the next fifty. A meaning cleared here is
+    posted empty on purpose and stays empty."""
+    missing = draft.missing
+    body = [
+        "<h2>核对释义</h2>",
+        f"<p>《{esc(draft.name)}》一共 {len(draft.entries)} 个词，"
+        + (f"还有 {missing} 个没有释义。</p>" if missing else "每个词都有释义了。</p>"),
+    ]
+    if error:
+        body.append(f'<p class="notice" role="alert">{error}</p>')
+    if topped is not None and (note := _brain_note(draft, topped)):
+        body.append(f'<p class="notice">{note}</p>')
+    body.append(left_out(draft.problems, draft.duplicates))
+    rows = "".join(
+        f'<tr><td class="num">{number}</td><td class="word">{esc(entry.text)}</td>'
+        f'<td><input name="m_{number}" value="{esc(entry.hint)}" maxlength="{MAX_HINT_CHARS}" '
+        f'aria-label="{esc(entry.text)} 的释义"></td>'
+        f'<td class="mark">{"" if entry.hint else "还没有释义"}</td></tr>\n'
+        for number, entry in enumerate(draft.entries, start=1)
+    )
+    buttons = [
+        '<button type="submit">保存</button>',
+        '<button type="submit" formaction="/wordbooks/back">返回修改</button>',
+    ]
+    if more:
+        buttons.append('<button type="submit" formaction="/wordbooks/more">再补 50 个释义</button>')
+    body.append(
+        '<form method="post" action="/wordbooks/save" class="wide">\n'
+        f'<input type="hidden" name="id" value="{esc(draft.id)}">\n'
+        '<table class="meanings">\n<thead><tr><th class="num">#</th><th>单词</th><th>中文释义</th>'
+        "<th>备注</th></tr></thead>\n<tbody>\n" + rows + "</tbody>\n</table>\n"
+        f'<p class="acts">{"".join(buttons)}</p>\n</form>'
+    )
+    return _page(_frame("/wordbooks", "\n".join(body)), title="核对释义")
+
+
+def wordbook_delete(book: WordBook) -> Response:
+    """The second tap of 删除: what will go, and the one button that does it."""
+    body = (
+        "<h2>删除词书</h2>\n"
+        f"<p>要删除《{esc(book.name)}》吗？里面有 {len(book.entries)} 个词，"
+        "删掉就找不回来了。</p>\n"
+        '<form method="post" action="/wordbooks/delete" class="row">\n'
+        f'<input type="hidden" name="id" value="{esc(book.id)}">\n'
+        '<input type="hidden" name="confirm" value="yes">\n'
+        '<button type="submit">确认删除</button></form>\n'
+        '<p><a href="/wordbooks">不删了，回去</a></p>'
+    )
+    return _page(_frame("/wordbooks", body), title="删除词书")
+
+
+def dictation(
+    *,
+    sources: Sequence[Source],
+    words: Sequence[Tally],
+    rounds: Sequence[Round],
+    names: Mapping[str, str],
+    offset: int,
+) -> Response:
+    """The 听写 page: what was marked from each source, the words marked wrong
+    most, and the latest rounds. `names` is each word book's name by id."""
+    above = ['<p class="tools">对错是孩子自己标的，不是批改出来的分数。</p>']
+    if sources:
+        rows = "".join(
+            f'<tr><td class="word">{esc(_source_name(source.source, names))}</td>'
+            f'<td class="num">{source.rounds}</td><td class="num">{source.marked}</td>'
+            f'<td class="num">{source.right}</td>'
+            f'<td class="num">{source.marked - source.right}</td></tr>\n'
+            for source in sources
+        )
+        above.append(
+            "<table>\n<thead><tr><th>来源</th>"
+            '<th class="num">听写轮数</th><th class="num">标过的词</th>'
+            '<th class="num">对</th><th class="num">错</th></tr></thead>\n<tbody>\n'
+            + rows
+            + "</tbody>\n</table>"
+        )
+    above.append("<h2>错得最多的词</h2>")
+    wrong = sorted((tally for tally in words if tally.wrong), key=lambda t: t.wrong, reverse=True)
+    if wrong:
+        rows = "".join(
+            f'<tr><td class="word">{esc(tally.text)}</td><td class="num">{tally.right}</td>'
+            f'<td class="num">{tally.wrong}</td></tr>\n'
+            for tally in wrong[:WRONG_SHOWN]
+        )
+        above.append(
+            '<table>\n<thead><tr><th>单词</th><th class="num">对</th>'
+            '<th class="num">错</th></tr></thead>\n<tbody>\n' + rows + "</tbody>\n</table>"
+        )
+    else:
+        above.append('<p class="empty">还没有标错的词。</p>')
+    above.append("<h2>最近的听写</h2>")
+    return _list(
+        "/dictation",
+        rounds,
+        offset=offset,
+        headings=(("time", "时间"), ("", "来源"), ("", "范围"), ("", "读的是"), ("", "结果")),
+        cells=lambda round_: [
+            ("time", _clock(round_.at)),
+            ("", esc(_source_name(round_.source, names))),
+            ("", esc(SCOPES.get(round_.scope, round_.scope))),
+            ("", MODES.get(round_.mode, round_.mode)),
+            (
+                "",
+                f'<span class="nowrap">对了 {round_.right}，标了 {round_.marked}</span> · '
+                f'<span class="under">这一轮共 {round_.of} 个词</span>',
+            ),
+        ],
+        empty="还没有听写记录。",
+        above="\n".join(above),
+    )
+
+
+def _brain_note(draft: Draft, topped: Topped) -> str:
+    """What one click of 「再补 50 个释义」 came to, so the parent knows what is
+    left to do: fill the rest by hand, or ask again."""
+    if not topped.configured:
+        return "没有配置 GLM，释义要自己填。留空的词，笔会去查原厂词典。"
+    if not topped.asked:
+        return "要补的词都问过 GLM 了。" if draft.missing else ""
+    if not topped.found and not topped.silent:
+        return "GLM 这次没有给出释义，可以自己填。"
+    said = f"GLM 补上了 {topped.found} 个释义。"
+    if topped.silent:
+        said += f"有 {topped.silent} 个词它没有回答，可以点「再补 50 个释义」再试，或者自己填。"
+    return said
+
+
+def left_out(problems: Sequence[Problem], duplicates: Sequence[Folded]) -> str:
+    """What the box had that is not in a draft: the lines left out, and the words
+    folded into one before them. 返回修改 does not bring the lines back, so they
+    are named wherever the draft is shown."""
+    said = []
+    if problems:
+        shown = "、".join(
+            f"第 {problem.line} 行「{esc(problem.text)}」{LEFT_OUT[problem.reason]}"
+            for problem in problems[:LEFT_OUT_SHOWN]
+        )
+        more = f" 等 {len(problems)} 行" if len(problems) > LEFT_OUT_SHOWN else ""
+        said.append(f"没有收进来：{shown}{more}。")
+    if duplicates:
+        said.append(f"有 {len(duplicates)} 行的词和前面重复，只留了第一条。")
+    return f'<p class="tools">{"".join(said)}</p>' if said else ""
+
+
+def _source_name(source: str, names: Mapping[str, str]) -> str:
+    if source in SOURCES:
+        return SOURCES[source]
+    if source.startswith("book:"):
+        name = names.get(source.removeprefix("book:"))
+        return f"词书《{name}》" if name is not None else "一本已经删除的词书"
+    return source
+
+
 def _list(
     path: str,
     rows: Sequence[Any],
@@ -299,14 +568,18 @@ def _list(
     empty: str,
     q: str = "",
     search: str = "",
+    above: str = "",
 ) -> Response:
     """One page of a list, `rows` being the whole of it newest first. A window past
     the end shows the last rows there are. The page links to the export of the same
-    list under /api/."""
+    list under /api/. `above` is markup that goes before everything else, for a
+    page that sums its list up first."""
     if offset >= len(rows):
         offset = max(0, len(rows) - ROWS_PER_PAGE)
     shown = rows[offset : offset + ROWS_PER_PAGE]
-    body = [_search(path, q, search)] if search else []
+    body = [above] if above else []
+    if search:
+        body.append(_search(path, q, search))
     body.append(_exports(path.lstrip("/"), q))
     if shown:
         top = "".join(_cell(kind, name, "th") for kind, name in headings)

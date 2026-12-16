@@ -1,5 +1,5 @@
-"""The word book, the history and the memos as files: CSV, and Excel through
-openpyxl.
+"""The word book, the history, the memos, the word books of 听写 and its marks
+as files: CSV, and Excel through openpyxl.
 
 Each carries every row of one search, in the order the list shows them. A
 time is written in the hub's own zone with its offset, because the person
@@ -41,6 +41,27 @@ LOOKUP_COLUMNS: tuple[Column, ...] = (
 MEMO_COLUMNS: tuple[Column, ...] = (
     ("created_at", lambda memo: _wall_clock(memo.created_at)),
     ("text", lambda memo: memo.text),
+)
+
+# One row a word book: the list the backend's 词书 page shows.
+WORDBOOK_COLUMNS: tuple[Column, ...] = (
+    ("name", lambda book: book.name),
+    ("words", lambda book: len(book.entries)),
+    ("updated", lambda book: _wall_clock(book.updated)),
+)
+
+# One row a mark of a 听写 round, in the order of the pen's own line.
+MARK_COLUMNS: tuple[Column, ...] = (
+    ("at", lambda mark: _wall_clock(mark.at)),
+    ("source", lambda mark: mark.source),
+    ("scope", lambda mark: mark.scope),
+    ("mode", lambda mark: mark.mode),
+    ("gap", lambda mark: mark.gap),
+    ("round", lambda mark: mark.round),
+    ("of", lambda mark: mark.of),
+    ("hint", lambda mark: mark.hint),
+    ("text", lambda mark: mark.text),
+    ("ok", lambda mark: mark.ok),
 )
 
 

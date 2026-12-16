@@ -183,7 +183,7 @@
 
 2. **家里服务器（Mac 203）**
    - **pen-hub**：`python -m pen_hub`。笔通过 UDP 8767 发现（家庭路由器上发现常超时，所以笔上的 `config.json` 用 `host_ips` 直连 203）、TCP 8766 接入、HTTP 8788（203 上部署用 8790）。识别用本机 CPU 跑 SenseVoiceSmall int8，大脑 Hermes 优先，超时或失败切 Anthropic-Messages 格式的 GLM 兜底，识图用 macOS 自带的 Vision（离线，约 0.25 秒）。
-   - **家长后台**：挂在同一个 HTTP 口上的五个页面（见下一节）。
+   - **家长后台**：挂在同一个 HTTP 口上的七个页面（见下一节）。
    - **搜狗复活网关**：`python -m pen_hub.revival`，监听 80 / 443 / 8780 / 8783，接管笔上原厂 App 请求的 `tr.teemo.cn`、`test01.iot.sogou.com`、`api.zhiyin.sogou.com`（笔的 `/etc/hosts` 指向 203，并信任同一套根证书）。上游 `sogou-revival` 逐字节 vendored 在 `vendor/sogou-revival/`，我们的修改全在 `src/pen_hub/revival.py` 里通过导入时重绑定完成。
    - **launchd 托管**：重启服务后自动恢复，开发 Mac 上不需要再跑任何东西。
 
@@ -204,7 +204,8 @@
 | `POST /api/pen/read-photo` | 一张 640×480 NV12 帧（460,800 字节）→ `{"ok":true,"text":"..."}`，其他尺寸 422 |
 | `GET /api/pen/capture/wait` · `POST /api/pen/capture/<id>` | 识图长轮询与提交帧 |
 | `GET /api/words` · `/api/history` · 导出 | 生词本、历史；`export.csv` / `export.xlsx`（`/api/history/`、`/api/memos/` 同构路径） |
-| 存储 | `data/memos.jsonl`、`data/lookups.jsonl`、`data/readaloud.jsonl`；字段与分页约定见 [`docs/reference.md`](docs/reference.md) |
+| `GET /api/pen/wordbooks` · `POST /api/pen/dictation/results` · `GET /api/dictation` | 听写：笔取词书、回传每轮的对错标记（永不拒绝整批，坏行计入 `rejected`）；后台看听写记录，`/api/dictation/` 与 `/api/wordbooks/` 下同样有 `export.csv` / `export.xlsx` |
+| 存储 | `data/memos.jsonl`、`data/lookups.jsonl`、`data/readaloud.jsonl`、`data/wordbooks.jsonl`、`data/dictation.jsonl`；字段与分页约定见 [`docs/reference.md`](docs/reference.md) |
 | 认证 | `PEN_HUB_API_TOKEN` 保护 `/api/*`；家长后台用口令哈希 + 会话 cookie（12 小时无请求过期）；同一地址一分钟错 10 次锁一分钟 |
 
 ---
@@ -215,11 +216,13 @@
   <img src="./docs/images/scene-dashboard.jpg" alt="家长在电脑上查看后台" width="60%" />
 </p>
 
-五个页面，浏览器打开 `http://<服务器>:<端口>/` 输入口令即可：
+七个页面，浏览器打开 `http://<服务器>:<端口>/` 输入口令即可：
 
 | 页面 | 看什么 | 能做什么 |
 | --- | --- | --- |
 | **生词本** `/words` | 扫过的每个单词，释义、最近查词时间、次数 | 搜索、翻页、导出 CSV / Excel |
+| **词书** `/wordbooks` | 导入的词书：名字、词数、更新时间 | 粘贴词表新建，在核对页上改释义、让 GLM 补释义，再保存；导出 CSV / Excel；删除（点两下） |
+| **听写** `/dictation` | 按来源（生词本、错词、每本词书）的轮数和对错，错得最多的词，最近的听写 | 导出 CSV / Excel |
 | **历史记录** `/history` | 每一次查词 / 翻译，按时间倒序 | 搜索、导出 CSV / Excel |
 | **速记** `/memos` | 每条语音速记及时间 | 导出 CSV / Excel |
 | **推送朗读** `/readaloud` | 笔是否在线、推送过的文字 | 贴文字让笔读；贴链接自动提取正文（前 2000 字预览，可删改）后确认；重读已有文字 |
