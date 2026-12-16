@@ -1,0 +1,32 @@
+# uv run pytest -q -rs -p no:cacheprovider on 192.168.50.203 (macOS 13.6.9, Intel), about 2026-12-16 12:20:07 to 2026-12-16 12:30:06, in ~/src/pen-hub
+# at main 670954b (33c8c80 and three commits of the home side, which touch deploy/203, README.md and docs/evidence alone).
+# The suite's environment on this machine, as README "Run the checks" says: ~/src/pen-hub/models/sensevoice linked to
+# ~/pen-hub/shared/models/sensevoice, and HF_ENDPOINT alone taken from ~/pen-hub/shared/env. No key went into a test process.
+# -rs gives the skip details below; 2026-12-16T1151-203-pytest-on-33c8c80.txt has the same counts (1089 passed, 33 skipped)
+# but not the details. uv run ruff check . and uv run ruff format --check . on this head: clean.
+
+........................................................................ [  6%]
+........................................................................ [ 12%]
+........................................................................ [ 19%]
+........................................................................ [ 25%]
+........................................................................ [ 32%]
+........................................................................ [ 38%]
+........................................................................ [ 44%]
+..............................s.s....................................... [ 51%]
+..........................................s............................. [ 57%]
+........................................................................ [ 64%]
+........................................................................ [ 70%]
+........................................................................ [ 77%]
+.........................s.............................................. [ 83%]
+........................sssssssssssssssssssssssssss....................s [ 89%]
+..........s............................................................. [ 96%]
+..........................................                               [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_pen_ui.py:175: vibe-coding-wand is not beside this checkout
+SKIPPED [1] tests/test_pen_ui.py:190: scripts/qml_syntax_check.sh has not built its parser on this Mac
+SKIPPED [1] tests/test_pentools.py:744: needs rust-lld, the linker the pen build uses
+SKIPPED [1] tests/test_share_httpd.py:679: needs Apple clang and rust-lld, the toolchain the pen binary is built with
+SKIPPED [27] tests/test_unified.py:91: no tree-sitter QML parser on this Mac
+SKIPPED [1] tests/test_unified.py:784: needs Apple clang and rust-lld, the toolchain the hook is built with
+SKIPPED [1] tests/test_unified.py:1170: needs Apple clang and rust-lld, the toolchain the ear is built with
+1089 passed, 33 skipped in 598.25s (0:09:58)

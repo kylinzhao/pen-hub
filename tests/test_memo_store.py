@@ -57,6 +57,23 @@ async def test_a_line_that_does_not_decode_is_skipped(tmp_path):
     assert memos[0].created_at.isoformat() == "2026-12-13T08:00:00+00:00"
 
 
+async def test_a_key_that_was_filed_before_is_answered_with_that_memo_and_not_filed_again(tmp_path):
+    """A memo the pen kept while it was away is sent again once it is home; the
+    key is the recording's own id, and it must hold over a restart of the hub."""
+    path = tmp_path / "memos.jsonl"
+    first = await JsonlMemoStore(path).add("交电费", source="pen", key="memo-20261216T090000")
+
+    again = JsonlMemoStore(path)
+    second = await again.add("交电费", source="pen", key="memo-20261216T090000")
+
+    assert second.id == first.id == "memo-20261216T090000"
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 1
+    # A different key is another memo, even with the same words.
+    third = await again.add("交电费", source="pen", key="memo-20261216T090500")
+    assert third.id == "memo-20261216T090500"
+    assert [memo.id for memo in await again.recent()] == [third.id, first.id]
+
+
 async def test_a_failed_write_keeps_the_memo_out_of_the_list(tmp_path):
     blocker = tmp_path / "blocker"
     blocker.write_text("a file where the store needs a directory", encoding="utf-8")

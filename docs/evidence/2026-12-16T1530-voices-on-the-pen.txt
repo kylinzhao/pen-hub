@@ -1,0 +1,147 @@
+TR205 pen, 音色: the voice the pen speaks with, chosen on a page of its own, 2026-12-16 14:35 to 15:31.
+The owner (14:28): “使用火山 tts，可以切换音效吗，现在这个音效不好听。能不能设置里加一个音效选择功能”.
+Until today the Ark Agent Plan's voice was one speaker named in speak_once.sh, zh_female_gaolengyujie_uranus_bigtts (高冷御姐).
+Times are the Mac's clock unless a line says the pen's.
+
+== 14:40  the voices of the plan, from the Mac, each asked for 17 characters in PCM 16 kHz ==
+POST https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional, X-Api-Resource-Id seed-tts-2.0
+speaker                                  http  secs_of_sound  elapsed_s  last_code
+zh_female_gaolengyujie_uranus_bigtts      200  3.98            1.14       20000000   (the voice until now)
+zh_female_xiaoxue_uranus_bigtts           200  3.99            1.12       20000000   儿童绘本
+zh_female_shaoergushi_uranus_bigtts       200  3.97            1.09       20000000   少儿故事
+zh_female_yingyujiaoxue_uranus_bigtts      200  3.01            0.93       20000000   Tina老师
+zh_female_wenroumama_uranus_bigtts        200  3.80            1.07       20000000   温柔妈妈
+zh_female_kailangjiejie_uranus_bigtts     200  3.59            0.99       20000000   开朗姐姐
+zh_female_qingxinnvsheng_uranus_bigtts    200  3.81            1.06       20000000   清新女声
+zh_female_shuangkuaisisi_uranus_bigtts    200  3.00            0.92       20000000   爽快思思
+zh_female_tiexinnvsheng_uranus_bigtts     200  3.18            0.96       20000000
+zh_female_qinqienv_uranus_bigtts           200  3.17            0.97       20000000
+zh_female_vv_uranus_bigtts                 200  3.19            0.95       20000000
+zh_female_tianmeixiaoyuan_uranus_bigtts    200  3.02            1.02       20000000
+zh_female_linjianvhai_uranus_bigtts        200  3.01            1.01       20000000
+zh_female_wenroushunv_uranus_bigtts        200  3.79            1.05       20000000
+zh_female_qingchezizi_uranus_bigtts        200  3.58            1.10       20000000
+zh_male_tiancaitongsheng_uranus_bigtts     200  4.38            1.19       20000000   天才童声
+zh_male_shaonianzixin_uranus_bigtts        200  3.00            2.01       20000000
+zh_male_wennuanahu_uranus_bigtts           200  3.00            0.95       20000000   温暖阿虎
+zh_male_yuanboxiaoshu_uranus_bigtts        curl-35  0            5.04       -           no answer: a TLS connection that failed, not a refusal
+zh_male_naiqimengwa_uranus_bigtts          200  4.76            1.41       20000000
+zh_male_sunwukong_uranus_bigtts            200  4.62            1.22       20000000
+zh_female_peiqi_uranus_bigtts              200  3.40            1.01       20000000
+zh_male_xionger_uranus_bigtts              200  3.40            1.07       20000000
+The catalogue of the plan's 2.0 model (docs.volcengine.com/docs/doubao-voice/tone-list-3, its Markdown
+version fetched with curl): 91 Chinese voices named *_uranus_bigtts, 52 female and 39 male.
+voices.json offers ten: 儿童绘本, 少儿故事, Tina老师, 温柔妈妈, 开朗姐姐, 清新女声, 爽快思思, 天才童声, 温暖阿虎 and 高冷御姐.
+
+== 14:50 to 15:05  the pen's own Qt 5.9.4, qmlscene off screen, in RAM ==
+A function that a QML file declares cannot be replaced from another:
+  FNTEST before direct=stock:1 ref=stock:1 | assign=threw TypeError: Cannot assign to read-only property "real" | after direct=stock:2 | after ref=stock:3
+A GridView's delegate can be swapped at run time, but the old delegate loaded in a Loader no longer sees the model's names:
+  file:///tmp/wrap_delegate.qml:53: ReferenceError: name is not defined
+  WRAP stockDelegate kept=true delegate is wrap=true count=4
+  file:///tmp/wrap_delegate.qml:88: TypeError: Property 'itemAtIndex' of object QQuickGridView(0x...) is not a function
+  (a wrapper's MouseArea still saw the model's pageId: no error on its binding)
+An area created in the grid's content item stands where the view puts a row, and moves with the content:
+  CELL2 cells after the insert: 0,0 160,0 160,60 0,120 160,120 0,0 0,60
+  CELL2 overlay z=1 size=156x56 parent is content=true
+  CELL2 after scroll contentY=60 overlay view y=0 cells: 0,0 160,0 160,60 0,120 160,120 0,0 0,60 OVERLAY
+A signal with a mouse argument cannot be emitted from script here (Insufficient arguments), and QtTest's TestCase is not
+usable under qmlscene (module "Qt.test.qtestroot" is not installed): a click cannot be faked on this pen. A finger is the proof of one.
+A view gives every row it makes the height 1, and the rows made after an insert come later among the content's children:
+  ZTEST delegates before any change: 0x0@z1 0x0@z1 0x0@z1 0x0@z0
+  ZTEST after the insert, in child order: 0x0@z1@0,0 0x0@z1@160,0 0x0@z1@160,60 0x0@z0@0,0 OURS@z1@0,60 0x0@z1@0,60
+The first picture of the page (docs/evidence/2026-12-16T1510-voices-page-as-first-drawn.png) showed one column and
+an empty right half: the grid was 304 wide over cells of 156, and 304 over 156 is one column. It is 312 now.
+
+== 15:14 to 15:22  the real app on a RAM copy (70 files of the flash copied in the pen's RAM, the batch's seven over them,
+and a driver that exists in RAM only) ==
+[15:14:27] restarted on the RAM copy in 8 s: app x1, hook {"ok":true}
+mount: tmpfs /userdata/vibewand/unified tmpfs rw,relatime,size=490628k,nr_inodes=122657 0 0
+The first driver handed a window to an Item property (Unable to assign CastleRoot_QMLTYPE_43 to QQuickItem) and did nothing;
+the second ran. With the area 1 high, as the isolated scene had said was enough:
+VOICETRY page is settings true depth 2 row.grid a grid
+VOICETRY   model 0 账号 pageId 26
+VOICETRY   model 1 WLAN pageId 17
+VOICETRY   model 2 音色 pageId 9001
+VOICETRY   model 3 蓝牙 pageId 18
+VOICETRY   model 4 声音 pageId 20
+VOICETRY cell at 0,60 size 156x56 z 1 in content true
+VOICETRY grid count 14 cell 160x60 view 320x134 at 0,6 children 16
+VOICETRY   child 0 OURS at 0,60 size 156x56 z 1 inner -
+VOICETRY   child 1 at 0,0 size 0x0 z 1 inner 156x56 at 0,0
+VOICETRY   child 2 at 160,0 size 0x0 z 1 inner 156x56 at 0,0
+VOICETRY   child 3 at 0,60 size 0x0 z 1 inner 156x56 at 0,0
+  ... fourteen factory rows, each z 1, all after ours among the children
+VOICETRY voices page 10 voices, current zh_female_gaolengyujie_uranus_bigtts note 点一下试听，最后点的是用的声音
+VOICETRY picked zh_female_wenroumama_uranus_bigtts saved zh_female_wenroumama_uranus_bigtts busy false note 正在用：温柔妈妈
+VOICETRY done
+In the real app all fourteen factory rows stood at 1 and were made after the area: a tap would have reached the factory
+row under it (its pushSettingsPage does nothing for 9001), not ours. The area is 2 high since.
+With the area 2 high (15:21, the bytes that went to flash; 0 QML problems at the start):
+VOICETRY cell at 0,60 size 156x56 z 2 in content true
+VOICETRY grid count 14 cell 160x60 view 320x134 at 0,6 children 16
+VOICETRY   child 0 OURS at 0,60 size 156x56 z 2 inner -
+VOICETRY   child 1..14  z 1
+VOICETRY shot settings.png            docs/evidence/2026-12-16T1521-voices-settings-page-in-the-app.png
+VOICETRY voices page 10 voices, current zh_female_gaolengyujie_uranus_bigtts note 点一下试听，最后点的是用的声音
+VOICETRY picked zh_female_wenroumama_uranus_bigtts saved zh_female_wenroumama_uranus_bigtts busy false note 正在用：温柔妈妈
+VOICETRY shot voices-after.png        docs/evidence/2026-12-16T1521-voices-page-after-a-pick-in-the-app.png
+VOICETRY done
+The page was opened by the row's own open(), through the stack, as a tap on the area does.
+[15:23] unmounted; voice.json removed; flash as before (70 files, speak_once.sh 2c0eb2e04c9f0160, CastleRoot.qml cd96693c8ac56770).
+
+== 15:24  the batch on the pen's flash ==
+tools/pen_batch.sh plan voices-1: 7 files, transport USB (the pen is on Wi-Fi test1 at 192.168.118.137, the Mac on
+10.112.81.205 at the office: no shared network), every file under 49152 bytes.
+tools/pen_batch.sh check voices-1 (in the pen's RAM):
+staged: CastleRoot.qml SettingsVoiceRow.qml VoicesPage.qml pen_cmd.sh speak_once.sh voices.json voices_once.sh
+the parts the pages need on flash: 5 of 5
+the plan key on the pen: 1 line
+[15:24:26] applied voices-1: 7 file(s) verified on the pen
+  CastleRoot.qml c7ca166c67b6bd65.. (was cd96693c8ac56770) | SettingsVoiceRow.qml 0c7740e380262473.. (new) | VoicesPage.qml 34e4422f758d9400.. (new)
+  voices.json c649fbce3934ed58.. (new) | voices_once.sh ad05a04f12a4658b.. (new) | speak_once.sh 79ab513dbb723c5e.. (was 2c0eb2e04c9f0160)
+  pen_cmd.sh 2847928747122f28.. (was b67cb5af102c736c)
+Backup: /userdata/vibewand/pen-hub-bak/voices-1 on the pen and sogou-wand/pen-backups/voices-1 on the Mac (the three files that
+were there). Rollback, one command: tools/pen_batch.sh rollback voices-1
+tools/pen_restart.sh: restarted through the wrapper in 7 s: app x1, hook {"ok":true}; qml problems: 0; panel: bl_power=1 dpms=On enabled=enabled vop=ACTIVE
+
+== 15:25 to 15:28  from flash, through the hook, the pen's clock ==
+POST /voices      {"ok":true,"current":"zh_female_gaolengyujie_uranus_bigtts","voices":[ten: 儿童绘本, 少儿故事, Tina老师, 温柔妈妈, 开朗姐姐, 清新女声, 爽快思思, 天才童声, 温暖阿虎, 高冷御姐]}
+15:26:07 voices-pick 温柔妈妈  -> {"ok":true,"current":"zh_female_wenroumama_uranus_bigtts","heard":true}
+15:26:57 voices-pick 儿童绘本  -> {"ok":true,"current":"zh_female_xiaoxue_uranus_bigtts","heard":true}, answered in 1.31 s
+           saved: {"speaker":"zh_female_xiaoxue_uranus_bigtts"}
+15:27:04 an ordinary answer, the way every helper speaks: it took 4.15 s
+           speak_once.sh asked the plan for: zh_female_xiaoxue_uranus_bigtts
+15:27:08 voices-pick zh_female_nobody_uranus_bigtts -> {"ok":false,"error":"unknown_voice"}
+           still saved: {"speaker":"zh_female_xiaoxue_uranus_bigtts"}
+15:27:23 voices-pick 温柔妈妈  -> {"ok":true,"current":"zh_female_wenroumama_uranus_bigtts","heard":true}, answered in 1.61 s
+15:27:30 an ordinary answer: it took 4.45 s; speak_once.sh asked the plan for: zh_female_wenroumama_uranus_bigtts
+           voices-pick zh_female_nobody_uranus_bigtts -> {"ok":false,"error":"unknown_voice"}; still saved: 温柔妈妈
+Left on the pen: /userdata/vibewand/voice.json {"speaker":"zh_female_wenroumama_uranus_bigtts"}.
+
+== 15:28 to 15:31  why no sound was heard, and what the speaker does ==
+While the samples above played, the hardware playback device stayed closed:
+  look 2: status=[closed] aplay=[aplay -q -D default -t] hw_params=[closed|]
+  look 3: status=[closed] aplay=[aplay -q -D default -t] hw_params=[closed|]
+The stock app's log (/userdata/vibewand/logs/stock_dicpen.log):
+  [2026-12-16 14:26:42:936] run system command:  "amixer sset 'MasterP' 60%"      (the boot before this work)
+  [2026-12-16 15:14:35:784] run system command:  "amixer sset 'MasterP' 60%"      (the first start on the RAM copy)
+  [2026-12-16 15:14:47:598] [devmanager.cpp] Key Press: KEY_VOL_DOWN
+  [2026-12-16 15:14:47:797] setvolumn:30
+  [2026-12-16 15:14:48:396] [devmanager.cpp] Key Press: KEY_VOL_DOWN
+  [2026-12-16 15:14:48:600] setvolumn:0
+  [2026-12-16 15:15:29], 15:19:04, 15:21:05, 15:22:00, 15:25:55:  "amixer sset 'MasterP' 0%"   (every later start)
+Two presses of the volume-down key, read by the factory's own DevManager from /dev/input: nobody in this session wrote
+to an input device. /userdata/databases/dictpen-Cf.ini says Volume=0, and every start of the app sets MasterP to it.
+The pen's sound path (/etc/asound.conf): default -> plug -> softvol (the control MasterP, -40 dB at 0 percent) -> dmix
+-> hw:7,0,0, the Loopback card; eq_drc_process (EQ_LOW_POWERMODE=TRUE, /etc/init.d/S97_EQ_init) records hw:7,1 and plays
+hw:0,0. With a quiet sine (500 Hz, 3 percent) through `aplay -D default`, MasterP set for the moment and put back:
+  MasterP 10%: loopback RUNNING in 11 of 12 looks, the speaker RUNNING in 10 of 12
+  MasterP 30%: loopback RUNNING in 11 of 12 looks, the speaker RUNNING in 12 of 12
+  MasterP 60%: loopback RUNNING in 11 of 12 looks, the speaker RUNNING in 12 of 12
+  MasterP after: 0% (the app's own setting untouched)
+So the path is whole; at volume 0 the relay never opens the speaker, and nothing is audible. The volume was left at 0.
+
+== Not verified ==
+A finger on the 音色 cell of the factory settings page and on the tiles of the page, and an ear on each of the ten voices:
+which one the owner likes. The owner has the pen for that.

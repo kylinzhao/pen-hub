@@ -9,6 +9,7 @@ ask_once.sh | /userdata/vibewand/unified/ask_once.sh | 755
 capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755
 hear_once.sh | /userdata/vibewand/unified/hear_once.sh | 755
 hotspot_once.sh | /userdata/vibewand/unified/hotspot_once.sh | 755
+memo_once.sh | /userdata/vibewand/unified/memo_once.sh | 755
 octave_once.sh | /userdata/vibewand/unified/octave_once.sh | 755
 pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
 radio_geoip.sh | /userdata/vibewand/unified/radio_geoip.sh | 755
@@ -25,6 +26,7 @@ translate_once.sh | /userdata/vibewand/unified/translate_once.sh | 755
 tuner_once.sh | /userdata/vibewand/unified/tuner_once.sh | 755
 voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
 voicefx_once.sh | /userdata/vibewand/unified/voicefx_once.sh | 755
+voices_once.sh | /userdata/vibewand/unified/voices_once.sh | 755
 CapturePage.qml | /userdata/vibewand/unified/CapturePage.qml | 644
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
@@ -48,14 +50,19 @@ RadioCityPage.qml | /userdata/vibewand/unified/RadioCityPage.qml | 644
 RadioPage.qml | /userdata/vibewand/unified/RadioPage.qml | 644
 ReadaloudPage.qml | /userdata/vibewand/unified/ReadaloudPage.qml | 644
 RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
+SettingsVoiceRow.qml | /userdata/vibewand/unified/SettingsVoiceRow.qml | 644
+ShareQrPanel.qml | /userdata/vibewand/unified/ShareQrPanel.qml | 644
 TranslatePage.qml | /userdata/vibewand/unified/TranslatePage.qml | 644
 TunerPage.qml | /userdata/vibewand/unified/TunerPage.qml | 644
 VoiceFxPage.qml | /userdata/vibewand/unified/VoiceFxPage.qml | 644
+VoicesPage.qml | /userdata/vibewand/unified/VoicesPage.qml | 644
 VolumeKeys.qml | /userdata/vibewand/unified/VolumeKeys.qml | 644
 PenKit.js | /userdata/vibewand/unified/PenKit.js | 644
+ShareQr.js | /userdata/vibewand/unified/ShareQr.js | 644
 SpellLook.js | /userdata/vibewand/unified/SpellLook.js | 644
 VolumeKeys.js | /userdata/vibewand/unified/VolumeKeys.js | 644
 radio-stations.json | /userdata/vibewand/unified/radio-stations.json | 644
+voices.json | /userdata/vibewand/unified/voices.json | 644
 audio.cfg | /userdata/vibewand/unified/audio.cfg | 644
 data/chords.json | /userdata/vibewand/unified/data/chords.json | 644
 data/fret_voicings.json | /userdata/vibewand/unified/data/fret_voicings.json | 644

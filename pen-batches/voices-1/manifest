@@ -1,0 +1,10 @@
+# 音色: the voice the pen speaks with, chosen on a page that the factory 设置 grid opens.
+# Narrow on purpose: for a pen that carries other sessions' files.
+# file in this directory | path on the pen | mode
+CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
+SettingsVoiceRow.qml | /userdata/vibewand/unified/SettingsVoiceRow.qml | 644
+VoicesPage.qml | /userdata/vibewand/unified/VoicesPage.qml | 644
+voices.json | /userdata/vibewand/unified/voices.json | 644
+voices_once.sh | /userdata/vibewand/unified/voices_once.sh | 755
+speak_once.sh | /userdata/vibewand/unified/speak_once.sh | 755
+pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755

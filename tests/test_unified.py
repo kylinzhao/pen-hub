@@ -77,6 +77,8 @@ def c_string_define(source: str, name: str) -> str:
         "MemoPage.qml",
         "ReadaloudPage.qml",
         "RecorderPage.qml",
+        "VoicesPage.qml",
+        "SettingsVoiceRow.qml",
     ],
 )
 def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
@@ -122,6 +124,7 @@ PAGES_TO_THE_RULE = [
     "ReadaloudPage.qml",
     "RecorderPage.qml",
     "TranslatePage.qml",
+    "VoicesPage.qml",
 ]
 
 
@@ -906,9 +909,10 @@ def test_the_music_room_is_a_batch_of_its_own_with_the_castle_before_it_as_its_b
 
     shared = {"CastleHome.qml", "pen_cmd.sh", "libqthook.so"}
     system_files = {line.split("|")[0].strip() for line in lines(system)}
-    expected = [
-        line for line in lines(one) if line.split("|")[0].strip() not in system_files | shared
-    ] + [line for line in lines(one) if line.split("|")[0].strip() in shared]
+    other_files = system_files | shared | {"memo_once.sh", "ShareQr.js", "ShareQrPanel.qml"}
+    expected = [line for line in lines(one) if line.split("|")[0].strip() not in other_files] + [
+        line for line in lines(one) if line.split("|")[0].strip() in shared
+    ]
     music_files = {line.split("|")[0].strip() for line in lines(music)}
     assert sorted(lines(music)) == sorted(expected)
     assert not (music_files - shared) & system_files
@@ -1066,7 +1070,7 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
     for kept in [
         "arecord -q -D default -f S16_LE -r 16000 -c 1 -d 12",
         "api/pen/voice-ask",
-        "api/pen/voice-memo",
+        'exec "$UNIFIED/memo_once.sh" keep',
         "/healthz",
         '"asr_unavailable"',
         '"no_speech"',
@@ -1089,6 +1093,7 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
         "capture|replay|stop",
         "ask)",
         "voice-start|voice-ask|voice-memo",
+        "voices|voices-pick",
         "readaloud)",
         "readaloud-read)",
         "stop-tts",
@@ -1129,6 +1134,7 @@ def test_stopping_speech_is_one_script_every_helper_calls():
         "capture_once.sh",
         "readaloud_once.sh",
         "ask_once.sh",
+        "voices_once.sh",
     ]:
         helper = read(name)
         assert '"$UNIFIED/stop_speech.sh"' in helper, name
@@ -1192,6 +1198,7 @@ def test_every_fixed_json_line_the_helpers_print_is_well_formed():
         "ask_once.sh",
         "capture_once.sh",
         "readaloud_once.sh",
+        "voices_once.sh",
     ]:
         helper = read(name)
         for line in re.findall(r"printf '({[^'\n]*?)\\n'", helper):
@@ -1264,7 +1271,13 @@ def test_the_translation_page_is_ours_and_its_helper_works_at_home_and_away():
 
 
 def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
-    for name in ["ChatPage.qml", "MemoPage.qml", "ReadaloudPage.qml", "RecorderPage.qml"]:
+    for name in [
+        "ChatPage.qml",
+        "MemoPage.qml",
+        "ReadaloudPage.qml",
+        "RecorderPage.qml",
+        "VoicesPage.qml",
+    ]:
         page = read(name)
         assert "http://127.0.0.1:18791/" in page, name
         assert "ttsManager.play(" not in page, name

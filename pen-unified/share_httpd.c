@@ -43,6 +43,7 @@ struct sockaddr_in_x {
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -159,6 +160,16 @@ static int s_open_read(const char *path)
 static int s_open_new(const char *path)
 {
     return (int)sc(56, AT_FDCWD, (long)path, O_WRONLY | O_CREAT | O_TRUNC, 0644, 0, 0);
+}
+
+static int s_open_lock(const char *path)
+{
+    int fd = (int)sc(56, AT_FDCWD, (long)path, O_WRONLY | O_CREAT, 0644, 0, 0);
+    if (fd >= 0 && sc(32, fd, 2, 0, 0, 0, 0) != 0) { /* flock(LOCK_EX) */
+        sc(57, fd, 0, 0, 0, 0, 0);
+        return -1;
+    }
+    return fd;
 }
 
 static int s_close(int fd)
@@ -370,6 +381,16 @@ static int s_open_read(const char *path)
 static int s_open_new(const char *path)
 {
     return open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+}
+
+static int s_open_lock(const char *path)
+{
+    int fd = open(path, O_WRONLY | O_CREAT, 0644);
+    if (fd >= 0 && flock(fd, LOCK_EX) != 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
 }
 
 static int s_close(int fd)
@@ -1151,7 +1172,7 @@ static int recording_now(const char *id, u64 id_n)
     return pids == 0;
 }
 
-static void rewrite_without(int fd, const char *id, u64 id_n, u64 *wrote)
+static int rewrite_without(int fd, const char *id, u64 id_n)
 {
     const char *buf = g_index_buf;
     u64 len = read_file(g_index, g_index_buf, INDEX_MAX), start = 0, i;
@@ -1166,11 +1187,12 @@ static void rewrite_without(int fd, const char *id, u64 id_n, u64 *wrote)
                 keep = 0;
             if (i < len)
                 whole++; /* with its own end of line */
-            if (keep && whole)
-                *wrote += (u64)write_all(fd, buf + start, whole);
+            if (keep && whole && write_all(fd, buf + start, whole) < 0)
+                return 0;
             start = i + 1;
         }
     }
+    return 1;
 }
 
 /* POST api/delete, body id=<id>: the file goes, the table is replaced without its line. */
@@ -1179,6 +1201,7 @@ static void do_delete(int cli, const char *body, u64 body_n)
     const char *id = 0;
     u64 id_n = 0, i, k = 0;
     struct row r;
+    int lock, fd, ok;
     char path[PATH_MAX_X + NAME_MAX_X + 2], temp[PATH_MAX_X + 48], json[ID_MAX + 40];
 
     for (i = 0; !id && i + 3 <= body_n; i++)
@@ -1189,33 +1212,46 @@ static void do_delete(int cli, const char *body, u64 body_n)
         }
     while (id_n && (id[id_n - 1] == '\n' || id[id_n - 1] == '\r' || id[id_n - 1] == ' '))
         id_n--;
-    if (!id || !is_id(id, id_n) || !find_recording(id, id_n, &r)) {
+    if (!id || !is_id(id, id_n)) {
+        say(cli, 0, 200, UNKNOWN_ID);
+        return;
+    }
+    file_path(path, "index.lock", sizeof("index.lock") - 1);
+    lock = s_open_lock(path);
+    if (lock < 0) {
+        say(cli, 0, 200, "{\"ok\":false,\"error\":\"cannot_write\"}");
+        return;
+    }
+    if (!find_recording(id, id_n, &r)) {
+        s_close(lock);
         say(cli, 0, 200, UNKNOWN_ID);
         return;
     }
     if (recording_now(id, id_n)) {
+        s_close(lock);
         say(cli, 0, 200, "{\"ok\":false,\"error\":\"recording\"}");
         return;
     }
     file_path(path, r.name, r.name_n);
-    s_unlink(path);
 
-    /* The table without the line, written whole under a temporary name and renamed. */
     put(temp, &k, g_index);
     put(temp, &k, ".");
     put_u(temp, &k, (u64)s_pid());
     temp[k] = 0;
-    {
-        int fd = s_open_new(temp);
-        u64 wrote = 0;
-        if (fd < 0) {
-            say(cli, 0, 200, "{\"ok\":false,\"error\":\"cannot_write\"}");
-            return;
-        }
-        rewrite_without(fd, id, id_n, &wrote);
-        s_close(fd);
-        if (s_rename(temp, g_index) != 0)
-            s_unlink(temp);
+    fd = s_open_new(temp);
+    ok = fd >= 0 && rewrite_without(fd, id, id_n);
+    if (fd >= 0 && s_close(fd) != 0)
+        ok = 0;
+    if (ok && s_rename(temp, g_index) == 0) {
+        s_unlink(path);
+    } else {
+        ok = 0;
+        s_unlink(temp);
+    }
+    s_close(lock);
+    if (!ok) {
+        say(cli, 0, 200, "{\"ok\":false,\"error\":\"cannot_write\"}");
+        return;
     }
     k = 0;
     put(json, &k, "{\"ok\":true,\"id\":\"");

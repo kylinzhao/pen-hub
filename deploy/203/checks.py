@@ -1,27 +1,37 @@
-"""deploy/203/checks.py — the live checks of a deploy: what the pen, the stock app
-and a parent ask of the server, each asked once, with the answer printed.
+"""deploy/203/checks.py — what the pen, the stock app and a parent ask of the hub
+and the gateway, each asked once, with the answer printed.
 
-    deploy/203/checks.py                 the hub on http://127.0.0.1:8790, the gateway on 80 and 443
-    deploy/203/checks.py --base http://127.0.0.1:8795 --no-write
-                                        another instance of the hub; no memo is filed
-    deploy/203/checks.py --fallback      and first a second instance of the release, with Hermes
-                                        out of reach: the fallback brain answers
-    deploy/203/checks.py --pages         and first a second instance of the release, signed into
-                                        with a passphrase made here: the owner's five pages
+    deploy/203/checks.py                  the hub and the gateway as they serve: the token from
+                                         ~/pen-hub/shared/env, http://127.0.0.1:8790, 80 and 443
+    deploy/203/checks.py --rehearse --env FILE --release DIR
+                                         the release once more on this machine, alone, with FILE:
+                                         everything below, on instances for the moment
 
-The API token is read from ~/pen-hub/shared/env and never printed, and the
-output is scanned for the values of that file's keys, tokens and hashes before
-the script exits. Each line is `[ok]`, `[FAIL]` or `[note]`, with the status,
-the seconds and the answer. The exit status is 0 when no line is `[FAIL]`.
+On the hub and the gateway as they serve, nothing is filed and the brain is
+asked nothing, unless `--write` is given: a memo would stay in the child's
+list, and a question would stay in the pen's conversation with Hermes.
 
-The owner's passphrase is nobody's here but the owner's, so on the hub itself
-only the lock is checked. `--pages` reads the pages on a second instance that
-differs from the hub in its ports and in holding a passphrase made for the
-moment; the passphrase, its hash and the cookie are never printed either.
+`--rehearse` starts the release's hub and its gateway on ports of their own,
+bound to 127.0.0.1 alone, out of home directories of their own laid out as
+~/pen-hub/shared is (the hub's hold a copy of the hub's records, the gateway's
+a copy of the certificate set, for the gateway finds it by a path relative to
+where it works), reading the model where it lies, in a Hermes conversation of
+their own. The hub and the gateway as they serve are asked nothing. There
+everything is asked: the door; the pen's routes, the memo and the lookups
+included; the gateway's 问百科, 对话翻译 and speech over TLS; the owner's five
+pages behind a passphrase made for the moment; and the fallback brain with
+Hermes out of reach, first on a closed port (it fails at once) and then on one
+that takes the connection and never answers (it stalls past
+`fallback_after_s`). The fallback is proven by an answer that came and by what
+the instance logged, not by /healthz, whose field is `ok` when Hermes or the
+fallback is reachable.
 
-The memo the check files stays: one line in data/memos.jsonl with the fixture's
-words, and no door takes a memo out again. `--no-write` leaves the memo and the
-lookups alone.
+Every line is `[ok]`, `[FAIL]` or `[note]`, with the status, the seconds and the
+answer. No key, token or hash of the environment file is printed, nor the
+passphrase made for the moment and what was made of it: each is replaced by its
+name on the way out, and the exit status is 2 if one were left. The exit status
+is 0 when no line is `[FAIL]`. An instance that does not come up is said so and
+is stopped all the same.
 """
 
 from __future__ import annotations
@@ -34,6 +44,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import signal
 import socket
 import ssl
@@ -48,21 +59,26 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path.home() / "pen-hub"
-ENV_FILE = ROOT / "shared" / "env"
+MODEL = ROOT / "shared" / "models" / "sensevoice"
 CERTS = ROOT / "shared" / "data" / "revival-certs"
+RECORDS = ("lookups.jsonl", "memos.jsonl", "readaloud.jsonl")
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 FRAME_BYTES = 640 * 480 * 3 // 2
 BROWSER = "Mozilla/5.0 (the check of a deploy)"
 PROGRAM = "pen-hub-deploy-check"
 GATEWAY = "api.zhiyin.sogou.com"
+TEEMO = "tr.teemo.cn"
 OCTET = {"Content-Type": "application/octet-stream"}
 WAV = {"Content-Type": "audio/wav"}
+FORM = {"Content-Type": "application/x-www-form-urlencoded"}
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ANSWER_MAX_CHARS = 200
 EXPECTED_HEARD = {
     "shiji_dian.wav": "现在几点",
     "mingtian_mai_niunai.wav": "明天买牛奶",
     "konglong_weishenme_miejue.wav": "恐龙为什么会灭绝",
 }
+QUESTION = "恐龙为什么会灭绝？"
 SENTENCES = (
     ("今天天气真好，我们去公园玩吧。", "zh-cmn-Hans-CN", "en-US"),
     ("请问洗手间在哪里？", "zh-cmn-Hans-CN", "ja-JP"),
@@ -77,20 +93,26 @@ SPOKEN = {
 }
 # What the hub and the gateway say when the brain did not answer: an answer
 # that starts with one of these is a failure, whatever its status.
-FAILURE_MARKS = (
-    "家里的大脑",
-    "The brain at home",
-    "家の脳が今",
-    "Le cerveau de la maison",
-)
+FAILURE_MARKS = ("家里的大脑", "The brain at home", "家の脳が今", "Le cerveau de la maison")
 SECRET_MARKS = ("KEY", "TOKEN", "PASSWORD", "SECRET", "HASH")
-FALLBACK_PORTS = {
+# The ports of an instance for the moment: the hub's three, the gateway's four.
+HUB_PORTS = {
     "PEN_HUB_HTTP_PORT": "8795",
     "PEN_HUB_TCP_PORT": "8768",
     "PEN_HUB_DISCOVERY_UDP_PORT": "8769",
 }
-DEAD_HERMES = "http://127.0.0.1:9/v1"
-XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+GATEWAY_PORTS = {
+    "PEN_HUB_REVIVAL_HTTP_PORT": "18080",
+    "PEN_HUB_REVIVAL_HTTPS_PORT": "18443",
+    "PEN_HUB_REVIVAL_COMPANION_HTTP_PORT": "18780",
+    "PEN_HUB_REVIVAL_COMPANION_HTTPS_PORT": "18783",
+}
+HUB_ALONE = "http://127.0.0.1:8795"
+GATEWAY_ALONE = "http://127.0.0.1:18080"
+DEAD = 9  # a port on this machine that nothing listens on
+FALLBACK_AFTER_S = 12.0
+TURN_BUDGET_S = 28.0
+TOOK_OVER = "the primary brain did not answer"
 
 
 @dataclass
@@ -111,6 +133,10 @@ class Answer:
     def shown(self, width: int = 220) -> str:
         text = self.body.decode("utf-8", "replace").replace("\n", " ")
         return text[:width] + ("…" if len(text) > width else "")
+
+    def took(self) -> str:
+        """`200 in 1.23 s`: what most lines start with."""
+        return f"{self.status} in {self.seconds:.2f} s"
 
 
 def call(
@@ -179,15 +205,38 @@ def failed(text: str) -> bool:
     return not text.strip() or text.startswith(FAILURE_MARKS)
 
 
+def read_of(text: str) -> bool:
+    """Whether a reading of the sample frame is its whole line, spaces aside."""
+    squeezed = "".join(text.split())
+    return "小猫在花园里追蝴蝶。" in squeezed and "Thequickbrownfox" in squeezed
+
+
+def answered(a: Answer) -> tuple[bool, str]:
+    """Whether `/api/pen/ask` answered with something to say, and that text."""
+    text = a.as_dict().get("text", "")
+    good = a.status == 200 and a.as_dict().get("ok") is True and not failed(text)
+    return good and len(text) <= ANSWER_MAX_CHARS, text
+
+
 class Report:
     def __init__(self) -> None:
         self.lines: list[str] = []
         self.failed = 0
         self.ok = 0
-        self.forbidden: list[str] = []  # made here for a moment; never in the output either
+        self.secrets: dict[str, str] = {}  # a value, to the name it goes out as
+
+    def hush(self, name: str, value: str) -> None:
+        if len(value) >= 8:
+            self.secrets[value] = f"<{name}>"
+
+    def clean(self, text: str) -> str:
+        for value, name in self.secrets.items():
+            text = text.replace(value, name)
+        return text
 
     def say(self, text: str = "") -> None:
         for line in text.splitlines() or [""]:
+            line = self.clean(line)
             self.lines.append(line)
             print(line, flush=True)
 
@@ -201,7 +250,7 @@ class Report:
 
 
 def shell_env(path: Path) -> dict[str, str]:
-    """The settings the environment file defines, as run-service.sh reads them:
+    """The settings an environment file defines, as run-service.sh reads them:
     name to value. The shell's own environment is left out."""
     lines = path.read_text(encoding="utf-8").splitlines()
     names = {line.split("=", 1)[0] for line in lines if "=" in line and not line.startswith("#")}
@@ -222,13 +271,11 @@ def hub_door(report: Report, base: str, token: str) -> None:
     report.say("The hub's door")
     a = call("GET", f"{base}/healthz")
     health = a.body.decode("utf-8", "replace")
-    report.check(
-        a.status == 200 and health == '{"hermes": "ok"}', "GET /healthz", f"{a.status} {health}"
-    )
+    report.check(a.status == 200 and health == '{"hermes": "ok"}', "GET /healthz", health)
     a = call("GET", f"{base}/api/status", token=token)
     report.check(a.status == 200 and "pen_connected" in a.as_dict(), "GET /api/status", a.shown())
     a = call("GET", f"{base}/api/status")
-    report.check(a.status == 401, "GET /api/status without the token", f"{a.status} {a.shown(60)}")
+    report.check(a.status == 401, "GET /api/status without the token", a.shown(60))
     a = call("GET", f"{base}/", ua=BROWSER)
     form = "password" in a.body.decode("utf-8", "replace").lower()
     report.check(
@@ -257,7 +304,7 @@ def hub_door(report: Report, base: str, token: str) -> None:
         "POST",
         f"{base}/login",
         body=b"passphrase=not-the-passphrase&next=",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        headers=FORM,
         ua=BROWSER,
     )
     form = "password" in a.body.decode("utf-8", "replace").lower()
@@ -269,17 +316,20 @@ def hub_door(report: Report, base: str, token: str) -> None:
     )
 
 
-def pen_routes(report: Report, base: str, token: str, write: bool) -> None:
+def pen_routes(report: Report, base: str, token: str, write: bool, data: Path) -> None:
+    """The routes the pen's pages use. Without `write` nothing is filed and the
+    brain is asked nothing: what is left is heard and read on this machine."""
     report.say()
-    report.say("The pen's routes")
+    if write:
+        report.say("The pen's routes")
+    else:
+        report.say("The pen's routes, smoke: heard and read here, nothing asked, nothing filed")
     frame = zlib.decompress((FIXTURES / "camera" / "one_line_zh_en.nv12.zlib").read_bytes())
     a = call("POST", f"{base}/api/pen/read-photo", body=frame, headers=OCTET, token=token)
     text = a.as_dict().get("text", "")
-    read = "小猫在花园里追蝴蝶" in text and "quick brown fox" in text
+    whole = len(frame) == FRAME_BYTES and a.as_dict().get("ok") is True and read_of(text)
     report.check(
-        len(frame) == FRAME_BYTES and a.as_dict().get("ok") is True and read,
-        f"POST /api/pen/read-photo ({len(frame)} bytes of NV12)",
-        f"{a.status} in {a.seconds:.2f} s {a.shown()}",
+        whole, f"POST /api/pen/read-photo ({len(frame)} bytes of NV12)", f"{a.took()} {a.shown()}"
     )
     a = call("POST", f"{base}/api/pen/read-photo", body=frame[:-1], headers=OCTET, token=token)
     report.check(
@@ -302,110 +352,79 @@ def pen_routes(report: Report, base: str, token: str, write: bool) -> None:
         report.check(
             a.status == 200 and heard == expected,
             f"POST /api/pen/transcribe ({name})",
-            f"{a.status} in {a.seconds:.2f} s {a.shown()}",
+            f"{a.took()} {a.shown()}",
         )
-
-    a = json_call("POST", f"{base}/api/pen/ask", {"text": "恐龙为什么会灭绝？"}, token=token)
-    answer = a.as_dict()
-    text = answer.get("text", "")
-    report.check(
-        a.status == 200
-        and answer.get("ok") is True
-        and not failed(text)
-        and len(text) <= ANSWER_MAX_CHARS,
-        "POST /api/pen/ask",
-        f"{a.status} in {a.seconds:.2f} s, {len(text)} characters: {text}",
-    )
-    report.check(
-        a.seconds < 30, "POST /api/pen/ask under the 30 s a child waits", f"{a.seconds:.2f} s"
-    )
-
-    a = call(
-        "POST",
-        f"{base}/api/pen/voice-ask",
-        body=wav("konglong_weishenme_miejue.wav"),
-        headers=WAV,
-        token=token,
-    )
-    answer = a.as_dict()
-    question, text = answer.get("question", ""), answer.get("text", "")
-    asked = EXPECTED_HEARD["konglong_weishenme_miejue.wav"]
-    report.check(
-        a.status == 200 and answer.get("ok") is True and question == asked and not failed(text),
-        "POST /api/pen/voice-ask",
-        f"{a.status} in {a.seconds:.2f} s, heard {question!r}, {len(text)} characters: {a.shown()}",
-    )
-
-    for spoken, source, target in SENTENCES:
-        codes = f"{source[:2]}->{target[:2]}"
-        a = json_call(
-            "POST",
-            f"{base}/api/pen/translate",
-            {"text": spoken, "source": source[:2], "target": target[:2]},
-            token=token,
-        )
-        answer = a.as_dict()
-        out = answer.get("text", "")
-        report.check(
-            a.status == 200 and answer.get("ok") is True and not failed(out) and out != spoken,
-            f"POST /api/pen/translate {codes}",
-            f"{a.status} in {a.seconds:.2f} s {a.shown()}",
-        )
-
-    a = call(
-        "POST",
-        f"{base}/api/pen/voice-translate?source=zh&target=en",
-        body=wav("mingtian_mai_niunai.wav"),
-        headers=WAV,
-        token=token,
-    )
-    answer = a.as_dict()
-    heard, out = answer.get("heard", ""), answer.get("text", "")
-    report.check(
-        a.status == 200
-        and answer.get("ok") is True
-        and heard == EXPECTED_HEARD["mingtian_mai_niunai.wav"]
-        and not failed(out),
-        "POST /api/pen/voice-translate?source=zh&target=en",
-        f"{a.status} in {a.seconds:.2f} s {a.shown()}",
-    )
 
     if not write:
-        report.note("POST /api/pen/voice-memo and /api/pen/lookups", "not asked (--no-write)")
+        report.note(
+            "POST /api/pen/ask, voice-ask, translate, voice-translate, voice-memo, lookups",
+            "not asked (--write was not given)",
+        )
     else:
-        memo = {"Content-Type": "audio/wav", "Idempotency-Key": "deploy-check"}
+        a = json_call("POST", f"{base}/api/pen/ask", {"text": QUESTION}, token=token)
+        good, text = answered(a)
+        report.check(good, "POST /api/pen/ask", f"{a.took()}, {len(text)} characters: {text}")
+        report.check(
+            a.seconds < 30, "POST /api/pen/ask under the 30 s a child waits", f"{a.seconds:.2f} s"
+        )
+
+        clip = wav("konglong_weishenme_miejue.wav")
+        a = call("POST", f"{base}/api/pen/voice-ask", body=clip, headers=WAV, token=token)
+        good, text = answered(a)
+        question = a.as_dict().get("question", "")
+        good = good and question == EXPECTED_HEARD["konglong_weishenme_miejue.wav"]
+        report.check(
+            good,
+            "POST /api/pen/voice-ask",
+            f"{a.took()}, heard {question!r}, {len(text)} characters: {a.shown()}",
+        )
+
+        for spoken, source, target in SENTENCES:
+            body = {"text": spoken, "source": source[:2], "target": target[:2]}
+            a = json_call("POST", f"{base}/api/pen/translate", body, token=token)
+            out = a.as_dict().get("text", "")
+            good = a.status == 200 and a.as_dict().get("ok") is True and not failed(out)
+            report.check(
+                good and out != spoken,
+                f"POST /api/pen/translate {source[:2]}->{target[:2]}",
+                f"{a.took()} {a.shown()}",
+            )
+
+        clip = wav("mingtian_mai_niunai.wav")
         a = call(
             "POST",
-            f"{base}/api/pen/voice-memo",
-            body=wav("mingtian_mai_niunai.wav"),
-            headers=memo,
+            f"{base}/api/pen/voice-translate?source=zh&target=en",
+            body=clip,
+            headers=WAV,
             token=token,
         )
-        answer = a.as_dict()
+        out = a.as_dict().get("text", "")
+        heard = a.as_dict().get("heard", "")
+        good = a.status == 200 and a.as_dict().get("ok") is True and not failed(out)
+        good = good and heard == EXPECTED_HEARD["mingtian_mai_niunai.wav"]
         report.check(
-            a.status == 200
-            and answer.get("ok") is True
-            and answer.get("text") == EXPECTED_HEARD["mingtian_mai_niunai.wav"],
+            good, "POST /api/pen/voice-translate?source=zh&target=en", f"{a.took()} {a.shown()}"
+        )
+
+        memo = {"Content-Type": "audio/wav", "Idempotency-Key": "deploy-check"}
+        a = call("POST", f"{base}/api/pen/voice-memo", body=clip, headers=memo, token=token)
+        good = a.status == 200 and a.as_dict().get("ok") is True
+        good = good and a.as_dict().get("text") == EXPECTED_HEARD["mingtian_mai_niunai.wav"]
+        report.check(
+            good,
             "POST /api/pen/voice-memo (one memo, the fixture's words)",
-            f"{a.status} in {a.seconds:.2f} s {a.shown()}",
+            f"{a.took()} {a.shown()}",
         )
-        again = call(
-            "POST",
-            f"{base}/api/pen/voice-memo",
-            body=wav("mingtian_mai_niunai.wav"),
-            headers=memo,
-            token=token,
-        )
+        again = call("POST", f"{base}/api/pen/voice-memo", body=clip, headers=memo, token=token)
+        same = again.status == 200 and again.as_dict().get("id") == a.as_dict().get("id")
         report.check(
-            again.status == 200 and again.as_dict().get("id") == answer.get("id"),
+            same,
             "POST /api/pen/voice-memo again, same Idempotency-Key (no second memo)",
             f"{again.status}, the same memo",
         )
         # The rows the pen's sync already posted, as the pen posts them: every one known.
         rows = []
-        for line in (
-            (ROOT / "shared" / "data" / "lookups.jsonl").read_text(encoding="utf-8").splitlines()
-        ):
+        for line in (data / "lookups.jsonl").read_text(encoding="utf-8").splitlines():
             if line.strip():
                 record = json.loads(line)
                 _, pen_id, at = record["id"].split(":", 2)
@@ -413,80 +432,85 @@ def pen_routes(report: Report, base: str, token: str, write: bool) -> None:
                     {"pen_id": int(pen_id), "at": at, "display": record["text"], "result": None}
                 )
         a = json_call("POST", f"{base}/api/pen/lookups", {"lookups": rows}, token=token)
+        known = a.status == 200 and a.as_dict() == {"added": 0, "known": len(rows), "skipped": 0}
         report.check(
-            a.status == 200 and a.as_dict() == {"added": 0, "known": len(rows), "skipped": 0},
+            known,
             f"POST /api/pen/lookups with the {len(rows)} rows the pen already posted",
             f"{a.status} {a.shown()}",
         )
 
     a = call("GET", f"{base}/api/pen/capture/wait", token=token, timeout=75)
+    held = a.status == 204 and 25 <= a.seconds <= 40
     report.check(
-        a.status == 204 and 25 <= a.seconds <= 40,
+        held,
         "GET /api/pen/capture/wait with no capture waiting",
         f"{a.status} after {a.seconds:.1f} s (held for capture_wait_s, 30)",
     )
 
 
-def gateway(report: Report) -> None:
+def gateway(report: Report, http: str, https: str, ca: Path, ask: bool) -> None:
+    """The stock app's cloud: `http` is where tr.teemo.cn comes, `https` where
+    api.zhiyin.sogou.com comes. Without `ask` the brain is asked nothing."""
     report.say()
-    report.say("The stock app's gateway")
-    ca = CERTS / "revival_root_ca.pem"
-    a = call("GET", "http://127.0.0.1/tr/wifi/test.do", headers={"Host": "test01.iot.sogou.com"})
+    if ask:
+        report.say("The stock app's gateway")
+    else:
+        report.say("The stock app's gateway, smoke: nothing asked of the brain")
+    a = call("GET", f"{http}/tr/wifi/test.do", headers={"Host": "test01.iot.sogou.com"})
     report.check(
         a.status == 204,
         "GET /tr/wifi/test.do (the pen's internet probe)",
         f"{a.status} {len(a.body)} bytes",
     )
-    a = call("GET", "http://127.0.0.1:8780/health")
+    a = call("GET", f"{http}/health")
     health = a.as_dict()
-    report.check(
-        a.status == 200 and health.get("ok") is True,
-        "GET :8780/health",
-        f"{a.status} {json.dumps(health, ensure_ascii=False)[:240]}",
-    )
-    a = json_call(
-        "POST",
-        "http://127.0.0.1/api/little/timo/qa",
-        {"query_text": "为什么彩虹有七种颜色"},
-        headers={"Host": "tr.teemo.cn"},
-    )
-    answer = a.as_dict()
-    text = str((answer.get("data") or {}).get("answer", {}).get("answer_text", ""))
-    report.check(
-        a.status == 200
-        and answer.get("code") == 200
-        and not failed(text)
-        and len(text) <= ANSWER_MAX_CHARS,
-        "POST /api/little/timo/qa (问百科)",
-        f"{a.status} in {a.seconds:.2f} s, {len(text)} characters: {text}",
-    )
-    report.check(
-        a.seconds < 30,
-        "POST /api/little/timo/qa under the 30 s a child waits",
-        f"{a.seconds:.2f} s",
-    )
-    for spoken, source, target in SENTENCES:
-        config = {"source_language_code": source, "target_language_code": target}
+    shown = json.dumps(health, ensure_ascii=False)[:240]
+    report.check(a.status == 200 and health.get("ok") is True, "GET /health", f"{a.status} {shown}")
+    if ask:
         a = json_call(
             "POST",
-            f"https://{GATEWAY}/apis/mt/v1/translate_text",
-            {"text": spoken, "config": config},
-            ca=ca,
+            f"{http}/api/little/timo/qa",
+            {"query_text": "为什么彩虹有七种颜色"},
+            headers={"Host": TEEMO},
         )
-        out = str(a.as_dict().get("translated_text", ""))
+        text = str((a.as_dict().get("data") or {}).get("answer", {}).get("answer_text", ""))
+        good = a.status == 200 and a.as_dict().get("code") == 200 and not failed(text)
         report.check(
-            a.status == 200 and not failed(out) and out != spoken,
-            f"POST /apis/mt/v1/translate_text {source[:2]}->{target[:2]} (对话翻译, over TLS)",
-            f"{a.status} in {a.seconds:.2f} s {a.shown()}",
+            good and len(text) <= ANSWER_MAX_CHARS,
+            "POST /api/little/timo/qa (问百科)",
+            f"{a.took()}, {len(text)} characters: {text}",
+        )
+        report.check(
+            a.seconds < 30,
+            "POST /api/little/timo/qa under the 30 s a child waits",
+            f"{a.seconds:.2f} s",
+        )
+        for spoken, source, target in SENTENCES:
+            config = {"source_language_code": source, "target_language_code": target}
+            a = json_call(
+                "POST",
+                f"{https}/apis/mt/v1/translate_text",
+                {"text": spoken, "config": config},
+                ca=ca,
+            )
+            out = str(a.as_dict().get("translated_text", ""))
+            good = a.status == 200 and not failed(out) and out != spoken
+            report.check(
+                good,
+                f"POST /apis/mt/v1/translate_text {source[:2]}->{target[:2]} (对话翻译, over TLS)",
+                f"{a.took()} {a.shown()}",
+            )
+    else:
+        report.note(
+            "POST /api/little/timo/qa and /apis/mt/v1/translate_text",
+            "not asked (--write was not given)",
         )
     for language, line in SPOKEN.items():
-        config = {
-            "audio_config": {"speaking_rate": 1.0},
-            "voice_config": {"language_code": language, "speaker": "female"},
-        }
+        voice = {"language_code": language, "speaker": "female"}
+        config = {"audio_config": {"speaking_rate": 1.0}, "voice_config": voice}
         a = json_call(
             "POST",
-            f"https://{GATEWAY}/apis/tts/v1/synthesize",
+            f"{https}/apis/tts/v1/synthesize",
             {"input": {"text": line}, "config": config},
             ca=ca,
         )
@@ -495,22 +519,23 @@ def gateway(report: Report) -> None:
         report.check(
             a.status == 200 and mp3,
             f"POST /apis/tts/v1/synthesize {language}, female",
-            f"{a.status} in {a.seconds:.2f} s, {len(a.body)} bytes, {kind}, "
-            f"starts {a.body[:3].hex()}",
+            f"{a.took()}, {len(a.body)} bytes, {kind}, starts {a.body[:3].hex()}",
         )
 
 
-def certificates(report: Report) -> None:
+def certificates(report: Report, certs: Path, https_port: int) -> None:
+    """The set in `certs`, and what the gateway serves for the stock app's name
+    on `https_port` of this machine."""
     report.say()
     report.say("The certificate set, and what the gateway serves")
-    root, leaf = CERTS / "revival_root_ca.pem", CERTS / "server_cert.pem"
+    root, leaf = certs / "revival_root_ca.pem", certs / "server_cert.pem"
     x509 = ("x509", "-in", str(root), "-noout")
     report.say(f"root CA: {openssl(*x509, '-subject', '-enddate').strip()}")
     fingerprint = openssl(*x509, "-fingerprint", "-sha256").strip().split("=")[1]
     report.say(f"its sha256 fingerprint: {fingerprint}")
     root_hash = hashlib.sha256(root.read_bytes()).hexdigest()
     for name in ("582ee95a.0", "a3f2b6ce.0"):
-        same = hashlib.sha256((CERTS / name).read_bytes()).hexdigest() == root_hash
+        same = hashlib.sha256((certs / name).read_bytes()).hexdigest() == root_hash
         report.check(
             same,
             f"{name}, what the pen was given",
@@ -518,18 +543,15 @@ def certificates(report: Report) -> None:
         )
     on_disk = hashlib.sha256(ssl.PEM_cert_to_DER_cert(leaf.read_text())).hexdigest()
     served = ""
+    what = f"the certificate on :{https_port} for {GATEWAY}"
     try:
         context = ssl.create_default_context(cafile=str(root))
-        raw = socket.create_connection(("127.0.0.1", 443), timeout=10)
+        raw = socket.create_connection(("127.0.0.1", https_port), timeout=10)
         with context.wrap_socket(raw, server_hostname=GATEWAY) as tls:
             served = hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest()
-        report.check(
-            True,
-            f"the certificate on :443 for {GATEWAY}",
-            f"verifies against the root CA, leaf sha256 {served[:16]}",
-        )
+        report.check(True, what, f"verifies against the root CA, leaf sha256 {served[:16]}")
     except (ssl.SSLError, OSError) as error:
-        report.check(False, f"the certificate on :443 for {GATEWAY}", f"does not verify: {error}")
+        report.check(False, what, f"does not verify: {error}")
     report.check(
         served == on_disk and bool(served),
         "the leaf the gateway serves is the one on disk",
@@ -579,154 +601,116 @@ def parent_backend(report: Report, base: str, token: str) -> None:
     )
 
 
-def port_taken() -> bool:
-    listening = subprocess.run(
-        ["lsof", "-nP", "-iTCP:8795", "-sTCP:LISTEN"], capture_output=True
-    ).stdout
-    return bool(listening.strip())
+def tail(report: Report, log: Path, lines: int = 6) -> None:
+    for line in log.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]:
+        report.say(f"  {line[:220]}")
 
 
-def log_tail(report: Report, log: Path) -> None:
-    report.say("its log, the last lines:")
-    for line in log.read_text(encoding="utf-8", errors="replace").splitlines()[-6:]:
-        report.say(f"  {line[:200]}")
+def bound_by(pid: int) -> set[str]:
+    """The addresses a process listens on, TCP and UDP: `host:port` each."""
+    done = subprocess.run(
+        ["lsof", "-nP", "-a", "-p", str(pid), "-i"], capture_output=True, text=True
+    )
+    found = set()
+    for line in done.stdout.splitlines()[1:]:
+        tokens = line.split()
+        if "(LISTEN)" in tokens or "UDP" in tokens:
+            found.update(t for t in tokens[-3:] if re.fullmatch(r"[\d.]+:\d+", t))
+    return found
+
+
+def ports_in_use(*ports: str) -> list[str]:
+    """The ports of the list that something listens on, TCP or UDP."""
+    asked = [f"-i:{port}" for port in ports]
+    done = subprocess.run(["lsof", "-nP", *asked], capture_output=True, text=True)
+    names = {line.split()[-2] for line in done.stdout.splitlines()[1:]}
+    return sorted({p for p in ports if any(name.endswith(f":{p}") for name in names)})
 
 
 @contextlib.contextmanager
-def second_instance(release: Path, env: dict[str, str], overrides: dict[str, str], work: str):
-    """The release once more on the fallback ports, over the hub's own data
-    directory and settings, with `overrides` on top. Yields the process, its
-    log, the base URL and the seconds it took to answer; it is stopped with
-    SIGTERM on the way out, whatever happened in between."""
-    log = Path(work) / "hub.log"
+def alone(
+    report: Report,
+    release: Path,
+    env: dict[str, str],
+    module: str,
+    home: Path,
+    health: str,
+    ports: dict[str, str],
+    **on_top: str,
+):
+    """The release once more: `python -m module` out of `home`, on `ports`, bound
+    to 127.0.0.1 alone, with the environment file's settings and `on_top`. Yields
+    (process, log, seconds, up): `up` is whether `health` answered 200 within a
+    minute. What it bound is checked against the ports. Stopped with SIGTERM on
+    the way out, up or not."""
+    log = home / f"{module}.log"
     with log.open("wb") as sink:
-        hub = subprocess.Popen(
-            [str(release / ".venv" / "bin" / "python"), "-m", "pen_hub"],
-            cwd=ROOT / "shared",
-            env={**os.environ, **env, **FALLBACK_PORTS, **overrides},
+        proc = subprocess.Popen(
+            [str(release / ".venv" / "bin" / "python"), "-m", module],
+            cwd=home,
+            env={**os.environ, **env, "PEN_HUB_BIND_HOST": "127.0.0.1", **ports, **on_top},
             stdout=sink,
             stderr=subprocess.STDOUT,
         )
     try:
-        base = f"http://127.0.0.1:{FALLBACK_PORTS['PEN_HUB_HTTP_PORT']}"
-        n = 0
-        while n < 60:
+        started, up = time.perf_counter(), False
+        while time.perf_counter() - started < 60 and proc.poll() is None:
             try:
-                if call("GET", f"{base}/healthz", timeout=2).body:
-                    break
+                up = call("GET", health, timeout=2).status == 200
             except OSError:
-                pass
+                up = False
+            if up:
+                break
             time.sleep(1)
-            n += 1
-        yield hub, log, base, n
+        seconds = time.perf_counter() - started
+        if up:
+            bound = bound_by(proc.pid)
+            report.note(
+                f"the {module} instance",
+                f"up after {seconds:.0f} s, pid {proc.pid}; bound {' '.join(sorted(bound))}",
+            )
+            report.check(
+                bound == {f"127.0.0.1:{port}" for port in ports.values()},
+                f"ports of the {module} instance",
+                "127.0.0.1 alone, and only its own",
+            )
+        else:
+            gone = (
+                f"it exited with {proc.returncode}" if proc.poll() is not None else "still running"
+            )
+            report.check(
+                False,
+                f"the {module} instance came up",
+                f"no HTTP 200 from {health} in {seconds:.0f} s; {gone}",
+            )
+            tail(report, log)
+        yield proc, log, seconds, up
     finally:
-        hub.send_signal(signal.SIGTERM)
-        try:
-            hub.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            hub.kill()
-            hub.wait()
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        report.note(f"the {module} instance", f"stopped, exit {proc.returncode}")
 
 
-def pages(report: Report, env: dict[str, str], release: Path) -> None:
-    """The owner's five pages and their exports, read as a browser reads them: on
-    a second instance of the release that differs from the hub in its ports and
-    in holding a passphrase made here. The owner's own passphrase is not used."""
+def took_over(log: Path) -> str:
+    """The line in which the instance says its primary brain did not answer."""
+    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+        if TOOK_OVER in line:
+            return line[:200]
+    return f"no line with {TOOK_OVER!r} in the instance's log"
+
+
+def fallback(report: Report, release: Path, env: dict[str, str], work: Path, **common: str) -> None:
+    """The fallback brain, with Hermes out of reach two ways. A closed port makes
+    Hermes fail at once; a port that takes the connection and never answers makes
+    it stall, and the hub goes over at `fallback_after_s`."""
     report.say()
-    report.say(
-        "The owner's pages: a second instance of the release, "
-        "signed into with a passphrase made here"
-    )
-    if port_taken():
-        report.check(False, "the port of the second instance", "8795 is taken; nothing was started")
-        return
-    secret = secrets.token_urlsafe(24)
-    made = subprocess.run(
-        [
-            str(release / ".venv" / "bin" / "python"),
-            "-c",
-            "import sys; from pen_hub.owner import hash_passphrase; "
-            "print(hash_passphrase(sys.stdin.readline()))",
-        ],
-        input=secret,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-    report.forbidden += [secret, made]
-    with tempfile.TemporaryDirectory(prefix="pen-hub-pages-") as work:
-        with second_instance(release, env, {"PEN_HUB_OWNER_PASSWORD_HASH": made}, work) as (
-            hub,
-            log,
-            base,
-            n,
-        ):
-            report.note("the second instance", f"up after {n} s, on {base}, same data directory")
-            a = call(
-                "POST",
-                f"{base}/login",
-                body=f"passphrase={urllib.parse.quote(secret, safe='')}&next=".encode(),
-                headers={"Content-Type": "application/x-www-form-urlencoded"},
-                ua=BROWSER,
-            )
-            baked = a.headers.get("set-cookie", "")
-            cookie = baked.split(";")[0]
-            report.forbidden.append(cookie.partition("=")[2])
-            where = a.headers.get("location", "")
-            marks = "httponly" in baked.lower() and "samesite=strict" in baked.lower()
-            report.check(
-                a.status == 303 and cookie.startswith("pen_hub_owner=") and where == "/words",
-                "POST /login with the passphrase made here",
-                f"{a.status} -> {where}; cookie HttpOnly and SameSite=Strict: "
-                f"{'yes' if marks else 'no'}",
-            )
-            signed = {"Cookie": cookie}
-            for page in ("/words", "/history", "/memos", "/readaloud", "/status"):
-                a = call("GET", f"{base}{page}", headers=signed, ua=BROWSER)
-                html = a.body.decode("utf-8", "replace")
-                title = re.search(r"<title>(.*?)</title>", html)
-                name = title.group(1) if title else "?"
-                rows = html.split("<tbody>", 1)[1].count("<tr") if "<tbody>" in html else 0
-                report.check(
-                    a.status == 200 and "text/html" in a.headers.get("content-type", ""),
-                    f"GET {page} signed in",
-                    f"{a.status}, {len(a.body)} bytes, title {name!r}, {rows} rows",
-                )
-            for kind in ("words", "history", "memos"):
-                for form in ("csv", "xlsx"):
-                    a = call("GET", f"{base}/api/{kind}/export.{form}", headers=signed, ua=BROWSER)
-                    report.check(
-                        a.status == 200,
-                        f"GET /api/{kind}/export.{form} as a page's link does, signed in",
-                        f"{a.status}, {len(a.body)} bytes",
-                    )
-            a = call("POST", f"{base}/logout", headers=signed, ua=BROWSER)
-            report.check(
-                a.status == 303 and a.headers.get("location") == "/",
-                "POST /logout",
-                f"{a.status} -> {a.headers.get('location', '')}",
-            )
-            a = call("GET", f"{base}/words", headers=signed, ua=BROWSER)
-            gone = a.headers.get("location", "")
-            report.check(
-                a.status == 303 and gone == "/?next=/words",
-                "GET /words with the cookie of the session that ended",
-                f"{a.status} -> {gone}",
-            )
-        report.note("the second instance", f"stopped with SIGTERM, exit {hub.returncode}")
-        log_tail(report, log)
-
-
-def fallback(report: Report, env: dict[str, str], release: Path) -> None:
-    """A second instance of the release on other ports, with Hermes out of reach."""
-    report.say()
-    report.say(
-        "The fallback brain: a second instance of the release, Hermes pointed at a closed port"
-    )
-    if port_taken():
-        report.check(False, "the port of the second instance", "8795 is taken; nothing was started")
-        return
-    enabled = (
+    report.say("The fallback brain: the release's hub with Hermes out of reach")
+    enabled = bool(
         env.get("PEN_HUB_FALLBACK_BASE_URL", "").strip()
         and env.get("PEN_HUB_FALLBACK_API_KEY", "").strip()
     )
@@ -739,55 +723,263 @@ def fallback(report: Report, env: dict[str, str], release: Path) -> None:
             False, "POST /api/pen/ask with Hermes out of reach", "the fallback is not configured"
         )
         return
-    out_of_reach = {"PEN_HUB_HERMES_BASE_URL": DEAD_HERMES}
-    with tempfile.TemporaryDirectory(prefix="pen-hub-fallback-") as work:
-        with second_instance(release, env, out_of_reach, work) as (hub, log, base, n):
-            a = call("GET", f"{base}/healthz")
-            health = a.body.decode("utf-8", "replace")
+    token = env["PEN_HUB_API_TOKEN"]
+    probe = socket.socket()
+    probe.settimeout(2)
+    refused = probe.connect_ex(("127.0.0.1", DEAD)) != 0
+    probe.close()
+    report.check(
+        refused, "the Hermes address of the first instance", f"127.0.0.1:{DEAD} takes no connection"
+    )
+    health = f"{HUB_ALONE}/healthz"
+    closed = f"http://127.0.0.1:{DEAD}/v1"
+    with alone(
+        report,
+        release,
+        env,
+        "pen_hub",
+        work / "closed",
+        health,
+        HUB_PORTS,
+        **common,
+        PEN_HUB_HERMES_BASE_URL=closed,
+    ) as (_, log, _, up):
+        if up:
+            state = call("GET", health).body.decode("utf-8", "replace")
+            report.note(
+                "GET /healthz of the instance",
+                f"{state} (ok when Hermes or the fallback is reachable: not the proof)",
+            )
+            a = json_call("POST", f"{HUB_ALONE}/api/pen/ask", {"text": QUESTION}, token=token)
+            good, text = answered(a)
             report.check(
-                a.body == b'{"hermes": "down"}',
-                "GET /healthz of the second instance",
-                f"{a.status} {health}, up after {n} s",
-            )
-            a = json_call(
-                "POST",
-                f"{base}/api/pen/ask",
-                {"text": "恐龙为什么会灭绝？"},
-                token=env["PEN_HUB_API_TOKEN"],
-            )
-            answer = a.as_dict()
-            text = answer.get("text", "")
-            report.check(
-                a.status == 200
-                and answer.get("ok") is True
-                and not failed(text)
-                and len(text) <= ANSWER_MAX_CHARS,
-                "POST /api/pen/ask with Hermes out of reach",
-                f"{a.status} in {a.seconds:.2f} s, {len(text)} characters: {text}",
+                good,
+                "POST /api/pen/ask, Hermes on a closed port",
+                f"{a.took()}, {len(text)} characters: {text}",
             )
             report.check(
-                a.seconds < 12,
-                "answered by the fallback within 12 s",
-                f"{a.seconds:.2f} s (fallback_after_s)",
+                a.seconds < FALLBACK_AFTER_S,
+                "answered without waiting for fallback_after_s",
+                f"{a.seconds:.2f} s (it failed at once; the wait would be {FALLBACK_AFTER_S:.0f})",
             )
-        report.note("the second instance", f"stopped with SIGTERM, exit {hub.returncode}")
-        log_tail(report, log)
+            report.check(
+                TOOK_OVER in log.read_text(encoding="utf-8", errors="replace"),
+                "the instance's log says the primary did not answer",
+                took_over(log),
+            )
+    with black_hole() as port:
+        stalled = f"http://127.0.0.1:{port}/v1"
+        with alone(
+            report,
+            release,
+            env,
+            "pen_hub",
+            work / "stall",
+            health,
+            HUB_PORTS,
+            **common,
+            PEN_HUB_HERMES_BASE_URL=stalled,
+        ) as (_, log, _, up):
+            if up:
+                a = json_call("POST", f"{HUB_ALONE}/api/pen/ask", {"text": QUESTION}, token=token)
+                good, text = answered(a)
+                what = "POST /api/pen/ask, Hermes taking the connection and never answering"
+                report.check(good, what, f"{a.took()}, {len(text)} characters: {text}")
+                held = FALLBACK_AFTER_S <= a.seconds < TURN_BUDGET_S
+                report.check(
+                    held,
+                    "answered after the stall, within the turn's budget",
+                    f"{a.seconds:.2f} s (fallback_after_s {FALLBACK_AFTER_S:.0f}, "
+                    f"turn_budget_s {TURN_BUDGET_S:.0f})",
+                )
+                report.check(
+                    TOOK_OVER in log.read_text(encoding="utf-8", errors="replace"),
+                    "the instance's log says the primary did not answer",
+                    took_over(log),
+                )
+
+
+@contextlib.contextmanager
+def black_hole():
+    """A port on 127.0.0.1 that takes a connection and never answers."""
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(16)
+    try:
+        yield server.getsockname()[1]
+    finally:
+        server.close()
+
+
+def pages(report: Report, release: Path, env: dict[str, str], home: Path, **common: str) -> None:
+    """The owner's five pages and their exports, read as a browser reads them: on
+    an instance that differs from the hub in its ports and in holding a
+    passphrase made here. The owner's own passphrase is not used."""
+    report.say()
+    report.say(
+        "The owner's pages: an instance of the release, signed into with a passphrase made here"
+    )
+    secret = secrets.token_urlsafe(24)
+    hashed = (
+        "import sys; from pen_hub.owner import hash_passphrase; "
+        "print(hash_passphrase(sys.stdin.readline()))"
+    )
+    python = str(release / ".venv" / "bin" / "python")
+    made = subprocess.run(
+        [python, "-c", hashed], input=secret, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    report.hush("passphrase made for the moment", secret)
+    report.hush("its hash", made)
+    health = f"{HUB_ALONE}/healthz"
+    with alone(
+        report,
+        release,
+        env,
+        "pen_hub",
+        home,
+        health,
+        HUB_PORTS,
+        **common,
+        PEN_HUB_OWNER_PASSWORD_HASH=made,
+    ) as (_, _, _, up):
+        if not up:
+            return
+        form = f"passphrase={urllib.parse.quote(secret, safe='')}&next=".encode()
+        a = call("POST", f"{HUB_ALONE}/login", body=form, headers=FORM, ua=BROWSER)
+        baked = a.headers.get("set-cookie", "")
+        cookie = baked.split(";")[0]
+        report.hush("the cookie of the moment", cookie.partition("=")[2])
+        where = a.headers.get("location", "")
+        marks = "httponly" in baked.lower() and "samesite=strict" in baked.lower()
+        good = a.status == 303 and cookie.startswith("pen_hub_owner=") and where == "/words"
+        report.check(
+            good,
+            "POST /login with the passphrase made here",
+            f"{a.status} -> {where}; cookie HttpOnly and SameSite=Strict: "
+            f"{'yes' if marks else 'no'}",
+        )
+        signed = {"Cookie": cookie}
+        for page in ("/words", "/history", "/memos", "/readaloud", "/status"):
+            a = call("GET", f"{HUB_ALONE}{page}", headers=signed, ua=BROWSER)
+            html = a.body.decode("utf-8", "replace")
+            title = re.search(r"<title>(.*?)</title>", html)
+            rows = html.split("<tbody>", 1)[1].count("<tr") if "<tbody>" in html else 0
+            good = a.status == 200 and "text/html" in a.headers.get("content-type", "")
+            report.check(
+                good,
+                f"GET {page} signed in",
+                f"{a.status}, {len(a.body)} bytes, title {title.group(1) if title else '?'!r}, "
+                f"{rows} rows",
+            )
+        for kind in ("words", "history", "memos"):
+            for form in ("csv", "xlsx"):
+                a = call("GET", f"{HUB_ALONE}/api/{kind}/export.{form}", headers=signed, ua=BROWSER)
+                report.check(
+                    a.status == 200,
+                    f"GET /api/{kind}/export.{form} as a page's link does, signed in",
+                    f"{a.status}, {len(a.body)} bytes",
+                )
+        a = call("POST", f"{HUB_ALONE}/logout", headers=signed, ua=BROWSER)
+        report.check(
+            a.status == 303 and a.headers.get("location") == "/",
+            "POST /logout",
+            f"{a.status} -> {a.headers.get('location', '')}",
+        )
+        a = call("GET", f"{HUB_ALONE}/words", headers=signed, ua=BROWSER)
+        gone = a.headers.get("location", "")
+        report.check(
+            a.status == 303 and gone == "/?next=/words",
+            "GET /words with the cookie of the session that ended",
+            f"{a.status} -> {gone}",
+        )
+
+
+def rehearse(report: Report, env: dict[str, str], release: Path, token: str) -> None:
+    """Everything on instances of `release` for the moment, with `env`."""
+    report.say()
+    report.say(f"THE REHEARSAL: {release.name} once more on this machine, alone")
+    mine = (*HUB_PORTS.values(), *GATEWAY_PORTS.values())
+    taken = ports_in_use(*mine)
+    report.check(
+        not taken,
+        f"the ports of the instances ({', '.join(mine)})",
+        f"in use: {' '.join(taken)}; nothing was started" if taken else "none of them in use",
+    )
+    if taken:
+        return
+    session = {"PEN_HUB_HERMES_SESSION_ID": f"pen-hub:deploy-check-{time.strftime('%Y%m%d%H%M%S')}"}
+    hub_health = f"{HUB_ALONE}/healthz"
+    with tempfile.TemporaryDirectory(prefix="pen-hub-rehearsal-") as scratch:
+        work = Path(scratch)
+        homes = {name: work / name for name in ("hub", "gateway", "closed", "stall", "pages")}
+        for home in homes.values():
+            home.mkdir()
+        for home in (homes["hub"], homes["pages"]):
+            (home / "data").mkdir()
+            for name in (
+                RECORDS
+            ):  # a copy of the hub's records: the pages have rows, and what is filed lands here
+                if (ROOT / "shared" / "data" / name).exists():
+                    shutil.copy2(ROOT / "shared" / "data" / name, home / "data" / name)
+        certs = homes["gateway"] / "data" / "revival-certs"
+        shutil.copytree(CERTS, certs)  # the gateway finds the set by data/revival-certs, of its own
+        common = {"PEN_HUB_ASR_MODEL_DIR": str(MODEL), **session}
+        with alone(
+            report, release, env, "pen_hub", homes["hub"], hub_health, HUB_PORTS, **common
+        ) as (_, log, _, up):
+            if up:
+                hub_door(report, HUB_ALONE, token)
+                pen_routes(report, HUB_ALONE, token, True, homes["hub"] / "data")
+                parent_backend(report, HUB_ALONE, token)
+                report.say("the hub instance's log, the last lines:")
+                tail(report, log)
+        secure = int(GATEWAY_PORTS["PEN_HUB_REVIVAL_HTTPS_PORT"])
+        with alone(
+            report,
+            release,
+            env,
+            "pen_hub.revival",
+            homes["gateway"],
+            f"{GATEWAY_ALONE}/health",
+            GATEWAY_PORTS,
+            **common,
+        ) as (_, log, _, up):
+            if up:
+                ca = certs / "revival_root_ca.pem"
+                gateway(report, GATEWAY_ALONE, f"https://{GATEWAY}:{secure}", ca, True)
+                certificates(report, certs, secure)
+                report.say("the gateway instance's log, the last lines:")
+                tail(report, log)
+        fallback(report, release, env, work, **common)
+        pages(report, release, env, homes["pages"], **common)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="the live checks of a deploy")
+    parser.add_argument("--env", default=str(ROOT / "shared" / "env"), help="the environment file")
+    parser.add_argument(
+        "--data", default=str(ROOT / "shared" / "data"), help="the hub's data directory"
+    )
     parser.add_argument("--base", default="http://127.0.0.1:8790", help="the hub's HTTP door")
     parser.add_argument(
-        "--release", default=str(ROOT / "current"), help="a release directory, for --fallback"
-    )
-    parser.add_argument("--no-write", action="store_true", help="file no memo, post no lookups")
-    parser.add_argument(
-        "--fallback", action="store_true", help="start a second instance with Hermes out of reach"
+        "--release", default=str(ROOT / "current"), help="a release directory, for --rehearse"
     )
     parser.add_argument(
-        "--pages",
+        "--write",
         action="store_true",
-        help="a second instance signed into with a passphrase made here reads the owner's pages",
+        help="on the hub and the gateway as they serve: also file a memo and lookups, and ask "
+        "the brain (they stay in the child's records and conversation); --rehearse never does",
+    )
+    parser.add_argument(
+        "--no-write",
+        action="store_true",
+        help="kept for older commands: it is what happens without --write",
+    )
+    parser.add_argument(
+        "--rehearse",
+        action="store_true",
+        help="everything on instances of --release, with --env; the hub and the gateway as "
+        "they serve are asked nothing, --only is not looked at",
     )
     parser.add_argument(
         "--only",
@@ -795,15 +987,28 @@ def main() -> int:
         help="a comma-separated subset of door,pen,gateway,certs,backend; none for no part",
     )
     args = parser.parse_args()
-    env = shell_env(ENV_FILE)
+    env_file = Path(args.env).resolve()
+    env = shell_env(env_file)
     token = env["PEN_HUB_API_TOKEN"]
     release = Path(args.release).resolve()
     report = Report()
+    for name, value in env.items():
+        if any(mark in name for mark in SECRET_MARKS):
+            report.hush(name, value)
+    if args.rehearse and args.write:
+        parser.error("--rehearse files and asks on its own instances: --write is not for it")
+    write = args.write
     parts: dict[str, Callable[[], None]] = {
         "door": lambda: hub_door(report, args.base, token),
-        "pen": lambda: pen_routes(report, args.base, token, not args.no_write),
-        "gateway": lambda: gateway(report),
-        "certs": lambda: certificates(report),
+        "pen": lambda: pen_routes(report, args.base, token, write, Path(args.data)),
+        "gateway": lambda: gateway(
+            report,
+            "http://127.0.0.1",
+            f"https://{GATEWAY}",
+            CERTS / "revival_root_ca.pem",
+            write,
+        ),
+        "certs": lambda: certificates(report, CERTS, 443),
         "backend": lambda: parent_backend(report, args.base, token),
     }
     wanted = [] if args.only == "none" else args.only.split(",") if args.only else list(parts)
@@ -813,31 +1018,29 @@ def main() -> int:
     report.say(
         f"deploy/203/checks.py on {socket.gethostname()} at {time.strftime('%Y-%m-%d %H:%M:%S')}"
     )
-    how = f"hub {args.base}; release {release.name}; checks {', '.join(wanted) or 'none'}"
-    report.say(
-        how
-        + (" + fallback" if args.fallback else "")
-        + (" + pages" if args.pages else "")
-        + (" (--no-write)" if args.no_write else "")
-    )
+    if args.rehearse:
+        report.say(
+            f"rehearsal of {release.name} with {env_file.name} ({len(env)} settings); "
+            "the hub and the gateway as they serve are not asked"
+        )
+    else:
+        how = f"hub {args.base}; release {release.name}; checks {', '.join(wanted) or 'none'}"
+        report.say(
+            how + (" (--write)" if write else " (a smoke test: nothing filed, nothing asked)")
+        )
     started = time.perf_counter()
-    if args.fallback:
-        fallback(report, env, release)
-    if args.pages:
-        pages(report, env, release)
-    for part in wanted:
-        parts[part]()
+    if args.rehearse:
+        rehearse(report, env, release, token)
+    else:
+        for part in wanted:
+            parts[part]()
     report.say()
     report.say(f"{report.ok} ok, {report.failed} failed, in {time.perf_counter() - started:.0f} s")
-    # The output goes into the repository's evidence: no key, token or hash may be
-    # in it, nor the passphrase made for a moment and what was made of it.
+    # Nothing of a secret may be left in what was said.
     text = "\n".join(report.lines)
-    held = {name: value for name, value in env.items() if any(m in name for m in SECRET_MARKS)}
-    leaked = sorted(name for name, value in held.items() if len(value) >= 8 and value in text)
-    if any(len(value) >= 8 and value in text for value in report.forbidden):
-        leaked.append("the passphrase made for a moment")
-    if leaked:
-        print(f"NOT EVIDENCE: the output holds the value of {', '.join(leaked)}", file=sys.stderr)
+    left = sorted({name for value, name in report.secrets.items() if value in text})
+    if left:
+        print(f"NOT EVIDENCE: the output holds a value of {', '.join(left)}", file=sys.stderr)
         return 2
     return 1 if report.failed else 0
 

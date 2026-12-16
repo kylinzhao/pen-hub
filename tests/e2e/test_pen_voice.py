@@ -64,6 +64,30 @@ async def test_voice_memo_files_once_per_idempotency_key(hub_factory):
     assert len(json.loads(memos_body)["memos"]) == 1
 
 
+async def test_a_memo_sent_again_after_the_hub_restarted_is_not_filed_twice(hub_factory):
+    """The pen keeps a memo on itself while it is away and sends it when it is
+    home; the hub may have been restarted in between."""
+    hub = await hub_factory(api_token=TOKEN)
+    path = hub.settings.memos_path
+    headers = KEY | {"Idempotency-Key": "memo-20261216T090000"}
+    wav = wav_for("记得带跳绳")
+    _, first = await asyncio.to_thread(call, f"{hub.http_url}/api/pen/voice-memo", wav, headers)
+    await hub.stop()
+
+    again = await hub_factory(api_token=TOKEN, memos_path=path)
+    try:
+        status, second = await asyncio.to_thread(
+            call, f"{again.http_url}/api/pen/voice-memo", wav, headers
+        )
+        _, body = await asyncio.to_thread(call, f"{again.http_url}/api/memos", None, KEY)
+
+        assert status == 200
+        assert json.loads(first)["id"] == json.loads(second)["id"] == "memo-20261216T090000"
+        assert [memo["text"] for memo in json.loads(body)["memos"]] == ["记得带跳绳"]
+    finally:
+        await again.stop()
+
+
 async def test_voice_ask_hears_the_wav_then_answers_with_history(hub_factory, hermes):
     hub = await hub_factory(api_token=TOKEN)
     hermes.rules.append(("现在几点", "现在是中午十二点。"))

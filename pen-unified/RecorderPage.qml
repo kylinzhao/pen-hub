@@ -14,7 +14,7 @@ Item {
 
     width: AppTheme.currentTheme.var_screen_width
     height: AppTheme.currentTheme.var_screen_height
-    property bool slidePopEnabled: true
+    property bool slidePopEnabled: !recorder.shareOn
     property bool hideStockStatusBar: true
 
     property bool busy: false
@@ -101,11 +101,15 @@ Item {
     }
 
     function goBack() {
+        if (recorder.shareOn || recorder.apOn) {
+            recorder.toggleShare()
+            return
+        }
         PenSettings.pageStack.pop()
     }
 
     function toggle() {
-        if (recorder.busy)
+        if (recorder.busy || recorder.shareOn)
             return
         recorder.busy = true
         recorder.notice = ""
@@ -121,6 +125,30 @@ Item {
                 recorder.notice = "没有成功，请再按一次"
             else
                 recorder.showState(data)
+            recorder.refresh()
+        })
+    }
+
+    function toggleShare() {
+        if (recorder.busy)
+            return
+        recorder.busy = true
+        recorder.notice = ""
+        var opening = recorder.shareVerb() === "ap-on"
+        recorder.apBusy = opening
+        recorder.call(recorder.shareVerb(), function(status, data) {
+            recorder.busy = false
+            recorder.apBusy = false
+            if (data && data.ap) {
+                // The hotspot answers with its own state; the share server it
+                // started is read by the next refresh.
+                recorder.showAp(data)
+                if (status !== 200 || !data.ok)
+                    recorder.notice = opening ? "开热点没有成功，请再按一次" : "没有关掉热点，请再按一次"
+            } else if (status === 200 && data && data.ok && data.share) {
+                recorder.shareOn = data.share.on === true
+                recorder.shareUrl = data.share.url || ""
+            }
             recorder.refresh()
         })
     }
@@ -290,7 +318,7 @@ Item {
 
         Text {
             anchors.centerIn: parent
-            text: recorder.apOn ? "关闭热点" : (recorder.shareOn ? "关闭传输" : "传到手机")
+            text: recorder.apOn ? "关闭热点" : "传到手机"
             font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
@@ -300,24 +328,7 @@ Item {
             id: shareArea
             anchors.fill: parent
             enabled: !recorder.busy
-            onClicked: {
-                recorder.busy = true
-                recorder.notice = ""
-                var opening = recorder.shareVerb() === "ap-on"
-                recorder.apBusy = opening
-                recorder.call(recorder.shareVerb(), function(status, data) {
-                    recorder.busy = false
-                    recorder.apBusy = false
-                    if (data && data.ap) {
-                        recorder.showAp(data)
-                        if (status !== 200 || !data.ok)
-                            recorder.notice = opening ? "开热点没有成功，请再按一次" : "没有关掉热点，请再按一次"
-                    } else {
-                        recorder.showState(data)
-                    }
-                    recorder.refresh()
-                })
-            }
+            onClicked: recorder.toggleShare()
         }
     }
 
@@ -360,30 +371,6 @@ Item {
 
     Text {
         x: 126
-        y: 106
-        width: parent.width - 134
-        height: 18
-        visible: recorder.shareOn && !recorder.apOn
-        text: "手机浏览器打开"
-        font.pixelSize: 14
-        color: "#8b94c8"
-    }
-
-    Text {
-        x: 126
-        y: 122
-        width: parent.width - 134
-        height: 22
-        visible: recorder.shareOn && !recorder.apOn
-        text: recorder.shareUrl.replace("http://", "")
-        font.pixelSize: 14
-        color: "#ffd35e"
-        elide: Text.ElideRight
-        verticalAlignment: Text.AlignVCenter
-    }
-
-    Text {
-        x: 126
         y: 104
         width: parent.width - 134
         height: 44
@@ -395,6 +382,16 @@ Item {
         font.pixelSize: 14
         color: "#fff7df"
         wrapMode: Text.Wrap
+    }
+
+    ShareQrPanel {
+        anchors.fill: parent
+        z: 1
+        // With the hotspot on, the page itself shows what to join: the phone
+        // has to be on the pen's Wi-Fi before the address in the code opens.
+        visible: recorder.shareOn && recorder.shareUrl !== "" && !recorder.apOn
+        address: visible ? recorder.shareUrl : ""
+        onCloseRequested: recorder.toggleShare()
     }
 
     Timer {

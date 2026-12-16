@@ -5,6 +5,16 @@ Every entry below carries its time on the dev Mac's clock (CST), what was measur
 that reproduces it. An entry exists only after the check ran. Evidence files are in `docs/evidence/`, named
 with the time they were taken.
 
+## R6 offline memo update, 2026-12-16
+
+- `TRANSPORT=usb tools/pen_batch.sh check memos-1` passed on the TR205. With an empty hub configuration, the staged helper saved a synthesized 16 kHz WAV as an MP3. The staged share server listed the memo and its downloaded bytes matched the file on the pen.
+- At 15:53:28 CST, `TRANSPORT=usb tools/pen_batch.sh apply memos-1` installed and verified six files. The running app answered `POST http://127.0.0.1:18791/rec-memo-state` with `ok: true`. A second probe used the installed helpers, the pen's `wlan0` address and an isolated directory in RAM. The page, listing and byte-identical MP3 download all passed.
+- Still pending for R6: record by hand, reboot, download from a second device on the same Wi-Fi, and reopen the memo page while connected to 203 to check all three transcriptions and their export.
+
+## Recording and memo QR sharing, 2026-12-16 16:19 CST
+
+`TRANSPORT=usb tools/pen_batch.sh apply share-qr-1` verified all four installed files. The pen rendered the installed QR panel using an address issued by `rec-share-on`. macOS Vision decoded the same address, and an HTTP request to it on the pen returned the recordings page. Physical phone-camera scanning remains to be checked.
+
 ## State at 2026-12-15 06:15
 
 | # | Requirement | State | What holds now / what is still needed by hand |
@@ -917,6 +927,73 @@ Rollback: `tools/pen_batch.sh rollback home-1`.
 **Not verified.** A finger on the pen: the swipe between the four pages, a diamond of the pager, a
 tap on each of the fourteen cards, and an ear on the melody. The owner has the pen for that.
 
+## 音色: the voice chosen in 设置, on the pen's flash (2026-12-16 14:35 to 16:12)
+
+The owner (14:28): “使用火山 tts，可以切换音效吗，现在这个音效不好听。能不能设置里加一个音效选择功能”.
+Until then the plan's voice was one speaker named in `speak_once.sh`, 高冷御姐.
+
+**What was built** (branch `poteto/voice`, worktree `.worktrees/pen-hub-voice`; batch `voices-1`, seven files).
+`voices.json` names ten Chinese voices of the plan's 2.0 model and the default. `voices_once.sh` has two
+verbs: `voices` gives the page the list and the voice in use; `voices-pick` takes a speaker id, saves it to
+`/userdata/vibewand/voice.json` and plays a sample in it by the plan's voice alone (`SPEAK_PLAN_ONLY=1`: the
+pen's own voice never stands in for a voice being judged), answering as soon as the first sound has come.
+`speak_once.sh` asks the plan for the saved voice for every Chinese answer, reading and translation, at home
+and away; a name of any other shape falls back to the default. English, Japanese and French keep theirs.
+`VoicesPage.qml` is the page: the voices four on a page, two on a row, each tile 148 by 44 with the name at
+16 px, in pages like the home's (a drag turns them, the pager at the foot says how many there are); a tap
+makes a voice the pen's and plays it, the last one tapped is the one in use, and a tap on a volume key
+steps through them and brings their page into the window. (The page went to the pen first as a grid that
+showed four tiles and said nothing of the six under the fold; see the second round below.)
+`SettingsVoiceRow.qml` stands beside the page stack in `CastleRoot.qml` and gives the factory 设置 page
+its 音色 cell when that page is shown: one row more in the page's own model at index 2 (above the factory's
+声音), with an id the factory's `pushSettingsPage` does not know, and one transparent area in the grid's
+content item over that row's cell. Nothing of the factory page, the hook or the home is changed.
+
+**Measured.** From the Mac, 22 of 23 candidate voices synthesised through the plan (17 characters in 3.0 to 4.8 s
+of sound, about 1 s each); the twenty-third was a TLS connection that failed, not a refusal. On the pen's
+own Qt 5.9.4, in RAM: a QML function cannot be reassigned; a delegate swapped for a wrapper loses the
+model's names inside a Loader; there is no `itemAtIndex`; a view gives every row it makes the height 1.
+Two things were caught before flash by looking: the page's first picture had one column (the grid was 304
+wide over cells of 156), and in the real app all fourteen factory rows stood at height 1 and were made
+*after* the area, so a tap would have reached the factory row underneath: the area is 2 high since.
+In the real app on a RAM copy the settings model showed 14 rows with 音色 at 2, the area at (0, 60),
+156 by 56, and the row's own `open()` put the page of voices on the stack; a pick there saved the voice
+now named 温柔女声. On flash from 15:24:26: `POST /voices` answers the ten; `voices-pick` answered
+`heard:true` in 1.31 s (儿童绘本) and 1.61 s (温柔女声); an ordinary answer, traced, asked the plan for the
+saved voice; an id that is not one of the list is refused and changes nothing. Evidence and the three
+pictures: `docs/evidence/2026-12-16T1530-voices-on-the-pen.txt`. Backups `pen-hub-bak/voices-1` on the pen
+and `sogou-wand/pen-backups/voices-1` on the Mac; rollback `tools/pen_batch.sh rollback voices-1`.
+
+**The second round (15:45 to 16:12).** The owner, of the page on the pen: “温柔妈妈也太扯了，改成温柔女声。
+一共就四种音效吗”. The grid was 98 high over cells of 48, so the third row's tile began exactly at the
+clip: four tiles showed and nothing said there were six more. So: the voices are named by what they are
+(温柔女声, 开朗女声, 爽快女声, 高冷女声, 温暖男声; the plan's own names were 温柔妈妈, 开朗姐姐, 爽快思思,
+高冷御姐, 温暖阿虎), and the page works as the home does: one area takes the tiles' touches, a drag of 40
+pixels turns the page, the pager at the foot has a diamond for each of the three pages and keys 44 high.
+In the real app on a RAM copy, the page's own gesture functions fed with a finger's coordinates: the four
+places of each page held the right voices, the gaps and the two empty places of the last page held nothing,
+a press lit its tile and the release picked it, a 60-pixel drag turned the page, a turn past the last page
+met resistance; the pager's glyphs read by colour in the pictures were right on every page; 0 QML problems.
+Batch `voices-2` (the page and the list) went to flash at 16:00:42 and was read back. Three of thirteen
+samples that day stalled before their first byte on the pen's Wi-Fi while the next connection answered in
+under two seconds, so `voices_once.sh` asks once more when no sound has come in six seconds (batch
+`voices-3`, 16:09:45; on flash after it, samples heard in 1.35 s and 2.22 s). One slip is on record: the
+pre-flight of `voices-3` failed on a wrong pattern of its own and the apply that followed in the same
+command was not tied to its success; the pattern was corrected and the check passed on the very bytes on
+the flash. Another session put its batch `memos-1` on the pen at 15:53, touching none of these files.
+Evidence and four pictures: `docs/evidence/2026-12-16T1612-voices-paged-on-the-pen.txt`. Backups
+`pen-hub-bak/voices-2` and `voices-3`; rollbacks `tools/pen_batch.sh rollback voices-3` then `voices-2`.
+
+**The pen is silent as this is written, and it is the volume.** At 15:14:47 and 15:14:48 the factory's own
+DevManager read two presses of 音量减 and stepped the volume from 60 to 30 to 0; nothing in this session
+writes to an input device. Every start of the app sets `MasterP` to the saved 0. The sound path is whole:
+with a quiet sine at 10, 30 and 60 percent the speaker device ran each time, and at 0 it never opens
+(`eq_drc_process` in its low-power mode). The volume was left at 0 for the owner to set.
+
+**Not verified.** A finger on the 音色 cell, on the tiles, on the two keys of the pager and along a drag
+of the page, and an ear on the ten voices: which one the owner keeps. 温柔女声 is the one in use, the
+owner's own state of the first round, put back after the checks.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x
@@ -1009,3 +1086,113 @@ the pen), so the install and rollback scripts now travel as files; and in `adb s
 
 **A fixed session header and a carried history work together on the home Hermes.** 23:59–00:01, twelve runs:
 `docs/research/hermes-and-home-assistant.md`.
+
+## The server, deployed from itself (2026-12-15 22:46 to 2026-12-16 12:30): production still on `60906e5796b9`, the switch waits for the environment file
+
+The home-side session works on 192.168.50.203 itself, out of a clone of `main` in `~/src/pen-hub`:
+`deploy/203/apply-local.sh` (fetch, stage, apply, backup, verify, rollback, status) where `scripts/deploy_203.sh`
+went through Hermes, and `deploy/203/checks.py --rehearse` for everything that has to be asked before a switch.
+Every time below is 203's own clock (CST).
+
+**Production, not touched by this work.** Release `60906e5796b9`; hub pid 49743 and gateway pid 49753 since 12-14
+08:34:36; `~/pen-hub/shared/env` of 12-14 08:12, seven settings and no fallback brain in it; root CA fingerprint
+as on 12-14 01:41; the pen away from home (`pen_connected: false`). `deploy/203/status.sh` at 22:46:49 on 12-15
+(`2026-12-15T2246-203-status-before-deploy.txt`) and `apply-local.sh verify` at 12:30:39 on 12-16
+(`2026-12-16T1230-203-apply-local-verify.txt`): hub `/healthz` 200 `{"hermes": "ok"}`, gateway probe 204, the
+TLS door 200 against the root CA, both agents running with their files mapped from `releases/60906e5796b9`.
+
+**Vision on macOS 13: fox came out tox, and the fix measured.** The hub keeps, of a frame's four readings, the
+one whose confidence times its length is larger. 07:39 on 12-16, `deploy/203/probes/l_vision_turns.py` on
+`34eef7970f5f` (`2026-12-16T0739-203-vision-turns.txt`): Vision revision 3 reads turns 0 and 270 of the fixture as
+`小猫在花园里追蝴蝶。 The quick brown tox` (30.0) and turns 90 and 180 as `…The quick brown fox` (29.0): the wrong
+ones win by the one space. 10:45, `m_vision_variants.py`, eleven settings over the four turns
+(`2026-12-16T1045-203-vision-variants.txt`): with revision 2 the upright readings score 29 and the two upside-down
+ones 13 and 14. `7a5ff5a` uses revision 2 on macOS 13. After it, 11:51 on 203: `tests/test_vision.py` and
+`test_capture.py::test_the_systems_own_recognition_reads_the_camera_frame`, 6 passed; and
+`deploy/203/probes/n_read_photo_route.py` (`2026-12-16T1151-203-read-photo-route.txt`), `POST /api/pen/read-photo`
+on an instance of `33c8c8028220` for the moment, bound to 127.0.0.1: the whole line,
+`小猫在花园里追蝴蝶。The quick brown fox`, five times out of five, in 0.93, 0.58, 0.55, 0.53 and 0.55 s.
+
+**The suite on 203, with the environment README's "Run the checks" now gives.** 10:46 to 10:56 on `fd39af8355e9`,
+before the Vision fix: 4 failed, 1085 passed, 33 skipped (`2026-12-16T1046-203-pytest-after-the-pull.txt`; the four
+were the tox readings). 11:51 to 12:01 on `33c8c80`: 1089 passed, 33 skipped
+(`2026-12-16T1151-203-pytest-on-33c8c80.txt`). 12:20 to 12:30 on `670954b`: **1089 passed, 33 skipped, 0 failed**
+in 598 s, ruff and its formatter clean (`2026-12-16T1220-203-pytest-on-670954b.txt`). The 33 are one thing: 28 want
+the tree-sitter QML parser, four the pen's build toolchain (rust-lld) and one the upstream checkout; none of them
+is on 203.
+
+**A rehearsal of `33c8c8028220`, 12:13:37 to 12:15:17** (`deploy/203/checks.py --rehearse`,
+`2026-12-16T1213-203-rehearsal-33c8c80-current-env.txt`): the release's hub, its gateway and the owner's pages on
+instances for the moment, bound to 127.0.0.1 alone on 8795, 8768, 8769, 18080, 18443, 18780 and 18783, with
+copies of the records and of the certificate set, the model read where it lies, a Hermes conversation of their
+own. 76 ok, 1 failed: the fallback brain is not in today's environment file. What was asked: read-photo whole in
+0.93 s; the three fixtures heard in 0.08 to 0.10 s; AI chat in 5.28 s and by voice in 4.54 s (117 and 130
+characters); four translations through the hub in 3.14 to 4.65 s; voice translation in 4.30 s; one memo, and the
+same memo again under the same key; lookups `added: 0, known: 10`; the gateway's 问百科 in 4.08 s, 116
+characters; 对话翻译 over TLS in 2.64 to 8.76 s; speech in four languages in 1.19 to 4.75 s; the leaf the gateway
+serves is the one on disk; the five pages and six exports behind a passphrase made for the moment. The hub and
+the gateway as they serve were asked nothing: production's gateway log has no line of that time.
+
+**A defect of the home side, and what it reached.** The first run of the rewritten `checks.py --rehearse`, 12:07
+to 12:09, ran its checks a second time against the hub and the gateway as they serve, with writes on. On the
+gateway: one 问百科, `为什么彩虹有七种颜色`, at 12:09:15, in the pen's Hermes conversation `pen-hub:main`, where it
+stays. The answer began "哇，你又问啦": the conversation remembers the checks of 12-14, as answer 4 of
+`docs/handoffs/203-answers-2026-12-16.md` says. Four translations (stateless) and four synthesized clips, nothing
+kept. On the hub, `60906e5796b9` has `capture`, `capture/wait` and `lookups` alone: the new routes were 404 and
+`/api/pen/lookups` answered `added: 0`; `lookups.jsonl` and `memos.jsonl` are as they were on 12-14
+(`2026-12-16T1209-203-production-gateway-log.txt`). Fixed in `1214c10`: `--rehearse` asks nothing of the services
+as they serve, and without `--write` a run against them files nothing and asks nothing.
+
+**The gateway's 对话翻译: one answer in sixteen was a reply.** In the rehearsal the zh→en sentence came back in
+Chinese, a reply to the child and not a translation, in 8.76 s; the same sentence through the hub's
+`/api/pen/translate` was translated in 3.70 s. Twelve more (`2026-12-16T1216-203-gateway-translate-samples.txt`):
+all translated, in 2.55 to 5.00 s. The gateway's interpreter has been stateless since `60906e5`; the reply came
+all the same, once in sixteen. For the dev side to look at.
+
+**The switch: not done.** Three things had to hold first. (1) The complete environment file on 203: it has not
+come. It is on the NAS, in the owner's home folder (`homes/liang.zhao/Drive/secrets/pen-hub-203.env`: 706 bytes,
+the ten settings, none empty, put there 11:17 on 12-16; read by name alone). 203's Synology Drive session syncs
+the shared folders and not the home folder, and that client has logged nothing since 12-13 20:38. Which way it
+comes is the owner's to say. (2) A rehearsal with that file: waits for (1). (3) The scripts on `main`: `a4cf22c`,
+`1214c10`, `670954b` and this commit. Until then production keeps its release and its environment file. The way it
+goes, each step kept as evidence: `apply-local.sh fetch`; `stage <the pushed head>`;
+`checks.py --rehearse --env <the staged file> --release <that release>`; `apply-local.sh apply <the staged file>
+<head>`; then `status.sh`, `checks.py` (a smoke test), `restart_test.sh`, and `apply-local.sh rollback 60906e5796b9`
+if any of it fails. `stage`, `backup`, `verify` and the refusals ran on 203 (`2026-12-16T1230-203-apply-local-verify.txt`);
+`apply` and `rollback` have not.
+
+**Where each requirement stands (2026-12-16 12:30).** What is new is the server's half, on an instance of
+`33c8c8028220` on 203. Nothing is new on the pen, which is away from home.
+
+| # | Requirement | State | What holds now / what is still needed by hand |
+| --- | --- | --- | --- |
+| R1 | Scan and look up | NOT VERIFIED (as on 12-15) | `/api/pen/lookups` on the instance: the ten rows the pen posted are known, `added: 0`; `/api/history` lists 10 and `/api/words` 3, and the CSV exports are 868 and 246 bytes, as on production on 12-14. Needs hands on the pen: scan 5 English words (meaning + pronunciation) and 1 Chinese sentence, on video. |
+| R2 | The function list is the home screen | PARTIAL (as on 12-15) | Nothing of it is on the server. Needs hands on the pen: a tap on all 9 items and the back gestures (N7). |
+| R3 | 问百科 and AI 聊天 | PARTIAL (pen->203->Hermes wire verified 12-14; the routes measured on 203) | `/api/pen/ask` 5.28 s, 117 characters; `/api/pen/voice-ask` 4.54 s; the gateway's 问百科 4.08 s, 116 characters (cap 200). Needs hands on the pen: 10 问百科 + 10 AI 聊天 spoken questions, on video, and N2. |
+| R4 | Conversation translation | PARTIAL (as on 12-15, measured again) | Four pairs through the hub (3.14 to 4.65 s) and over the gateway's TLS (2.64 to 8.76 s); speech in zh, en, ja and fr. One gateway answer in sixteen was a reply, above. Needs hands on the pen: 5 zh, 5 en, 1 ja, 1 fr spoken translations. |
+| R5 | Word book, history and the backend | PARTIAL (as on 12-15) | On the instance, behind a passphrase made for the moment: the five pages and six exports, all 200. Through the token's door: `/api/words`, `/api/history`, `/api/memos`, `/api/readaloud`, the search `?q=ove` (1 and 3 rows) and the six exports. The owner's own passphrase was not used. Needs hands on the pen: scan 10 fresh words and find them in the backend. |
+| R6 | Voice memos and the backend | NOT VERIFIED (backend ready) | `/api/pen/voice-memo` on the instance: 0.08 s, one memo, and no second one under the same key; `/api/memos` lists 2 rows, the new one and the one that was there. Needs hands on the pen at home: speak 3 memos and find them in the backend. |
+| R7 | Pushed read-aloud | NOT VERIFIED (backend ready) | `/readaloud` on the instance: 200. Needs hands on the pen: push a 200-character text and hear every character, on video. |
+| R8 | Online on the home server | PARTIAL | Production is `60906e5796b9` with the restart test of 12-14. The new release is staged and rehearsed, not switched; its restart test has not run. |
+| R9 | The brain is down | NOT VERIFIED | Production's environment file has no fallback brain, and the rehearsal says so. Stopping Hermes is the owner's word. Needs: with the owner present, stop Hermes, ask once on the pen, and hear the fallback answer or the failure sentence; then Hermes back. |
+| R10 | Read a line through the camera | PARTIAL (the server's half reads the fixture whole since `7a5ff5a`) | Before the fix the ruling was PARTIAL for tox; now `POST /api/pen/read-photo` on an instance of `33c8c80` on 203 reads the whole line, 5 of 5, 0.53 to 0.93 s. On the fixture alone: the two archived frames of the real pen read no text on the dev Mac, and there is no new fixture. Needs hands on the pen at home: printed Chinese and English, the time from tap to speech, how much of a line one frame holds (N8). |
+
+**笔回家后要做的**, after the switch, each on video where the 12-15 table says so:
+
+- R1: scan 5 English words and 1 Chinese sentence.
+- R2: tap all 9 items and the back gestures (N7).
+- R3: 10 问百科 and 10 AI 聊天, spoken.
+- R4: 5 zh, 5 en, 1 ja, 1 fr spoken translations.
+- R5: scan 10 fresh words; find them and export.
+- R6: speak 3 memos at home; find them in the backend.
+- R7: push a 200-character text; hear all of it.
+- R10: printed Chinese and English under the pen; tap to speech, timed; N8.
+- R9, only with the owner present: Hermes stopped for one question.
+- A spot-check of R1 to R7 on the new release.
+
+**Known gaps.**
+
+- A memo cannot be deleted from the backend (answer 10: a product gap, to be added).
+- 问百科 and AI 聊天 share `pen-hub:main` and never start over (answer 4: the owner's word before it changes).
+- The gateway's 对话翻译 answered a reply once in sixteen, stateless as it is.
+- No frame of printed text from the real pen is in the repository.

@@ -1,0 +1,17 @@
+# step 2 of docs/handoffs/home-agent-203-round3.md, on 192.168.50.203 (macOS 13.6.9, Intel), 2026-12-16 11:51:31.
+# main 33c8c8028220 (7a5ff5a: Vision revision 2 on macOS 13), the clone's code. Before it, 2026-12-15 22:5x and 2026-12-16 10:4x:
+#   {"ok": true, "text": "小猫在花园里追蝴蝶。 The quick brown tox"} in 2.17 s.
+# The Vision checks of the suite on this head: uv run pytest tests/test_vision.py
+#   tests/e2e/test_capture.py::test_the_systems_own_recognition_reads_the_camera_frame -> 6 passed in 5.88s.
+
+/Users/zhaoliang/src/pen-hub/.venv/bin/python; code from /Users/zhaoliang/src/pen-hub/src; frame 460800 bytes of one_line_zh_en.nv12.zlib
+up after 3 s; /healthz {"hermes": "down"}; listening on 127.0.0.1:8768 (LISTEN) 127.0.0.1:8795 (LISTEN) UDP 127.0.0.1:8769
+#1: HTTP 200 in 0.93 s; 29 characters; the whole line; {"ok": true, "text": "小猫在花园里追蝴蝶。The quick brown fox"}
+#2: HTTP 200 in 0.58 s; 29 characters; the whole line; {"ok": true, "text": "小猫在花园里追蝴蝶。The quick brown fox"}
+#3: HTTP 200 in 0.55 s; 29 characters; the whole line; {"ok": true, "text": "小猫在花园里追蝴蝶。The quick brown fox"}
+#4: HTTP 200 in 0.53 s; 29 characters; the whole line; {"ok": true, "text": "小猫在花园里追蝴蝶。The quick brown fox"}
+#5: HTTP 200 in 0.55 s; 29 characters; the whole line; {"ok": true, "text": "小猫在花园里追蝴蝶。The quick brown fox"}
+stopped with SIGTERM, exit 0
+its log: hub up: tcp=8768 discovery=8769 http=http://127.0.0.1:8795
+8795 after: closed
+# exit=0

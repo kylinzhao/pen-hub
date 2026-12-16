@@ -1,0 +1,74 @@
+# deploy/203/apply-local.sh as committed in a4cf22c, on 192.168.50.203, 2026-12-16 12:30. Read-only verbs and refusals:
+# nothing under ~/pen-hub, in the LaunchAgents or in the certificate set was written by any of these.
+#   stage of a commit that is not on origin/main: refused with exit 2 before any write (1214c109562c was local then)
+#   stage of a commit in no clone (exit 2); a name under twelve hexadecimal characters (exit 64)
+#   stage of a release staged and marked before: left alone
+#   verify: what a finished switch is, read-only; status: deploy/203/status.sh
+# apply and rollback have not run: production waits for the complete environment file.
+
+## stage 1214c109562c (a local commit, not on origin/main until it is pushed)
+1214c109562c is not on origin/main: only what is pushed to main ships
+exit 2
+## stage deadbeef0000 (in no clone)
+deadbeef0000 is not in /Users/zhaoliang/src/pen-hub (deploy/203/apply-local.sh fetch)
+exit 2
+## stage 33c8c80 (seven characters)
+name a commit by twelve hexadecimal characters of it, or more
+exit 64
+## stage 33c8c8028220 (staged and marked at 11:5x)
+bundle pen-hub-33c8c8028220.tar.gz: sha256 346ae744872c, 4587446 bytes, the archive of 33c8c8028220
+release /Users/zhaoliang/pen-hub/releases/33c8c8028220: staged before and whole; left alone
+  python 3.11.4
+exit 0
+## verify (read-only)
+hub /healthz: HTTP 200 after 0 s, {"hermes": "ok"}
+gateway probe /tr/wifi/test.do: HTTP 204 after 0 s
+gateway TLS :8783/health with the root CA: HTTP 200
+launchd com.zhaoliang.pen-hub.hub: running, pid 49743, 26 files mapped from releases/60906e5796b9: yes
+launchd com.zhaoliang.pen-hub.gateway: running, pid 49753, 18 files mapped from releases/60906e5796b9: yes
+root CA sha256 now 29:F2:FF:AD:93:60:D5:29:E6:E6:E6:79:47:76:CA:4D:D6:9A:24:84:E6:BF:81:1D:D2:13:BD:67:C0:15:97:02
+listening: *:443 *:80 *:8766 *:8780 *:8783 *:8790  udp: *:8767 
+the switch to 60906e5796b9 holds (2026-12-16 12:30:39)
+exit 0
+## status
+release 60906e5796b9   2026-12-16 12:30:39
+launchd: com.zhaoliang.pen-hub.hub pid=49743 last-exit=0
+launchd: com.zhaoliang.pen-hub.gateway pid=49753 last-exit=0
+tcp: *:443 *:80 *:8766 *:8780 *:8783 *:8790   udp: *:8767 
+hub /healthz: {"hermes": "ok"}
+hub /api/status: {"pen_connected": false, "battery": null}
+hub / : HTTP 200
+gateway probe: HTTP 204
+gateway health: {"ok":true,"uptime_sec":186989.3,"bound_ports":{"http":[8780,80],"https":[8783,443]},"asr_backend":"sensevoice","llm_configured":true,"edge_tts_voice":"zh-CN-XiaoxiaoNeural","counters":{"portal_204":23,"zhiyin_token":1,"asr_sessions":1,"tee
+--- hub.log
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8790
+--- gateway.log
+[SogouRevival 12:09:30] [TTS] lang=zh-cmn-Hans-CN speaker=female len=15120B text='你好，很高兴认识你。'
+[SogouRevival 12:09:31] [TTS] lang=en-US speaker=female len=15120B text='Hello, nice to meet you.'
+[SogouRevival 12:09:33] [TTS] lang=ja-JP speaker=female len=10368B text='こんにちは。'
+[SogouRevival 12:09:34] [TTS] lang=fr-FR speaker=female len=9648B text='Bonjour.'
+exit 0
+## no verb
+   deploy/203/apply-local.sh fetch                origin/main into the clone (CLONE, ~/src/pen-hub)
+   deploy/203/apply-local.sh stage SHA            releases/<sha>: the commit's tree as a bundle,
+                                                   unpacked and synced, marked once the install
+                                                   is verified
+   deploy/203/apply-local.sh apply ENV_FILE SHA   stage; then a private backup of what runs now,
+                                                   the environment file, the certificate set,
+                                                   `current`, both services restarted, and
+                                                   all of it verified
+   deploy/203/apply-local.sh rollback [SHA]       the newest backup's environment file, plists and
+                                                   certificates back; `current` to SHA, or to the
+                                                   release the backup was taken before; both
+                                                   services restarted; verified
+   deploy/203/apply-local.sh backup               what runs now, kept before anything is changed:
+                                                   the environment file, the two plists, the
+                                                   certificate set, where `current` points
+   deploy/203/apply-local.sh verify [SHA]        whether the switch holds now, read-only: the release
+                                                   `current` names unless SHA is given
+   deploy/203/apply-local.sh status               deploy/203/status.sh
+
+exit 64

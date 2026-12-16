@@ -746,7 +746,9 @@ class Hub:
         )
 
     async def _api_voice_memo(self, request: Request) -> Response:
-        """Transcribe one pen WAV and file it as a memo (honouring Idempotency-Key)."""
+        """Transcribe one pen WAV and file it as a memo. With an Idempotency-Key the
+        key is the memo's id: the pen sends a memo it kept on itself by that id, and
+        one that reaches the hub twice is filed once."""
         if not request.body:
             return Response.json(422, {"error": "empty audio"})
         try:
@@ -756,7 +758,7 @@ class Hub:
         if not text:
             return Response.json(200, {"ok": False, "text": "", "error": "no_speech"})
         key = request.headers.get("idempotency-key", "").strip()
-        memo = await (self._file_once(key, text) if key else self._memos.add(text, source="pen"))
+        memo = await self._memos.add(text, source="pen", key=key or None)
         return Response.json(200, {"ok": True, "id": memo.id, "text": memo.text})
 
     async def _api_readaloud(self, request: Request) -> Response:

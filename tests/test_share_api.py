@@ -224,6 +224,18 @@ def test_a_download_names_the_file_of_its_line(share):
     assert "content-disposition" not in share.ask("GET", "api/file/a1?dl=0")[1]
 
 
+def test_voice_memos_download_from_the_same_page_as_recordings(share):
+    memo_id = "memo-20261216T090000-1234abcde567f890"
+    add(share, "a1", DATA)
+    add(share, memo_id, DATA[:200])
+
+    listing = json.loads(share.ask("GET", "api/list")[2])
+    assert [row["id"] for row in listing["recordings"]] == [memo_id, "a1"]
+    status, headers, body = share.ask("GET", f"api/file/{memo_id}?dl=1")
+    assert (status, body) == (200, DATA[:200])
+    assert headers["content-disposition"] == f'attachment; filename="{memo_id}.mp3"'
+
+
 def test_delete_removes_the_file_and_the_line_and_leaves_the_rest(share):
     add(share, "a", DATA)
     add(share, "b", DATA[:100])

@@ -95,6 +95,7 @@ class Pen:
     def __init__(self, root: Path, stubs: Path) -> None:
         self.rec = root / "recordings"
         self.rec.mkdir()
+        self.memos = root / "memos"
         self.knobs = root / "knobs"
         self.knobs.mkdir()
         self.work = root / "work"
@@ -106,6 +107,7 @@ class Pen:
             "WORK": str(self.work),
             "PROC": str(self.proc),
             "REC_DIR": str(self.rec),
+            "MEMO_DIR": str(self.memos),
             "UNIFIED": str(root / "unified"),
             "SPACE_WATCH": "0.2",
             "ARECORD": str(stubs / "arecord"),
@@ -202,8 +204,9 @@ class Pen:
 
 
 @pytest.fixture
-def pen(tmp_path, stubs) -> Pen:
+def pen(tmp_path, stubs, flock_cmd) -> Pen:
     pen = Pen(tmp_path, stubs)
+    pen.env["FLOCK"] = flock_cmd
     yield pen
     pen.release()
 
@@ -254,7 +257,11 @@ def test_a_second_start_answers_recording_and_leaves_the_one_recording(pen):
 
     assert stopped["ok"] is True and stopped["id"] == first["id"]
     assert stopped["dur"] >= 1, "the first recording kept running"
-    assert sorted(path.name for path in pen.rec.iterdir()) == [f"{first['id']}.mp3", "index.tsv"]
+    assert sorted(path.name for path in pen.rec.iterdir()) == [
+        f"{first['id']}.mp3",
+        "index.lock",
+        "index.tsv",
+    ]
     assert len(pen.index()) == 1
     assert not pen.alive(pen.stub_pid("arecord")), "nothing is left recording"
 
@@ -442,6 +449,25 @@ def test_delete_refuses_what_is_not_a_filed_recording_and_the_one_that_runs(pen)
     assert pen.state()["rec"] is True, "the recording was not touched"
 
 
+def test_delete_takes_a_memo_too_and_its_mark_of_being_heard(pen):
+    """A memo is kept with the recordings under `memo-<time>`; the computer's
+    bridge deletes through this verb, so it deletes a memo as it does a recording,
+    and a memo deleted here is not one the hub is asked for afterwards."""
+    pen.file("20261214T221053")
+    pen.file("memo-20261216T090000")
+    heard = pen.memos / "heard"
+    heard.mkdir(parents=True)
+    (heard / "memo-20261216T090000").touch()
+
+    assert pen.run("rec-delete", "memo-20261216T090000") == {"ok": True}
+
+    assert [line[0] for line in pen.index()] == ["20261214T221053"]
+    assert not (pen.rec / "memo-20261216T090000.mp3").exists()
+    assert not (heard / "memo-20261216T090000").exists()
+    # Still only an id that is in the table: a name with the prefix is not enough.
+    assert pen.run("rec-delete", "memo-notes") == {"ok": False, "error": "unknown_id"}
+
+
 def test_share_on_gives_the_url_of_the_pen_on_its_wifi_and_off_stops_the_server(pen):
     assert pen.share_on() == {
         "ok": False,
@@ -554,9 +580,9 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
         if line and not line.startswith("#")
     ]
     # recorder-1 stays the trunk's batch of the single system (its own files,
-    # the recorder's four, the plan's two, the side keys' two and the
-    # translation's three: twenty-six lines); unified-1 has grown since (the
-    # engine and the music room), so
+    # the recorder's four, the plan's two, the side keys' two, the
+    # translation's three and the voices' four: thirty lines); unified-1 has
+    # grown since (the engine and the music room), so
     # every line of recorder-1 has to be a line of unified-1 still, with the
     # same bytes, target and mode.
     whole_lines = {
@@ -567,11 +593,25 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
             if line and not line.startswith("#")
         )
     }
-    assert len(lines) == 26
+    later = {
+        line.split("|")[0].strip()
+        for batch_name in ("memos-1", "share-qr-1")
+        for line in (batches / batch_name / "manifest").read_text().splitlines()
+        if line and not line.startswith("#")
+    }
+    assert len(lines) == 30
     for name, path, mode in lines:
         assert (name.strip(), path.strip(), mode.strip()) in whole_lines, name
-        assert (mine / name.strip()).read_bytes() == (whole / name.strip()).read_bytes(), name
-    for name in ["recorder_once.sh", "sharehttpd", "RecorderPage.qml", "share-index.html"]:
+        if name.strip() not in later:
+            assert (mine / name.strip()).read_bytes() == (whole / name.strip()).read_bytes(), name
+    for name in [
+        "recorder_once.sh",
+        "sharehttpd",
+        "RecorderPage.qml",
+        "share-index.html",
+        "voices_once.sh",
+        "VoicesPage.qml",
+    ]:
         assert f"| /userdata/vibewand/unified/{name} |" in (mine / "manifest").read_text()
     for probe in ["recorder_once.sh", '/sharehttpd" 127.0.0.1 18799', "rec-share-on", "rec-stop"]:
         assert probe in (mine / "check.sh").read_text(), probe

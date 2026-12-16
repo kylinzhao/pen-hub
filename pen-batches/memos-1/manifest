@@ -1,0 +1,7 @@
+# file | path on the pen | mode
+memo_once.sh | /userdata/vibewand/unified/memo_once.sh | 755
+recorder_once.sh | /userdata/vibewand/unified/recorder_once.sh | 755
+voice_once.sh | /userdata/vibewand/unified/voice_once.sh | 755
+sharehttpd | /userdata/vibewand/unified/sharehttpd | 755
+share-index.html | /userdata/vibewand/unified/share-index.html | 644
+MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644

@@ -9,6 +9,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ONE="$HERE/../unified-1"
 bash "$ONE/make.sh" >/dev/null
 for f in $(grep -vE '^(#|$)' "$HERE/manifest" | cut -d'|' -f1 | tr -d ' '); do
+  # Keep this batch's original versions of newer features so it still installs on its own.
+  if grep -q "^$f |" "$HERE/../memos-1/manifest" "$HERE/../share-qr-1/manifest"; then continue; fi
   cp "$ONE/$f" "$HERE/$f"
 done
 chmod 755 "$HERE"/*.sh "$HERE"/*.so "$HERE/sharehttpd" "$HERE/dicpen"

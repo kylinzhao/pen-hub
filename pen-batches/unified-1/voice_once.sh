@@ -11,9 +11,10 @@
 #                 recogniser (arkasr.so) and the words go to ask_once.sh, which
 #                 answers and speaks. A connection that stalls is tried once
 #                 more on a new one.
-#   voice-memo    stops the recording and files it as a memo on the hub
-#                 (POST /api/pen/voice-memo); away from home there is nowhere to
-#                 file it.
+#   voice-memo    stops the recording and hands the WAV to memo_once.sh, which
+#                 keeps the sound on the pen with the recorder's recordings and
+#                 has the hub turn it into words (POST /api/pen/voice-memo) when
+#                 the hub answers; away from home the memo waits on the pen.
 # The answer or the confirmation is shown by the page and spoken on the pen.
 set -u
 
@@ -77,7 +78,12 @@ fi
 
 case "$kind" in
     voice-ask) route="api/pen/voice-ask" ;;
-    voice-memo) route="api/pen/voice-memo" ;;
+    voice-memo)
+        # A memo's sound is the pen's first: memo_once.sh files it with the
+        # recorder's recordings and asks the hub for its words when it can.
+        [ -x "$UNIFIED/memo_once.sh" ] || { printf '{"ok":false,"error":"helper_failed"}\n'; exit 0; }
+        WORK="$WORK" exec "$UNIFIED/memo_once.sh" keep
+        ;;
     *) rm -f "$WAV"; printf '{"ok":false,"text":"","error":"bad_kind"}\n'; exit 0 ;;
 esac
 
@@ -100,11 +106,7 @@ if [ -n "$URL" ] && [ -n "$TOKEN" ] && [ "$(curl -4 -s --connect-timeout 1 -m 2 
         printf '\n'
         rm -f "$WORK/reply.json"
         if [ "$ok" = "1" ] && [ -n "$text" ]; then
-            if [ "$kind" = "voice-memo" ]; then
-                speak_async "记下了：$text"
-            else
-                speak_async "$text"
-            fi
+            speak_async "$text"
         else
             case "$err" in
                 no_speech) speak_async "没有听清，请再说一遍" ;;
@@ -120,14 +122,7 @@ if [ -n "$URL" ] && [ -n "$TOKEN" ] && [ "$(curl -4 -s --connect-timeout 1 -m 2 
     exit 0
 fi
 
-# 2. Away from home: a memo cannot be filed without the hub; a question needs an ear.
-if [ "$kind" = "voice-memo" ]; then
-    rm -f "$WAV"
-    speak_async "速记要连上家里服务器才能保存"
-    printf '{"ok":false,"text":"","error":"offline"}\n'
-    exit 0
-fi
-
+# 2. Away from home a question still needs an ear.
 if [ -z "$ARK_PLAN_API_KEY" ] || [ ! -r "$UNIFIED/arkasr.so" ]; then
     rm -f "$WAV"
     speak_async "出门在外还没有语音识别，请先用下面的问题按钮"
