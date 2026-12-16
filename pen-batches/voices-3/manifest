@@ -1,0 +1,3 @@
+# A sample that has not sounded in six seconds is asked for once more on a new connection (three of thirteen stalled on 2026-12-16).
+# file in this directory | path on the pen | mode
+voices_once.sh | /userdata/vibewand/unified/voices_once.sh | 755

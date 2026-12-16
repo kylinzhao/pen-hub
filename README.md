@@ -36,6 +36,21 @@ checks, `tests/e2e/test_revival_*.py`, start it on ephemeral ports with the fake
 Hermes and with edge-tts and faster-whisper swapped for `sim/fake_speech.py`.
 Some of them start the real `python -m pen_hub.revival` on free ports.
 
+On the machine that serves the hub, the model and the environment file are
+already there. Point `models/sensevoice` at the model the server keeps, and
+give the tests the mirror alone, not the keys:
+
+```sh
+[ -e models/sensevoice ] || ln -s ~/pen-hub/shared/models/sensevoice models/sensevoice
+export HF_ENDPOINT="$(sh -c '. ~/pen-hub/shared/env; printf %s "$HF_ENDPOINT"')"
+uv run pytest
+```
+
+One check loads faster-whisper, which fetches a model of its own: from 203,
+76 s to give up on huggingface.co and 3 s from the mirror. With these two
+lines the suite gave 1089 passed and 33 skipped there on `33c8c80`
+(`docs/evidence/2026-12-16T1151-203-pytest-on-33c8c80.txt`).
+
 ## Get the model
 
 The speech recogniser needs two files, about 240 MB together, in
@@ -339,8 +354,11 @@ push and leaves the screen unable to wake (`AGENTS.md`).
 | 语音速记 | `MemoPage.qml`. Hold and talk. The pen saves an MP3 in the recorder library. 传到手机 opens the same LAN download page. The home hub transcribes through `POST /api/pen/voice-memo` and queued memos are retried when the page opens. |
 | 朗读 | `ReadaloudPage.qml`. The texts pushed on the owner's 推送朗读 page, newest first; a tap reads one whole on the pen. Needs the home hub |
 | 录音 (the first card of the home's second page) | `RecorderPage.qml`. Tap once to start, talk, tap again to stop. An MP3 on the pen, with the page's address for a phone under 传到手机. See the recorder section below |
+| 音色 (a cell of the factory 设置 page, above 声音) | `VoicesPage.qml`, opened from the cell that `SettingsVoiceRow.qml` puts into the factory's grid when that page is shown. The ten voices of `voices.json` (the plan's 2.0 model), four on a page and three pages like the home's: a drag turns the page and the pager at the foot says how many there are. A tap makes a voice the pen's and plays a sample of it, by the plan's voice alone (asked once more when a connection stalls), and the last one tapped is the one every Chinese answer, reading and translation is spoken in. A tap on a volume key steps through them |
 
-What the pen says comes through `speak_once.sh`. With `ARK_PLAN_API_KEY` in
+What the pen says comes through `speak_once.sh`. For Chinese it asks the plan
+for the voice saved in `/userdata/vibewand/voice.json` (`voices_once.sh
+voices-pick` writes it; nothing chosen is the default of `voices.json`, 高冷女声 until the owner picks). With `ARK_PLAN_API_KEY` in
 `cloud.env` the text goes in one request to the plan's voice
 (`doubao-seed-tts-2.0`, bare PCM over HTTPS) and is played as it arrives:
 measured on the pen on 2026-12-15, a 65-character text starts at 1.5 s and a

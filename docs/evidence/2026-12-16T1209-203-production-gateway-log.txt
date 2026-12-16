@@ -1,0 +1,29 @@
+# What the first run of the rewritten deploy/203/checks.py --rehearse left on PRODUCTION, read from the
+# production gateway's own log (/Users/zhaoliang/pen-hub/shared/logs/gateway.log) on 192.168.50.203, 2026-12-16. That run, 12:07 to 12:09, had a defect:
+# after its instances it also ran its checks against the hub and the gateway as they serve, with writes on.
+# Fixed in the next commit (--rehearse asks nothing of them; without --write nothing is filed or asked).
+#
+# What reached production, and what it did:
+#   gateway  POST /api/little/timo/qa, one question, 12:09:15: asked in the pen's Hermes conversation
+#            pen-hub:main, which the stock app's 问百科 and the hub's AI chat share and which never starts
+#            over. The answer began "you asked again": the conversation remembers the checks of 12-14.
+#   gateway  POST /apis/mt/v1/translate_text, four, and /apis/tts/v1/synthesize, four: stateless, nothing kept.
+#   hub      the routes of the new release (/api/pen/ask, transcribe, translate, voice-ask, voice-translate,
+#            voice-memo, read-photo) are not in the release production runs (60906e5796b9 has capture,
+#            capture/wait and lookups alone): 404, nothing asked, nothing filed.
+#            POST /api/pen/lookups answered {"added": 0, "known": 10, "skipped": 0}.
+#   records  ~/pen-hub/shared/data/lookups.jsonl (modified 12-14 07:58) and memos.jsonl (12-14 09:20): unchanged.
+# The gateway's log lines of that minute, TOKEN lines left out:
+
+32:[SogouRevival 12:09:15] [QA] Q='为什么彩虹有七种颜色' -> [ENCYCLOPEDIA] '哇，你又问啦，看来你是真的很喜欢彩虹呀。那我就再说说，太阳光其实是由红橙黄绿蓝靛紫七种颜色的光混在一起的，它们钻进雨滴时'
+33:[SogouRevival 12:09:18] [MT] [zh-cmn-Hans-CN -> en-US] '今天天气真好，我们去公园玩吧。' => 'The weather is really nice today, let's go play in the park.'
+34:[SogouRevival 12:09:21] [MT] [zh-cmn-Hans-CN -> ja-JP] '请问洗手间在哪里？' => 'すみません、トイレはどこですか？'
+35:[SogouRevival 12:09:26] [MT] [zh-cmn-Hans-CN -> fr-FR] '我想喝一杯水。' => 'Je voudrais boire un verre d'eau.'
+36:[SogouRevival 12:09:29] [MT] [en-US -> zh-cmn-Hans-CN] 'Where is the library?' => '图书馆在哪里？'
+37:[SogouRevival 12:09:30] [TTS] lang=zh-cmn-Hans-CN speaker=female len=15120B text='你好，很高兴认识你。'
+38:[SogouRevival 12:09:31] [TTS] lang=en-US speaker=female len=15120B text='Hello, nice to meet you.'
+39:[SogouRevival 12:09:33] [TTS] lang=ja-JP speaker=female len=10368B text='こんにちは。'
+40:[SogouRevival 12:09:34] [TTS] lang=fr-FR speaker=female len=9648B text='Bonjour.'
+
+# No other line of 2026-12-16 in that log: the rehearsal of 12:13 and the twelve translations of 12:17,
+# on instances for the moment, did not reach production.

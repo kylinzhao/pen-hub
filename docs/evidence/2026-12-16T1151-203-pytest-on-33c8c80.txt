@@ -1,0 +1,8 @@
+# uv run pytest -q -rs -p no:cacheprovider on 192.168.50.203 (macOS 13.6.9, Intel), 2026-12-16 11:51:56 to 12:01:57, in ~/src/pen-hub at main 33c8c8028220
+# (7a5ff5a: Vision revision 2 on macOS 13). The suite's environment on this machine, as README "Run the checks" now says:
+#   ~/src/pen-hub/models/sensevoice -> ~/pen-hub/shared/models/sensevoice, and HF_ENDPOINT alone taken from ~/pen-hub/shared/env.
+
+1089 passed, 33 skipped in 599.87s (0:09:59)
+
+# Before the Vision fix, on fd39af8 with the same environment: 4 failed, 1085 passed, 33 skipped
+# (2026-12-16T1046-203-pytest-after-the-pull.txt); the four were this macOS's revision 3 reading tox for fox.

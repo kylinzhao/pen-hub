@@ -77,6 +77,8 @@ def c_string_define(source: str, name: str) -> str:
         "MemoPage.qml",
         "ReadaloudPage.qml",
         "RecorderPage.qml",
+        "VoicesPage.qml",
+        "SettingsVoiceRow.qml",
     ],
 )
 def test_the_qml_is_javascript_5_for_the_pens_qt_5_9(name):
@@ -122,6 +124,7 @@ PAGES_TO_THE_RULE = [
     "ReadaloudPage.qml",
     "RecorderPage.qml",
     "TranslatePage.qml",
+    "VoicesPage.qml",
 ]
 
 
@@ -1090,6 +1093,7 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
         "capture|replay|stop",
         "ask)",
         "voice-start|voice-ask|voice-memo",
+        "voices|voices-pick",
         "readaloud)",
         "readaloud-read)",
         "stop-tts",
@@ -1130,6 +1134,7 @@ def test_stopping_speech_is_one_script_every_helper_calls():
         "capture_once.sh",
         "readaloud_once.sh",
         "ask_once.sh",
+        "voices_once.sh",
     ]:
         helper = read(name)
         assert '"$UNIFIED/stop_speech.sh"' in helper, name
@@ -1193,6 +1198,7 @@ def test_every_fixed_json_line_the_helpers_print_is_well_formed():
         "ask_once.sh",
         "capture_once.sh",
         "readaloud_once.sh",
+        "voices_once.sh",
     ]:
         helper = read(name)
         for line in re.findall(r"printf '({[^'\n]*?)\\n'", helper):
@@ -1265,7 +1271,13 @@ def test_the_translation_page_is_ours_and_its_helper_works_at_home_and_away():
 
 
 def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
-    for name in ["ChatPage.qml", "MemoPage.qml", "ReadaloudPage.qml", "RecorderPage.qml"]:
+    for name in [
+        "ChatPage.qml",
+        "MemoPage.qml",
+        "ReadaloudPage.qml",
+        "RecorderPage.qml",
+        "VoicesPage.qml",
+    ]:
         page = read(name)
         assert "http://127.0.0.1:18791/" in page, name
         assert "ttsManager.play(" not in page, name
