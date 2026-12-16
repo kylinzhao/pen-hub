@@ -1,650 +1,338 @@
-# pen-hub
+<p align="center">
+  <img src="./docs/images/cover.png" alt="搜狗糖猫 TR205 词典笔重生计划" width="100%" />
+</p>
 
-A small service for a home server that gives a Sogou TR205 pen four things
-over the house Wi-Fi: a voice assistant backed by [Hermes](https://hermesagent.com/docs/user-guide/features/api-server),
-a voice memo button, read-aloud of any text, and the word book and the
-history of what the child looked up. On the server it also serves the
-owner's backend, five pages behind a passphrase.
+<h1 align="center">词典笔重生计划</h1>
 
-The pen needs the [vibe-coding-wand](https://github.com/DocWorkBox/vibe-coding-wand)
-dual-boot firmware and must be in its wand (HUD) mode. pen-hub speaks the
-firmware's host protocol: the pen finds the hub by UDP discovery, connects
-over TCP, and sends each push-to-talk as one WAV.
+<p align="center">
+  <b>sogou-wand · pen-hub</b> —— 把一支停服的搜狗糖猫词典笔 S10（TR205），变成四年级孩子的 AI 词典笔。
+</p>
 
-**Status: running software.** The hub listens on the pen's ports, hears real
-speech with SenseVoiceSmall int8 on its own CPU, talks to a Hermes API
-server, files memos, and reads text aloud on the pen. The revival gateway
-answers the stock app's dead Sogou cloud on a Mac, with 问百科 and 对话翻译
-through the same Hermes. Not yet: the measured conversation with the real
-Hermes and the real pen (`docs/brief.md` section 10, units U6 and U7), and
-the pen pointed at the gateway.
+<p align="center">
+<a href="#功能一览">功能一览</a> ·
+<a href="#鎏金首页">首页</a> ·
+<a href="#硬件与按键">硬件</a> ·
+<a href="#系统架构">架构</a> ·
+<a href="#家长后台">家长后台</a> ·
+<a href="#快速开始">快速开始</a> ·
+<a href="#开发与验证">开发与验证</a>
+</p>
 
-## Run the checks
+---
+
+**一句话**：原厂 App 的文件一个字节都不改，只靠一颗预加载钩子 `libqthook.so` 把首页换成午夜蓝底上的鎏金四页；停服的「问百科」「对话翻译」由家里的 Mac（203）接管，再加上 AI 聊天、识图朗读、语音速记、录音、朗读、音色选择和四款音乐玩具，配一个给家长用的五页后台。
+
+> **状态：可运行的软件。**
+> 家庭服务器、复活网关、家长后台和笔端统一系统都已实测，证据带时间戳记在 [`docs/verification.md`](docs/verification.md) 与 `docs/evidence/`。
+> 但 R1–R10 的人工逐项验收（真笔扫词录像、20 条问答记录、后台截图等）**还没有全部做完**——具体状态见 [`docs/verification.md`](docs/verification.md) 的 R 表，不要把它当作已完成品。
+> 详细的开发 / 运维手册见 [`docs/reference.md`](docs/reference.md)。
+
+---
+
+## 三十秒看懂这个项目
+
+| 你是谁 | 看到什么 |
+| --- | --- |
+| **孩子** | 开机就是鎏金首页。点「查词典」进原厂扫字，扫英文出释义并自动发音；按住音量键说话，AI 聊天回答并读出来；笔尖贴着一行字拍一下，识图朗读读给你听；还可以语音速记、录音、听家长推来的文章、玩调音器和电台。 |
+| **家长** | 浏览器打开家里的服务器（203），输入口令，看到孩子的生词本、历史记录、语音速记，能导出 CSV / Excel；贴一段文字或一个链接让笔朗读；看笔和 AI 是否在线。 |
+| **维护者** | 一支笔（RK3326 / 1 GB / 8 GB / 1.92 英寸触屏 / Wi-Fi / 摄像头 / 单麦克风）、一台永不睡眠的家用 Mac（203）、几把云端 key。笔和服务器全部走家里 Wi-Fi 或 HTTPS，**不依赖 USB adb 传文件**（这支笔的 adb 一次传超过约 50 KB 就会卡死）。 |
+
+---
+
+## 功能一览
+
+| 模块 | 孩子 / 家长看到什么 | 背后是什么 |
+| --- | --- | --- |
+| 查词典 | 原厂扫字界面：扫英文单词出释义并自动发音，扫中文句子出英文翻译 | 原厂 App，分毫未改，进入后仍在同一个页面栈里 |
+| 生词本 / 历史记录 | 笔上跟原厂一样查看；家长后台能搜索、翻页、导出 CSV / Excel | 笔上的 SQLite 历史表每分钟同步到 hub，落入 `data/lookups.jsonl` |
+| 问百科 / AI 聊天 | 按住音量键说话，屏幕显示文字并用女声读出来；四条现成问题任何网络都能问 | 在家：hub → Hermes，超时 12 秒切 GLM 兜底；出门：火山 Agent Plan 识别 + GLM 回答 + WSA 联网搜索 |
+| 对话翻译 | 音量减说中文、音量加说外语；轻点音量键切换目标语言（英语 / 日语 / 法语） | 在家走 hub 的翻译接口；出门在外听中英文并交给 GLM 翻译 |
+| 识图朗读 | 音量键或按钮拍照，约 3 秒读出笔尖下的一行中英文 | 在家：笔传 NV12 帧给 hub，用 macOS Vision 离线识别；出门：相机 JPEG 交给 GLM-4.6V |
+| 语音速记 | 按住音量键说一句，松开就记下；「传到手机」出二维码给手机下载 | 笔上存 MP3；在家 hub 转文字；离线速记下次打开页面补传 |
+| 朗读 | 家长在后台推送的文字，按时间倒序；点一下整篇读完 | 后台 `POST /api/speak` → 笔上 `tts_speak` |
+| 录音 | 首页第二页第一张卡；点一下开始、再点一下结束；USB / 同一 Wi-Fi 手机取回 | 笔上 MP3（16 kHz 单声道 32 kbps）+ 轻量 `sharehttpd`，或电脑上的分块拉取桥 |
+| 音色 | 原厂「设置」页多一格「音色」：十种声音、四格一页三页翻；点一下试听并选中 | 火山 2.0 声音清单 `voices.json`，选中结果存 `/userdata/vibewand/voice.json` |
+| 音乐 | 鎏金首页第四页：调音器、音乐工具箱 OCTAVE、变声魔法、城市电台 | 笔端自研 C 引擎 `pentools`（43.5 KB，零依赖），四个玩法均为原创实现 |
+| 家长后台 | 生词本 / 历史记录 / 速记 / 推送朗读 / 状态 五页，口令登录 | hub 的 HTTP 口，标准库绘制，无前端构建 |
+
+---
+
+## 鎏金首页
+
+<p align="center">
+  <img src="./docs/images/home-pages.png" alt="鎏金首页四页：学习、说与听、记录与设置、音乐" width="100%" />
+</p>
+
+四个页面，每页三到四张大卡片。卡片上只有一枚金色徽章和名字，点哪张进哪个功能；**手指沿卡片拖动**或点底部翻页点即可翻页，页头左侧是页名，右侧是时间、Wi-Fi 和电量。
+
+| 页面 | 卡片 |
+| --- | --- |
+| **学习** | 查词典 · 对话翻译 · 识图朗读 |
+| **说与听** | AI 聊天 · 语音速记 · 朗读 · 录音 |
+| **记录与设置** | 生词本 · 历史记录 · 设置（里面藏着「音色」） |
+| **音乐** | 调音器 · 音乐工具箱 · 变声魔法 · 城市电台 |
+
+- **一个系统，不再切模式**：原厂 App `/oem/bin/dicpen` 启动时预加载 `pen-unified/libqthook.so`，钩子把它唯一一次 `QQmlApplicationEngine::load()` 换成 `CastleRoot.qml`。原厂的查词典、生词本、历史记录、设置在同一个页面栈里打开，返回就回到鎏金首页；不改原厂文件，去掉预加载即恢复原厂。
+- **开机旋律**：首页第一次立起来时，用笔的喇叭播一遍合成的海德薇主题开头（`pen-ui/assets/boot-chime.mp3`）；打开任何功能会打断它；音量为 0 时听不到。
+- **给孩子的尺寸**：首页字号不小于 16 px、功能页不小于 14 px，可点目标不小于 44 px；每页都看得出「还有下一页」。
+
+---
+
+## 功能页面与细节
+
+<p align="center">
+  <img src="./docs/images/function-pages.png" alt="笔上功能页面：AI 聊天、对话翻译、识图朗读、语音速记、朗读、音色" width="100%" />
+</p>
+
+<p align="center">
+  <img src="./docs/images/scene-scan.jpg" alt="孩子用笔扫书页" width="49%" />
+  <img src="./docs/images/scene-voice.jpg" alt="孩子对笔说话" width="49%" />
+</p>
+
+### 说与听
+
+- **AI 聊天 / 问百科**
+  - 按住音量键说话，松开即问；屏幕显示「思考中」→ 答案，女声读出。
+  - 一轮对话总预算 **28 秒**（`turn_budget_s`），Hermes **12 秒**不来就切 GLM 兜底；回复先清 Markdown / emoji，超长按句末截断，**最多 200 字**。
+  - hub 负责保存多轮上下文（Hermes 的接口本身无状态）；提示词明确告诉模型：**不要控制家里的任何设备**。
+  - 四条现成问题常驻页面，任何网络下都能问。
+  - **出门在外**：笔上的 `arkasr.so` 用火山 Agent Plan 识别（约 1.2 秒），GLM 回答（需要时调腾讯元宝 WSA 搜索），计划内的语音合成整段请求、边到边播；计划不可达时退回笔自己的离线女声。
+- **对话翻译**（我们自己的页面）
+  - 音量减说中文 → 出外语并朗读；音量加说外语 → 出中文并朗读；轻点音量键切换目标语言：英语、日语、法语。
+  - 在家走 hub 的 `translate` / `voice-translate`，由复活网关同款解释器处理；出门在外只识别中英文，再由 GLM 翻译。
+  - 大脑失败时说一句该语言的兜底句，页面不卡死。
+- **识图朗读**
+  - 按音量键或页面按钮：开灯，等相机曝光稳定（前 11 帧偏暗，取第 21 帧），画面留在 `/tmp/vibewand-capture-once/last.jpg`；在家里由 203 的 macOS Vision 识别，出门用 GLM 视觉。
+  - 失败按原因提示：`camera_failed`（没画面）、`too_dark`（灯没照亮）、`empty`（没看到字，笔尖贴住字再拍一次）、`hub_down`、`offline`。
+  - 读到的内容展示在「我读到的是」下方，可「再拍一张」或「再读一遍」。
+- **语音速记**
+  - 按住音量键（或页面按钮）说话，松开就记下，笔上保存 MP3；「传到手机」打开同一个局域网下载页；在家由 hub 转写，没网的速记在下次打开页面时自动补传。
+- **朗读**
+  - 家长在后台「推送朗读」页推来的文字，按时间倒序排列；点一下整篇读完，右上角「重新取」刷新列表。
+- **音色**
+  - 只在原厂「设置」页出现一格「音色」（在「声音」上方），进去是十种声音：儿童绘本、少儿故事、Tina老师、温柔女声……四格一页，像首页一样拖动翻页，共三页。
+  - 点一下立即用该声音试听并选中；之后所有中文回答、朗读和翻译都换用它。名称全是描述性的，不用「某某妈妈 / 某某姐姐」。
+
+### 录音与文件取回
+
+- 首页第二页第一张卡。**点一下开始，再点一下结束**，离开页面不会中断录音。MP3 是 16 kHz 单声道 32 kbps（约 4 KB/秒），存放在笔上的 `/userdata/vibewand/recordings/`，`index.tsv` 一行一条。
+- **USB 取回**：在连接笔的电脑上跑 `uv run python -m pen_hub.recorder_usb`，打开 `http://127.0.0.1:8792/`。因为 USB 的 adb 一次传超过约 50 KB 会把 adbd 卡死，桥按 32 KB 一块、一次 `dd` 一次 pull 地拉取（实测 614–632 KB/s）。
+- **手机取回**：笔上点「传到手机」显示二维码和 `192.168.179.137/482913/` 这样的地址；同一 Wi-Fi 下的手机浏览器可播放、下载、删除。背后是 16 KB 的静态 aarch64 程序 `sharehttpd`，只认那个八位 token，安静 15 分钟自动退出。
+- **只有一个麦克风**：录音进行时 AI 聊天和语音速记听不到，那两个页面也不会再把录音掐断。
+- 转写、摘要这类「AI」功能**还没做**（需求 RA1–RA4 只要求录制与取回）。
+
+### 音乐：四款原创小玩具
+
+来自 FoloToy "AI Passport" 社区的四个玩法，用原创名字与美术为这支笔重写：
+
+| 名字 | 是什么 |
+| --- | --- |
+| 调音器 | 实时测音高（YIN + 相位细化，E2 到 E6 误差三音分内），50 帧/秒写入状态文件给页面轮询 |
+| 城市电台 | 国内与北京电台；笔上的 GStreamer 1.14 解不了无 PCR 的 TS 流，自研 `ts` 先转成裸 AAC 帧再播；中国之声 1.9 秒起播、动感101 2.0 秒 |
+| 变声魔法 | 录音回放时套 13 种变声 |
+| 音乐工具箱 OCTAVE | 十一合一离线工具箱：调音、长音、音阶、和弦、指法、节拍、敲击、音域、频谱、练耳、持续音 |
+
+它们的引擎是 `pen-unified/pentools/`：一个自带算术、系统调用和入口点的 aarch64 程序（43.5 KB），像 Unix 过滤器一样被 shell 串进管道。
+
+---
+
+## 硬件与按键
+
+<p align="center">
+  <img src="./docs/images/hardware-keys.png" alt="TR205 硬件与按键图解" width="100%" />
+</p>
+
+| 项 | 参数 |
+| --- | --- |
+| 型号 | 搜狗糖猫词典笔 S10（TR205），原系统 TMOS 1.5.1 |
+| SoC / 内存 / 存储 | Rockchip RK3326（4×Cortex-A35，408–1296 MHz）/ 1 GB LPDDR3 / 8 GB eMMC |
+| 屏幕 | 1.92 英寸 170×320（约 23×43 mm，189 PPI），触控 Hynitron cst3xx |
+| 摄像头 | OmniVision OV7251，640×480，通过 MIPI 进 rkisp1，带一颗 PWM 补光灯 |
+| 音频 | RK817 codec + AW87519 PA，一个麦克风；声音经过回环卡与 `eq_drc_process` |
+| 无线 | Broadcom BCM43430 系列，2.4 GHz 802.11 b/g/n，蓝牙 BR/EDR |
+| 电池 / USB | 1049 mAh，单节；USB 2.0 只跑 adb + MTP |
+| 按键 | 笔尖微动开关（`camera-key` GPIO）、音量 + / 音量 −（adc-keys）、电源键（RK817） |
+
+**我们的页面上的按键约定**（实测：按住 0.48 秒进入长按态；短按在松手时触发）：
+
+| 操作 | 作用 |
+| --- | --- |
+| 轻点卡片 | 打开该功能；返回键回到鎏金首页 |
+| 沿卡片拖动 / 点底部翻页点 | 翻页 |
+| 按住音量 + 或音量 − | 说话（松手即问 / 即记，随页面而定） |
+| 轻点音量 − / 音量 + | 上一条 / 下一条；对话翻译里切换目标语言 |
+| 按下笔尖 | 原厂扫字；鎏金首页上仍会打开查词典，和原厂首页一致 |
+
+音量键在原厂 App 里同时会改变音量：页面在消抖后立刻把原厂音量放回去，并隐藏原厂音量滑块。笔的设备节点里还能看到 `KEY_ESC`、`KEY_NEXT`、`KEY_PREVIOUS`，但写事件给它们既没有被原厂 App 记录也没有送到页面，因此**真正的「返回键」是哪颗、是否存在，目前仍是开放问题**。
+
+---
+
+## 系统架构
+
+<p align="center">
+  <img src="./docs/images/architecture.png" alt="系统架构：笔端、家里服务器 203、云端" width="100%" />
+</p>
+
+### 三块拼图
+
+1. **笔端（TR205）**
+   - 原厂 App `/oem/bin/dicpen` + 预加载钩子 `libqthook.so`
+   - 钩子把首页换成 `CastleRoot.qml`，同时在本机 `127.0.0.1:18791` 提供 `POST /<verb>`，把动作交给 `pen_cmd.sh <verb>`，请求体先落文件再执行，不把孩子的语音 / 文字拼进 shell。
+   - 自研页面：`TranslatePage`、`CapturePage`、`ChatPage`、`MemoPage`、`ReadaloudPage`、`RecorderPage`、`VoicesPage` 与音乐各页；配套 helper：`capture_once.sh`、`ask_once.sh`、`voice_once.sh`、`speak_once.sh`、`readaloud_once.sh` 等。
+   - 出门在外：`arkasr.so`（火山的 WebSocket 识别客户端）和 `cloud.env` 里的三把 key。
+
+2. **家里服务器（Mac 203）**
+   - **pen-hub**：`python -m pen_hub`。笔通过 UDP 8767 发现（家庭路由器上发现常超时，所以笔上的 `config.json` 用 `host_ips` 直连 203）、TCP 8766 接入、HTTP 8788（203 上部署用 8790）。识别用本机 CPU 跑 SenseVoiceSmall int8，大脑 Hermes 优先，超时或失败切 Anthropic-Messages 格式的 GLM 兜底，识图用 macOS 自带的 Vision（离线，约 0.25 秒）。
+   - **家长后台**：挂在同一个 HTTP 口上的五个页面（见下一节）。
+   - **搜狗复活网关**：`python -m pen_hub.revival`，监听 80 / 443 / 8780 / 8783，接管笔上原厂 App 请求的 `tr.teemo.cn`、`test01.iot.sogou.com`、`api.zhiyin.sogou.com`（笔的 `/etc/hosts` 指向 203，并信任同一套根证书）。上游 `sogou-revival` 逐字节 vendored 在 `vendor/sogou-revival/`，我们的修改全在 `src/pen_hub/revival.py` 里通过导入时重绑定完成。
+   - **launchd 托管**：重启服务后自动恢复，开发 Mac 上不需要再跑任何东西。
+
+3. **云端（出门在外）**
+   - 火山 Agent Plan：语音识别与语音合成（**只用于语音**，它的文本模型不允许走 API 调用，所以出门在外的大脑仍是 GLM）。
+   - 智谱 GLM：`glm-4.5-air` 文本、`glm-4.6v` 视觉；key 有每周额度，用尽会返回 `429 code 1310`，届时出门在外「听得懂但暂时没有答案」。
+   - 腾讯元宝 WSA SearchPro：给 GLM 当联网搜索工具，只在模型要求时调用。
+
+### 数据与接口
+
+| 数据 / 接口 | 说明 |
+| --- | --- |
+| `GET /healthz` | `{"hermes":"ok"}` 或 `{"hermes":"down"}`；Hermes 挂了速记和朗读仍可用 |
+| `GET /api/status` · `GET /api/memos` · `POST /api/memos` | 笔在线状态与电量；语音速记（支持 `Idempotency-Key`） |
+| `POST /api/speak` · `GET /api/readaloud` | 推送朗读并保留给笔上的朗读页 |
+| `POST /api/lookups` · `POST /api/pen/lookups` | 生词 / 历史同步；笔的专用口永不拒绝整批（坏行计入 `skipped`） |
+| `POST /api/pen/transcribe` · `/ask` · `/voice-ask` · `/translate` · `/voice-translate` · `/voice-memo` | 笔端页面用的识别、问答、翻译与速记接口 |
+| `POST /api/pen/read-photo` | 一张 640×480 NV12 帧（460,800 字节）→ `{"ok":true,"text":"..."}`，其他尺寸 422 |
+| `GET /api/pen/capture/wait` · `POST /api/pen/capture/<id>` | 识图长轮询与提交帧 |
+| `GET /api/words` · `/api/history` · 导出 | 生词本、历史；`export.csv` / `export.xlsx`（`/api/history/`、`/api/memos/` 同构路径） |
+| 存储 | `data/memos.jsonl`、`data/lookups.jsonl`、`data/readaloud.jsonl`；字段与分页约定见 [`docs/reference.md`](docs/reference.md) |
+| 认证 | `PEN_HUB_API_TOKEN` 保护 `/api/*`；家长后台用口令哈希 + 会话 cookie（12 小时无请求过期）；同一地址一分钟错 10 次锁一分钟 |
+
+---
+
+## 家长后台
+
+<p align="center">
+  <img src="./docs/images/scene-dashboard.jpg" alt="家长在电脑上查看后台" width="60%" />
+</p>
+
+五个页面，浏览器打开 `http://<服务器>:<端口>/` 输入口令即可：
+
+| 页面 | 看什么 | 能做什么 |
+| --- | --- | --- |
+| **生词本** `/words` | 扫过的每个单词，释义、最近查词时间、次数 | 搜索、翻页、导出 CSV / Excel |
+| **历史记录** `/history` | 每一次查词 / 翻译，按时间倒序 | 搜索、导出 CSV / Excel |
+| **速记** `/memos` | 每条语音速记及时间 | 导出 CSV / Excel |
+| **推送朗读** `/readaloud` | 笔是否在线、推送过的文字 | 贴文字让笔读；贴链接自动提取正文（前 2000 字预览，可删改）后确认；重读已有文字 |
+| **状态** `/status` | 笔是否连接与电量、Hermes 是否应答、复活网关是否运行 | 重新检查 |
+
+**设置口令**（口令永远不进仓库或聊天）：
 
 ```sh
+# 1. 在服务器终端生成哈希（不回显、不进 shell 历史）
+uv run python -m pen_hub.owner_hash
+# 2. 把输出的整行加单引号写进环境变量 / env 文件
+PEN_HUB_OWNER_PASSWORD_HASH='scrypt$65536$8$1$<hex salt>$<hex hash>'
+```
+
+哈希为空时后台整体关闭（所有页面只回一行「未配置口令」）。口令校验用 scrypt，错误口令和正确口令耗时相同；登录 cookie `pen_hub_owner` 32 字节随机数，`HttpOnly`、`SameSite=Strict`。导出的是整个搜索结果而不是当前一页。
+
+---
+
+## 快速开始
+
+> 前提：一支已刷好 [vibe-coding-wand](https://github.com/DocWorkBox/vibe-coding-wand) 固件的 TR205；一台 Mac 作为服务器（Python 3.11、`uv`、`ffmpeg`；识图用 macOS 自带 Vision）；家里的局域网。
+
+```sh
+# 0. 安装依赖
 uv sync
-uv run pytest            # contracts, the rig, the hub, the requirements
+
+# 1. 取语音识别模型（约 240 MB，脚本并行分块下载并校验 size 与 sha256）
+uv run python scripts/fetch_sensevoice.py models/sensevoice
+#    直连慢可加 --proxy http://127.0.0.1:7897
+
+# 2. 启动 hub（在含 models/ 的目录）
+uv run python -m pen_hub
+#    hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8788
+
+# 3. 启动复活网关（首次先生成证书集，再复制到服务器）
+uv run python -m pen_hub.revival --make-certs
+uv run python -m pen_hub.revival
+#    [SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)
+
+# 4. 部署到笔之前先看笔上现状，再校验批次并刷入（带备份与一键回滚）
+tools/pen_batch.sh check unified-1
+tools/pen_batch.sh apply unified-1
+#    回滚：tools/pen_batch.sh rollback unified-1
+
+# 5. 自检
+uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-`tests/e2e/` holds one test per requirement and passes against the real hub.
-One test loads the real speech model and transcribes the fixtures in
-`tests/fixtures/asr/`; it skips with a clear reason when `models/sensevoice/`
-has not been fetched. Every test runs from a directory of its own, so a test
-that builds a hub never writes into this checkout's `data/`. The gateway's
-checks, `tests/e2e/test_revival_*.py`, start it on ephemeral ports with the fake
-Hermes and with edge-tts and faster-whisper swapped for `sim/fake_speech.py`.
-Some of them start the real `python -m pen_hub.revival` on free ports.
+- **设置**：所有字段可用 `PEN_HUB_<FIELD>` 覆盖（如 `PEN_HUB_HERMES_BASE_URL`、`PEN_HUB_FALLBACK_BASE_URL`、`PEN_HUB_OWNER_PASSWORD_HASH`、`PEN_HUB_HTTP_PORT`），完整列表与默认值见 [`docs/reference.md`](docs/reference.md)。
+- **密钥**：Hermes、GLM、WSA、火山 Agent Plan 的 key 只放环境变量 / `.audit/203/*.env`，笔上的钥匙用 `pen-unified/push_cloud_env.sh` 写进 `/userdata/vibewand/cloud.env`（mode 600）；**不进仓库、不进聊天**。
+- **只把笔当客户端试试**，不需要真笔：
 
-On the machine that serves the hub, the model and the environment file are
-already there. Point `models/sensevoice` at the model the server keeps, and
-give the tests the mirror alone, not the keys:
+  ```sh
+  uv run python -m sim.fake_hermes --port 8642 --answer "现在是中午十二点。"
+  uv run python -m sim.pen_sim --discover --say "现在几点"
+  ```
 
-```sh
-[ -e models/sensevoice ] || ln -s ~/pen-hub/shared/models/sensevoice models/sensevoice
-export HF_ENDPOINT="$(sh -c '. ~/pen-hub/shared/env; printf %s "$HF_ENDPOINT"')"
-uv run pytest
-```
+- **Wi-Fi 限制**：USB 的 adb 传大文件会卡死，模型、证书包、批次文件都走 Wi-Fi tftp；UDP 发现在这台路由器上会超时，需要把 203 写进笔的 `/userdata/vibewand/config.json` 的 `host_ips`。
 
-One check loads faster-whisper, which fetches a model of its own: from 203,
-76 s to give up on huggingface.co and 3 s from the mirror. With these two
-lines the suite gave 1089 passed and 33 skipped there on `33c8c80`
-(`docs/evidence/2026-12-16T1151-203-pytest-on-33c8c80.txt`).
+---
 
-## Get the model
+## 目录结构
 
-The speech recogniser needs two files, about 240 MB together, in
-`models/sensevoice/`:
-
-```sh
-uv run python scripts/fetch_sensevoice.py models/sensevoice
-```
-
-The hub and the revival gateway both load them.
-
-If the direct route is slow, send it through a proxy:
-
-```sh
-uv run python scripts/fetch_sensevoice.py models/sensevoice --proxy http://127.0.0.1:7897
-```
-
-The script downloads in parallel byte ranges and checks size and sha256
-against the repository metadata. Outside mainland China, add
-`--mirror huggingface.co`.
-
-## Start the hub
-
-From the directory that contains `models/`:
-
-```sh
-uv run python -m pen_hub
-```
-
-It prints one line when it is listening:
-
-```
-hub up: tcp=8766 discovery=8767 http=http://127.0.0.1:8788
-```
-
-- `tcp` is where the pen connects; `discovery` is the UDP port it broadcasts to first.
-- `http` is the API door. `curl http://127.0.0.1:8788/healthz` answers
-  `{"hermes": "ok"}` or `{"hermes": "down"}`: memos and read-aloud keep
-  working either way.
-
-Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
-
-| Method and path | What it does |
+| 路径 | 是什么 |
 | --- | --- |
-| `GET /healthz` | Whether the Hermes adapter responds |
-| `GET /api/status` | Whether a pen is connected, and its battery |
-| `GET /api/memos` | The recent voice memos, newest first |
-| `POST /api/memos` | File a memo, body `{"text": "..."}`, honours `Idempotency-Key` |
-| `POST /api/speak` | Read `{"text": "..."}` aloud on the connected pen, and keep it for the pen's 朗读 page |
-| `GET /api/readaloud` | Every text pushed through `POST /api/speak`, newest first |
-| `POST /api/lookups` | Add lookups to the log, in a batch. Answers `{"added": n, "known": m}` |
-| `POST /api/pen/lookups` | Add the lookups the pen's own sync posts, in a batch. Answers `{"added": n, "known": m, "skipped": k}` |
-| `GET /api/pen/capture/wait` | The pen's helper asking for a photo to take. Held open for up to `capture_wait_s`, then `{"id": "..."}` when a capture is waiting, or 204 when none is |
-| `POST /api/pen/capture/<id>` | One NV12 frame of 640 by 480 for that capture, 460,800 bytes. Answers `{"ok": true, "chars": n}` with the characters read in it, or 410 once the capture is over |
-| `POST /api/pen/read-photo` | One NV12 frame of 640 by 480, 460,800 bytes, and the text read in it, in one request: ` {"ok": true, "text": "..."}` , or `{"ok": false, "text": "", "error": "empty"}`. The 识图朗读 page of the unified system uses it; 422 for any other size |
-| `POST /api/pen/transcribe` | One WAV from the pen's microphone. Answers `{"ok": true, "text": "what was heard"}` |
-| `POST /api/pen/ask` | `{"text": "the question"}`. Hermes first, the fallback after, the conversation kept. Answers `{"ok": true, "text": "the answer"}` |
-| `POST /api/pen/voice-ask` | One WAV: heard, then answered like `/api/pen/ask`, with `question` added |
-| `POST /api/pen/translate` | `{"text": "...", "source": "zh", "target": "en"}` (codes `zh`, `en`, `ja`, `fr`): interpreted by the brain the factory translation page gets through the gateway, Hermes first and the fallback after, no tools |
-| `POST /api/pen/voice-translate` | One WAV with `?source=zh&target=en`: heard, then interpreted, with `heard` added |
-| `POST /api/pen/voice-memo` | One WAV: heard and filed as a memo. Honours `Idempotency-Key`. Answers `{"ok": true, "id", "text"}` |
-| `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
-| `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
-| `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` and `/api/memos/` |
-
-When `PEN_HUB_API_TOKEN` is set, every `/api/*` request needs
-`Authorization: Bearer <token>`. The pen's own ports cannot carry a token;
-that is the wire protocol's shape, not this hub's choice. `/api/*` takes a
-second credential too, the session cookie of a browser that has given the
-passphrase. That is how a page of the owner's backend links to an export.
-When a passphrase is set and no token is, `/api/*` needs the cookie.
-
-A lookup record is what `POST /api/lookups` takes inside `{"lookups": [...]}`:
-
-| Field | What it is |
-| --- | --- |
-| `id` | The sender's own stable id. A record whose id is already in the log is not written again. |
-| `kind` | `word` or `sentence` |
-| `text` | What the pen scanned |
-| `detail` | The definition or the translation. It can be empty or absent. |
-| `looked_up_at` | ISO 8601. A time without an offset is read as the hub's local time. |
-| `source` | What carried the lookup off the pen, such as `stock-app` |
-
-The word book lists every scanned word once, newest first. A scanned
-sentence is in the history only. `q` searches the text and the detail
-without regard to case. `limit` defaults to 50 and `offset` to 0, and the
-answer carries `total`. An export is the whole search, not one page of it.
-
-One record that is not a lookup refuses the whole batch with 422, and
-nothing is written. The error names the record, as `lookups[3] needs a
-non-empty text string`.
-
-The pen has its own door, because it moves its sync cursor only on a 200.
-`pen-scripts/sync_lookups.sh` runs on the pen once a minute. It reads the
-stock app's history table and posts the new rows:
-
-```json
-{"lookups": [{"pen_id": 1, "at": "2026-12-13 22:17:11", "display": "糖猫词典笔", "result": null}]}
-```
-
-`result` is the stock app's whole lookup result as one object, or `null`
-when the app stored none.
-`POST /api/pen/lookups` never refuses a batch. A row that cannot become a
-record is counted in `skipped` and named in the hub's log, and the other rows
-go in. Only a body that is not JSON, or has no `lookups` array, is answered
-422. Each row becomes one record:
-
-| Field of the record | What it is |
-| --- | --- |
-| `id` | `history:<pen_id>:<at>` |
-| `kind` | `sentence` when `result.type` is `sentence`. Else `word`, also when `result` is `null` |
-| `text` | `display` |
-| `detail` | `result.translation` when it is present and differs from `display`. Else each `<pos> <value>` of the dictionary's `usual[]`, joined by `；`. Else empty |
-| `looked_up_at` | `at`, read as the hub's local time |
-| `source` | `stock-app` |
-
-The detail has no phonetics. The pen's font lacks those glyphs, and the pen
-reads a word's detail aloud.
-
-## The owner's backend
-
-The backend is five pages on the hub's HTTP port. A parent opens them in a
-browser at home to see the child's word book, history and voice memos, to
-make the pen read, and to see whether the pen and Hermes are working. The
-pages ask for a passphrase, because they show the child's records and can
-make the pen speak (`docs/brief.md` section 8).
-
-### Set the passphrase
-
-The hub never holds the passphrase. It holds a hash of it, in
-`PEN_HUB_OWNER_PASSWORD_HASH`. The hash has the form
-`scrypt$N$r$p$<hex salt>$<hex hash>`, so it names its own cost, and a hash
-made on one machine verifies on another.
-
-1. Run `uv run python -m pen_hub.owner_hash` in a Terminal where nobody else
-   can see the screen. It asks for the passphrase twice and does not echo
-   what you type. It takes no argument, so the passphrase stays out of a
-   shell history and of a process list.
-2. Put the line it printed into the hub's environment, in single quotes:
-
-   ```sh
-   PEN_HUB_OWNER_PASSWORD_HASH='scrypt$65536$8$1$<hex salt>$<hex hash>'
-   ```
-
-   `deploy/203/run-service.sh` reads the environment file with `sh`. Without
-   the single quotes, `sh` expands each `$`, and the hub never sees the hash.
-
-Do not type the passphrase into the Hermes chat. The chat is a record of
-what it was given. Run the command in a Terminal on the home server, or on
-any Mac that has this checkout.
-
-While `PEN_HUB_OWNER_PASSWORD_HASH` is empty, the backend stays shut. Every
-page, and every `/api/` request from a browser, answers with one line that
-says no passphrase is configured.
-
-### Use the pages
-
-Open `http://<the hub>:<http_port>/` and type the passphrase. The form is the hub's
-front page: `GET /login` is 404, and a wrong passphrase is answered with 401 and the
-form again (2026-12-16, on the home server).
-
-| Page | What it shows | What you can do there |
-| --- | --- | --- |
-| 生词本, `/words` | Every scanned word once, newest first, with its meaning, when it was last looked up and how many times | Search the word and the meaning. Download the word book as CSV or Excel |
-| 历史记录, `/history` | Every lookup, newest first, with its time, what was scanned and what it means | Search. Download the history as CSV or Excel |
-| 速记, `/memos` | Every voice memo, newest first, with its time | Download the memos as CSV or Excel |
-| 推送朗读, `/readaloud` | Whether the pen is connected, and every text pushed to it | Paste a text for the pen to read. Paste a link, read its text in a preview, cut or correct it, then confirm. Read a pushed text again |
-| 状态, `/status` | Whether the pen is connected and its battery, whether Hermes answers, and whether the revival gateway answers on this machine | Check again |
-
-A page shows 50 rows, and the link under the table leads to the next 50. An
-export holds the whole list, or the whole search.
-
-A login sets the cookie `pen_hub_owner`. It carries 32 random bytes, and it
-is `HttpOnly` and `SameSite=Strict`. The hub keeps sessions in memory, so a
-session ends when the hub stops, after twelve hours without a request, or at
-**退出**. A wrong passphrase runs the same scrypt as a right one and gets the
-login page again. Ten wrong passphrases within a minute from one address
-shut that address out for a minute.
-
-The text of a link keeps what the page shows, in its order. The menus around
-an article come with the article, so cut them in the preview before you
-confirm. A preview holds the first 2000 characters of a page.
-
-## Settings
-
-Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
-
-| Field | Default | What it is |
-| --- | --- | --- |
-| `bind_host` | `0.0.0.0` | Where the pen and the HTTP door listen |
-| `tcp_port` | `8766` | The pen's TCP port |
-| `discovery_udp_port` | `8767` | The pen's UDP discovery port |
-| `http_port` | `8788` | The API door |
-| `hermes_base_url` | `http://127.0.0.1:8642/v1` | Hermes' OpenAI-format API |
-| `hermes_api_key` | (empty) | Hermes' bearer token |
-| `hermes_model` | (empty) | The model name Hermes is asked for |
-| `hermes_session_id` | `pen-hub:main` | Sent as `X-Hermes-Session-Id` on every chat request, so that Hermes holds one conversation for the hub. Empty sends no header |
-| `fallback_base_url` | (empty) | Base URL of an Anthropic-Messages endpoint used when Hermes fails, returns nothing, or stalls past `fallback_after_s`. Requests go to `{fallback_base_url}/v1/messages`. Both `fallback_base_url` and `fallback_api_key` must be set to enable the fallback |
-| `fallback_api_key` | (empty) | Value sent in `x-api-key` to the fallback endpoint. While empty, only Hermes is asked |
-| `fallback_model` | `glm-4.5-air` | Model name sent to the fallback endpoint |
-| `fallback_after_s` | `12.0` | Seconds to wait on Hermes before failing over to the fallback when fallback is enabled. Capped at `turn_budget_s` for chat and 问百科, and at `translate_timeout_s` for 对话翻译 |
-| `turn_budget_s` | `28.0` | The one number that bounds a turn, from the question reaching the hub to the answer or the failure sentence leaving it. 28 keeps a turn under the 30 seconds a child waits (brief R3). The revival gateway's 问百科 waits the same number for Hermes |
-| `answer_prompt` | (the text in `config.py`) | The first message of every Hermes request: who is holding the pen, how short to answer (`{max_chars}` is replaced with `answer_max_chars`), and that the model never controls a device in the home |
-| `answer_max_chars` | `200` | The most an answer may run to, after Markdown and emoji are removed. A longer answer is cut after a sentence ender, and the same number fills `{max_chars}` in `answer_prompt` |
-| `code_input_route` | `memo` | What a VOL+ push-to-talk does: `memo` or `agent` |
-| `memos_path` | `data/memos.jsonl` | Where memos are appended |
-| `lookups_path` | `data/lookups.jsonl` | Where lookups are appended |
-| `readaloud_path` | `data/readaloud.jsonl` | Where pushed read-alouds are appended |
-| `api_token` | (empty) | When set, `/api/*` requires it |
-| `revival_http_port` | `80` | The port the stock app's `tr.teemo.cn` and `test01.iot.sogou.com` come to, once `/etc/hosts` on the pen points them at this machine |
-| `revival_https_port` | `443` | The same for `api.zhiyin.sogou.com` |
-| `revival_companion_http_port` | `8780` | The gateway's second HTTP port. `/health` answers there too |
-| `revival_companion_https_port` | `8783` | The gateway's second HTTPS port |
-| `translate_timeout_s` | `15.0` | How long 对话翻译 waits for Hermes. Hermes needed 4.1 s for one translation |
-| `whisper_model` | `base` | The faster-whisper model for the stock app's languages outside SenseVoice. A name is downloaded once from Hugging Face. A directory is read as it is |
-| `ffmpeg_path` | `ffmpeg` | The program that turns what `say` read into MP3. A name is looked up on PATH |
-| `revival_certs_dir` | `data/revival-certs` | The gateway's certificate set. A relative path resolves against the working directory |
-| `revival_fail_texts` | four sentences | What the pen says when Hermes fails, by language code. 问百科 reads `zh`. 对话翻译 reads the target language, and `en` when it has no entry. Give it as JSON |
-| `asr_model_dir` | `models/sensevoice` | Directory with `model.int8.onnx` and `tokens.txt`; a relative path resolves against the working directory. The revival gateway hears zh, en, ja, ko and yue with it too |
-| `owner_password_hash` | (empty) | The hash of the owner's passphrase, as `python -m pen_hub.owner_hash` prints it. While it is empty, the owner's backend stays shut |
-| `gateway_test_url` | `http://127.0.0.1/tr/wifi/test.do` | The revival gateway's test address. The 状态 page reads 运行中 when it answers 204, and 未运行 when nothing answers |
-| `asr_num_threads` | `2` | ONNX threads per decode; a hub decodes one clip at a time |
-| `asr_language` | `auto` | SenseVoice language hint; `zh` forces Chinese |
-| `capture_wait_s` | `30` | How long the helper's request for a photo to take is held open before it is answered that none is wanted |
-| `capture_timeout_s` | `12` | How long the hub waits for the photo once the screen asked, before the pen says 没有拍清楚，请再拍一次 |
-| `capture_max_chars` | `140` | The most of what the camera read that the pen says aloud. 140 is where the pen cuts speech by itself |
-
-## One system on the pen: the castle inside the stock app
-
-`pen-unified/` does away with the mode switch. The factory app `/oem/bin/dicpen`
-is started with `libqthook.so` preloaded. The hook answers the app's one
-`QQmlApplicationEngine::load(QUrl)` with `CastleRoot.qml`, which is the stock
-`main.qml` with its imports by absolute `qrc:` URL and the castle as the first
-page of the stock page stack. Nothing of the factory app changes on disk, and
-without the two environment variables the app runs as it always did.
-
-The hook also serves `127.0.0.1:18791` for our pages: `POST /<verb>` runs
-`pen_cmd.sh <verb>` off the Qt thread and answers its output as JSON. A request
-body (a question, or a WAV from the pen's microphone) is written to a file first,
-so no child's words pass through a shell.
-
-**The home is a gilded object on four pages** (the owner's choice, 2026-12-15). The castle of
-brick and windows gave way to antique gold on midnight blue: a double rule with a scroll at each
-corner, cards of dark glass in a double rule, a beaded medallion with the function's sigil in gold,
-and the name baked in gold, and nothing else on a card. There are four pages, three or four cards
-on each, so that no name comes near a rule: 学习 (查词典, 对话翻译, 识图朗读), 说与听 (AI 聊天, 语音速记,
-朗读, 录音), 记录与设置 (生词本, 历史记录, 设置) and 音乐 (the four plays). A drag along the cards
-turns the page, and so does a diamond of the pager at the foot; the name of the page stands at the
-left of the header. Every picture is drawn by `scripts/build_home_art.py` into `pen-ui/assets/home/`
-(`--check` says whether the PNGs are what it draws); `tools/ui_preview/render_pen.sh` draws a page
-with the pen's own Qt from its RAM. When the home first stands it plays the opening of Hedwig's
-Theme once (`pen-ui/assets/boot-chime.mp3`, made by `scripts/make_boot_chime.py`), and anything
-opened from the home silences it; at volume zero nothing is heard.
-
-**The keys come first** (the owner's word, 2026-12-15). The pen has the tip switch
-(`KEY_CAMERA`), 音量+ and 音量− (`KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`) and 电源, read by the
-factory app's `DevManager`, which turns the two volume keys into signals (`volUp`,
-`volDown`, `longVolUpPressed`, `longVolUpReleased`, `longVolDownPressed`,
-`longVolDownReleased`; its symbols in the factory binary). Measured on the pen on
-2026-12-15 with presses written to the key device: a press is a long one after 0.48 s,
-`volDown` and `volUp` are announced when a short press ends and never for a long one,
-and the volume steps down or up at that same moment. `pen-unified/VolumeKeys.qml` binds
-them for each of our pages: a volume key held down talks (press, speak, release), a tap
-steps to the next or the previous thing, and the volume the factory app stepped is put
-back at once; the factory volume slider stays away while one of our pages is shown.
-With the castle the wrapper no longer runs the upstream return-gesture watcher, which
-read a volume key held three seconds (or four taps) as "back to the old launcher": the
-pen tip still opens 查词典 on the castle, as the factory home page does. The six pages
-changed that day are brought to the rule for a child's screen (`AGENTS.md`, Product rules): words
-of 14 px or more and targets of 44 px or more, the back key's target 56 by 44 with its pill as
-the picture; `tests/test_unified.py` holds them to it. Not measured yet: a back key. The pen's key device also names `KEY_ESC`, `KEY_NEXT` and
-`KEY_PREVIOUS`, but a press of each written to it was neither logged by the factory
-app nor delivered to a page, so which key is "back", and whether there is one, is open.
-
-| Page | A volume key held down | A tap on 音量− / 音量+ |
-| --- | --- | --- |
-| AI 聊天 | talk; releasing asks | the next / the previous ready question, asked at once |
-| 对话翻译 | 音量减: speak Chinese and hear the other language; 音量加: speak the other language and hear Chinese | moves the other language on: 英语, 日语, 法语 |
-| 语音速记 | talk; releasing files it | nothing |
-| 录音笔 | starts or stops the recording | starts or stops the recording |
-| 识图朗读 | takes the photo | takes the photo |
-| 朗读 | reads the next / the previous text | the next / the previous text |
-
-**On the pen since 2026-12-15, 17:52 to 17:59** (measured in the real app first, `docs/verification.md`,
-"The three units in the real app"): four narrow batches beside the other sessions' ones, since a whole
-`unified-1` from this branch would put their pages back: `hook-1` (the hook's sockets close on exec, so
-no helper keeps its port when the app is restarted), `keys-1` (the key component, the six pages to the
-rule and the capture helper), `translate-1` (our 对话翻译 page, its helpers and the home that opens
-the tile) and `ask-1` (the ask helper tries a passing refusal from GLM once more), each with `tools/pen_batch.sh check`, its backup under `pen-hub-bak/` and `rollback`; and the
-wrapper without the upstream `--watch-return` watcher (a volume key held three seconds meant "back to
-the old launcher", and a long question holds one; the backups are in `pen-hub-bak/wrapper-1/`).
-`tools/pen_restart.sh` restarts the app through its wrapper: one started by hand stops on a page
-push and leaves the screen unable to wake (`AGENTS.md`).
-
-| Tile | What happens |
-| --- | --- |
-| 查词典, 生词本, 历史记录, 设置 | `PenSettings.pageStack.pushPage(...)`: the stock page opens on the same stack, and its back button returns to the castle. No second process |
-| 对话翻译 | `TranslatePage.qml`, our own page (the factory one asks the home gateway, so away from home it only says there is no network). Hold 音量减 and speak Chinese, or 音量加 and speak the other language (英语, 日语, 法语; a tap on a key moves it on); the pen shows and says it in the other language. At home `translate_once.sh` sends the WAV to `POST /api/pen/voice-translate`; away from home the plan's recogniser hears Chinese and English, GLM interprets with the gateway's interpreter prompt (measured from the Mac on 2026-12-15: six pairs in 0.8 to 1.1 s), and the plan's voice says it in the other language. Japanese or French speech is heard at home only |
-| 识图朗读 | `CapturePage.qml`. Press a volume key (or the button): `capture_once.sh` turns the lamp on, lets the camera's exposure settle (the first eleven frames of a stream are dark; it keeps the twenty-first) and keeps the shot in `/tmp/vibewand-capture-once/last.jpg`, which the page shows. At home the frame goes to `POST /api/pen/read-photo` (Vision on the server). Away from home, with `cloud.env` on the pen, the same shot goes to GLM's vision model. What went wrong is said and shown by its cause: `camera_failed` (no frame), `too_dark` (the lamp lights nothing), `empty` (no text in the shot: 没看到字，笔尖贴住字再拍一次), `hub_down`, `offline` |
-| AI 聊天 | `ChatPage.qml`. Hold the button and talk: `arecord` on the pen, the WAV to `POST /api/pen/voice-ask` at home. Away from home the WAV is heard by the Ark Agent Plan's recogniser (`arkasr.so`) and the words go to `ask_once.sh`: GLM with a `web_search` tool on Tencent WSA SearchPro, used only when the model asks. Four ready questions work on any network |
-| 语音速记 | `MemoPage.qml`. Hold and talk. The pen saves an MP3 in the recorder library. 传到手机 opens the same LAN download page. The home hub transcribes through `POST /api/pen/voice-memo` and queued memos are retried when the page opens. |
-| 朗读 | `ReadaloudPage.qml`. The texts pushed on the owner's 推送朗读 page, newest first; a tap reads one whole on the pen. Needs the home hub |
-| 录音 (the first card of the home's second page) | `RecorderPage.qml`. Tap once to start, talk, tap again to stop. An MP3 on the pen, with the page's address for a phone under 传到手机. See the recorder section below |
-| 音色 (a cell of the factory 设置 page, above 声音) | `VoicesPage.qml`, opened from the cell that `SettingsVoiceRow.qml` puts into the factory's grid when that page is shown. The ten voices of `voices.json` (the plan's 2.0 model), four on a page and three pages like the home's: a drag turns the page and the pager at the foot says how many there are. A tap makes a voice the pen's and plays a sample of it, by the plan's voice alone (asked once more when a connection stalls), and the last one tapped is the one every Chinese answer, reading and translation is spoken in. A tap on a volume key steps through them |
-
-What the pen says comes through `speak_once.sh`. For Chinese it asks the plan
-for the voice saved in `/userdata/vibewand/voice.json` (`voices_once.sh
-voices-pick` writes it; nothing chosen is the default of `voices.json`, 高冷女声 until the owner picks). With `ARK_PLAN_API_KEY` in
-`cloud.env` the text goes in one request to the plan's voice
-(`doubao-seed-tts-2.0`, bare PCM over HTTPS) and is played as it arrives:
-measured on the pen on 2026-12-15, a 65-character text starts at 1.5 s and a
-182-character one at 1.3 s, and 13.4 s of sound takes 14.6 s. Without the plan
-(cannot be reached, or it says no) the pen's own offline voice says it, sentence
-by sentence, cut by `sqlite3` because the pen's sed, cut and awk count bytes and
-cut Chinese text inside a character: 65 characters take 16 s. `stop_speech.sh`
-silences the pen (`POST /stop-tts`): the player, the offline voice, the script
-that feeds them and a request still on its way.
-
-Keys stay off the repository: `pen-unified/push_cloud_env.sh` writes
-`/userdata/vibewand/cloud.env` (mode 600) from `.audit/203/glm-direct.env`,
-`.audit/203/wsa-search.env` and `.audit/203/ark-plan.env`. The plan carries
-speech only; its text models may not be called through an API, so the brain
-away from home stays GLM (whose key went over its weekly allowance on
-2026-12-15 until 10:50), and at home the hub's own recogniser hears the pen
-first.
-
-The hub's side for these pages: `POST /api/pen/read-photo` (one NV12 frame, the
-text read in it), `POST /api/pen/transcribe` (one WAV, the text heard),
-`POST /api/pen/ask` (`{"text": "the question"}`, answered by Hermes first and
-the fallback after, with the conversation kept), `POST /api/pen/voice-ask` (a WAV, heard then answered) and `POST /api/pen/voice-memo` (a WAV, filed).
-The translation page's two are `POST /api/pen/translate` (`{"text", "source", "target"}`)
-and `POST /api/pen/voice-translate` (a WAV with `?source=&target=`), both answered by
-the interpreter the factory page gets through the gateway.
-
-- Build the hook on a Mac: `pen-unified/build.sh`, and the ear with
-  `pen-unified/build_arkasr.sh` (Apple clang with `--target=aarch64-linux-gnu`
-  and no headers, linked by rust-lld). The committed `libqthook.so` and
-  `arkasr.so` are those builds, and a test rebuilds each and compares.
-- Put it on the pen: `tools/pen_batch.sh check unified-1`, then `apply`. The
-  batch also replaces the wrapper, which then boots into the stock app with the
-  hook, and falls back to the wand launcher whenever
-  `/userdata/vibewand/unified/libqthook.so` or `CastleRoot.qml` is missing.
-  The hardware gestures still open the wand launcher.
-- Take it off: `tools/pen_batch.sh rollback unified-1`.
-
-Measured on the real pen on 2026-12-14, from RAM and then from flash: `docs/verification.md`.
-
-## The recorder: the recordings off the pen
-
-录音 is the first card of the home's second page (a drag or the pager turns
-the page) and opens `RecorderPage.qml`. Tap once to start, talk, tap again to stop. The sound is an MP3 on the pen (16 kHz mono,
-32 kbps, about 4 KB a second) in `/userdata/vibewand/recordings/`, one line per
-recording in its `index.tsv`. Leaving the page does not end a recording.
-Nothing else is on the pen for it yet: no transcript, no summary.
-
-Two roads bring the recordings back. Both serve the same page
-(`src/pen_hub/share/index.html`) and answer the same API
-(`docs/research/recorder.md`, section 4):
-
-- **Over the cable.** The USB port of this pen carries adb only, and one
-  transfer over about 50 KB wedges its adbd. `uv run python -m
-  pen_hub.recorder_usb` serves `http://127.0.0.1:8792/` on the computer and
-  reads each file in blocks of 32 KB, one `dd` and one pull a block: 614 to
-  632 KB/s, measured on 2026-12-14. `--serial`, `--adb` and `--port` choose the
-  pen, the adb binary and the port.
-- **Over the pen's Wi-Fi.** Under 传到手机 the pen shows a QR code and an address such as
-  `192.168.179.137/482913/`. A phone on the same Wi-Fi, its own hotspot or the
-  home network, opens it in its browser and plays, downloads or deletes.
-  Behind it is `sharehttpd`, a static aarch64 program of 16 KB that binds the
-  pen's address, serves only under its eight-digit token, and stops by itself
-  after fifteen quiet minutes.
-
-The pen has one microphone: while it records, AI 聊天 and 语音速记 cannot
-hear, and they no longer end a recording.
-
-Both go on the pen with the castle. `tools/pen_batch.sh check unified-1`
-records three seconds from RAM and asks the server from RAM before anything
-reaches flash, then `apply` writes it. Bluetooth was weighed and left out: the
-pen's controller is BR/EDR only on a 1.5 Mbaud UART, and an iPhone cannot use
-it for files (`docs/research/recorder.md`, section 6).
-
-The trunk's `unified-1` has carried these files since `b0dbf43` (2026-12-15).
-`recorder-2` is for a pen that still holds another session's older `unified-1`:
-the five files that are the recorder's own and nothing else
-(`tools/pen_batch.sh check recorder-2`, then `apply`).
-
-## The music plays: the engine and the music room
-
-Four plays of the FoloToy “AI Passport” community, re-implemented for the pen
-with original names and art: a tuner, a city radio, a voice changer and the
-OCTAVE music toolbox. `docs/research/plays/` holds a design for each, the
-station directory, and `contract.md`, which fixes what they share. The castle
-home has two pages: the first holds the castle's nine tiles, the second five
-cards, the recorder first and then the four plays, each opened as a page on
-the same stack. A drag along the tiles turns the page, and so does the pager
-at the top (back, two dots, forward). Nothing on the home is smaller than a
-tile of the first page (`AGENTS.md`, Product rules); a picture of either page
-comes from the pen's own Qt with `tools/pen_home_shot.sh`, and on a pen that
-carries other sessions' files the home travels alone as batch `home-1`.
-
-`pen-unified/pentools/` is their engine: one program, built for the pen like
-the hook is (Apple clang with no target headers, rust-lld, `-Oz`, stripped, 43.5
-KB) and carrying its own arithmetic, system calls and entry point, so it needs
-nothing that is on the pen only by chance. It is a set of Unix filters that the
-shell helpers wire into pipelines:
-
-| Command | What it does |
-| --- | --- |
-| `pitch` | The pitch of the microphone (YIN, refined by the phase the first harmonic advances: within three cents from E2 to E6), 50 frames a second, into a state file the page polls |
-| `analyz hold` | A held note: how far from its note, how much it wobbles, how far it drifts, its vibrato, a score out of 100 once it has lasted two seconds |
-| `analyz range` | The lowest and highest note sung, with the voice type |
-| `scope` | Level in dB, 32 bands, chroma and the key it suggests, the centroid, onsets, eight seconds of history: what the scope page draws |
-| `synth tone`, `chord`, `scale`, `seq` | Sound: every timbre a table of harmonics (sine, organ, string, piano, pluck, guitar, tanpura, wood), in tune and as loud as each other; `seq` takes its events as JSON |
-| `synth metro`, `synth drone` | The metronome with the seven time signatures, and a drone; both follow a control file, are paced to the speaker and fade out on stop or SIGTERM |
-| `fx`, `level`, `info` | The voice changer's thirteen voices, and two readings of a recording while it is being made |
-| `ts` | A transport stream in, bare AAC frames out: the pen's GStreamer 1.14 cannot demux the clock-less streams of the national and the Beijing stations; what is not a transport stream passes through |
-
-On this Mac nothing of the engine runs for the pen's processor, so
-`tests/test_pentools.py` builds the same sources as a program of the Mac and
-feeds it tones, a voice, silence, noise and a transport stream (86 checks).
-The batch's pre-flight (`tools/pen_batch.sh check music-1`) runs the engine and
-every play's helper on the pen from its RAM before a byte reaches flash.
-
-Measured on the Mac, 2026-12-15: a steady tone scores 100, a tone with a 5, 6.5
-or 7 Hz vibrato 99 with the vibrato reported and not counted, a slide of 30
-cents over four seconds 49.
-
-On the pen (2026-12-15, from RAM): the engine starts, hears its own A2, changes
-a voice, and the pen's player and microphone take its bytes; the tuner's meter
-writes frames 0.36 s after its start; the voice changer records the speaker
-while it sounds; OCTAVE's metronome beats and its settings stay; the radio plays
-中国之声 in 1.9 s and 动感101 in 2.0 s. The pen's microphone is one device: a
-second recorder is refused until the first is gone. The batch is on the pen's
-flash since 2026-12-15 07:50: through the hook every verb answers and
-`GET /state` reads in under 3 ms at the 95th percentile at 12 Hz. The seventeen
-pages were rendered off screen by the pen's own Qt 5.9.4
-(`docs/evidence/2026-12-15T0810-music-*.png`); hands first used them on
-2026-12-15 at about 10:51 (the pen's log, read by another session), and what the
-hands thought is not on record. `docs/verification.md` ("The music plays") holds
-the numbers.
-
-The plays are in the trunk's `unified-1` since 2026-12-15. `music-1` is for a pen
-that still holds another session's older `unified-1`: the files that are the
-music room's own, and the three where it added its entry (`tools/pen_batch.sh
-check music-1`, then `apply`); its rollback puts those three back and takes the
-music room away.
-
-## The pen's function list
-
-The home screen is a QML file on the pen (`docs/research/wand-protocol.md`,
-section 11). It reaches the hub through one action, `switch_conversation
-{id, title}`, which the pen daemon forwards verbatim. The hub answers with
-the `state` that puts a page on the screen, or with the speech that reads
-one entry.
-
-| Id the pen sends | What the hub does |
-| --- | --- |
-| `launcher:read`, `launcher:words:<page>`, `launcher:history:<page>` | Sends one `state`. `conversation_title` is 朗读, 生词本 or 历史记录. `focus` is one line of guidance. `conversations` holds the page's four rows. `last_text` reads `第 a/b 页`, or `还没有记录` when the list is empty. |
-| `read:<id>`, `word:<id>`, `history:<id>` | Reads that entry on the pen, after a `state` that says 正在朗读. A word is read for its meaning, or as the word when it has none. While a push-to-talk turn is in flight, the pen gets the busy sentence instead. |
-| `launcher:capture` | 识图朗读. Sends a `state` that says 正在看，请拿稳 and queues a photo for the pen's helper. When the photo comes and has a line in it, the pen reads the line and a `state` shows it under 我读到的是. Otherwise the pen says 没有拍清楚，请再拍一次 and the `state` says 没有看清，再拍一次. Asked for while a turn is in flight, the pen gets the busy sentence instead. |
-
-A list named without a page is its first page. A page past the last one
-shows the last one. Any other id is ignored. A row of `conversations` is
-`{"id", "title", "sub"}`. `title` is at most 16 characters and `sub` at most
-28, because the screen is 320×170. Send the row's `id` back to have it read.
-
-## Start the revival gateway
-
-The gateway answers the cloud that Sogou switched off, so the stock app's
-问百科 and 对话翻译 work again. It is upstream's `sogou_revival_server.py`
-(vendor/sogou-revival, never edited) with our changes bound in at import by
-`src/pen_hub/revival.py`. Each rebinding there names the upstream function and
-the lines it replaces.
-
-```sh
-uv run python -m pen_hub.revival
-```
-
-It listens on 80, 443, 8780 and 8783 and prints one line:
-
-```
-[SogouRevival] Listening on HTTP=[8780, 80] HTTPS/WSS=[8783, 443] (host=0.0.0.0)
-```
-
-`curl http://127.0.0.1:8780/health` shows the recogniser it loaded and the
-ports it bound. Ctrl-C or SIGTERM stops it with exit 0.
-
-- **问百科** goes to Hermes with `answer_prompt`, and the reply is cut to
-  `answer_max_chars`. When Hermes fails or takes longer than `turn_budget_s`,
-  the pen gets one sentence from `revival_fail_texts` and reads it.
-- **对话翻译** goes to Hermes with an interpreter prompt for the two languages
-  the pen sent. When Hermes fails, the pen hears the failure sentence in the
-  target language.
-- **Speech** comes from edge-tts in a woman's voice. When that is unreachable,
-  macOS `say` reads it in Tingting, Samantha, Kyoko or Amélie, if the Mac has
-  the voice. The last resort is a tone.
-- **Speech recognition** uses SenseVoice for zh, en, ja, ko and yue. The stock
-  app's other languages go to faster-whisper. The first of them downloads the
-  model from Hugging Face. From this network that took 346 s for the 75 MB
-  `tiny` model.
-
-Hermes is found through the same three settings as the hub: `hermes_base_url`,
-`hermes_api_key` and `hermes_model`. When `fallback_base_url` and
-`fallback_api_key` are both set, both 问百科 and 对话翻译 fail over to that
-Anthropic-Messages endpoint when Hermes fails or stalls past `fallback_after_s`.
-
-### Make the certificate set
-
-```sh
-uv run python -m pen_hub.revival --make-certs   # once, into data/revival-certs
-```
-
-Copy that directory to the server before its first start. Later the pen takes `revival_root_ca.pem` and the two `<hash>.0` files from it, because it must trust the one root CA that signed the server's certificate.
-
-## Drive a hub the way the pen does
-
-```sh
-uv run python -m sim.fake_hermes --port 8642 --answer "现在是中午十二点。"
-uv run python -m sim.pen_sim --discover --say "现在几点"
-```
-
-The simulated pen prints what a person at the pen would hear, and any line the
-hub sent that falls outside the contract.
-
-## Layout
-
-| Path | What it is |
-| --- | --- |
-| `src/pen_hub/contracts/wand.py` | The wire contract, each shape citing the pen-daemon line it came from |
-| `src/pen_hub/ports.py` | What the hub needs from the outside: speech-to-text, an agent, a memo store |
-| `src/pen_hub/wav.py` | The WAV gate: the chunk table the pen's writer pads, and the shape the pen records |
-| `src/pen_hub/sensevoice.py` | The speech-to-text port on SenseVoiceSmall int8 |
-| `src/pen_hub/config.py` | Settings, overridable with `PEN_HUB_<FIELD>` |
-| `src/pen_hub/fallback.py` | Anthropic-Messages fallback adapter (`AnthropicAgent`), Hermes-first wrapper (`FallbackAgent`), and `build_agent` |
-| `src/pen_hub/records.py` | The lookup log on one JSONL file, and the word book and the history read from it |
-| `src/pen_hub/exports.py` | The word book, the history and the memos as CSV and as Excel |
-| `src/pen_hub/owner.py` | The owner's lock, which is the hash of the passphrase, the sessions a login opens, and the bound on guessing |
-| `src/pen_hub/owner_hash.py` | `python -m pen_hub.owner_hash`, which prints the hash of a passphrase you type |
-| `src/pen_hub/pages.py` | The owner's backend as HTML pages, drawn with the standard library only |
-| `src/pen_hub/webtext.py` | A web page as the text a person reads, for the link an owner pushes |
-| `src/pen_hub/readaloud.py` | The pushed read-alouds on one JSONL file |
-| `src/pen_hub/launcher.py` | What the hub answers when the function list asks for a page, or for one entry to be read |
-| `src/pen_hub/camera.py` | The frame the pen's camera takes, NV12 640 by 480, and how to get its pixels |
-| `src/pen_hub/vision.py` | The photo-to-text port on macOS Vision |
-| `src/pen_hub/capture.py` | The photo the screen asked for: waited for, brought in through the door, and read out |
-| `src/pen_hub/__main__.py` | `python -m pen_hub` |
-| `src/pen_hub/revival.py` | `python -m pen_hub.revival`. Imports the vendored gateway and rebinds in it what must change |
-| `vendor/sogou-revival/` | Upstream's gateway, byte for byte. `UPSTREAM.md` holds the hashes. Never edited |
-| `scripts/fetch_sensevoice.py` | Downloads the model, verifying size and sha256 |
-| `sim/` | A simulated pen, a fake Hermes, a fake Anthropic endpoint, a fake speech-to-text, a fake edge-tts and faster-whisper. Never imported by the hub |
-| `tests/fixtures/asr/` | Three WAVs written by the pen's writer tooling, junk chunks included |
-| `tests/fixtures/camera/` | One frame of the pen's camera with a line of Chinese and English in it, zlib-compressed |
-| `tests/contracts/` | The contract against cited upstream lines |
-| `tests/sim/` | The rig proving it can pass a good host and fail a bad one |
-| `tests/e2e/` | The requirements, each as a test that can pass or fail |
-| `pen-unified/` | The single system: `qt_load_hook.c` and its build, `arkasr.c` (the plan's ear, a WebSocket recogniser client built the same way), the castle root, our four pages (`CapturePage`, `ChatPage`, `MemoPage`, `ReadaloudPage`), and the helpers the hook runs: `pen_cmd.sh`, `capture_once.sh`, `ask_once.sh`, `voice_once.sh`, `speak_once.sh`, `readaloud_once.sh` |
-| `docs/brief.md` | The requirements and how to develop against them |
-| `docs/research/` | What was read and measured: pen protocol, revival gateway, Hermes, Home Assistant |
-
-## Decisions
-
-- **Python 3.11.** The upstream firmware tools, Hermes, and the speech and
-  text-to-speech libraries the hub will use are Python. A unit that needs a
-  library adds it; so far that is sherpa-onnx and numpy for the recogniser,
-  and openpyxl for the Excel export.
-- **Speech recognition runs on the hub's CPU, in a worker thread.** SenseVoice
-  decodes a whole clip in one shot; the decode goes off the event loop the way
-  the Hermes HTTP calls do, and one adapter decodes one clip at a time.
-  Measured on the fixtures, ITN off is what transcribes the spoken words
-  exactly (ITN on appends sentence punctuation), and the language hint is
-  `auto`, so a stray English word still comes through. A 1.6 s clip decodes
-  in about 35 ms, so the brain, not the recogniser, owns turn latency.
-- **The revival gateway is vendored and never edited.** A reviewer can
-  diff `vendor/sogou-revival/` against upstream, and `tests/test_vendor.py`
-  fails when a byte moves. Our changes are bindings made at import by
-  `src/pen_hub/revival.py`.
-- **The pen is the oracle.** Contract shapes were transcribed from
-  vibe-coding-wand at commit `f41acac` with a line citation, so a change
-  upstream can be traced to the line that moved.
-- **Speech is synthesized on the pen.** The hub sends text with `tts_speak`
-  and the pen's own offline voice reads it. An answer is cleaned and cut to
-  `answer_max_chars` first. The pen truncates at 140 characters, so the hub
-  splits on sentence ends.
-- **The text in a photo is read on the hub, by macOS Vision.** Hermes reads
-  no images, and the home server is a Mac, so the hub uses the system's own
-  recogniser in Chinese and English: offline, and about a quarter of a second
-  for one frame. The pen's link carries recordings but no picture, so
-  `pen-scripts/capture_helper.sh` takes the photo on the pen and posts it to
-  the HTTP door: it asks for work in a long poll, lights the lamp, takes four
-  frames from the camera's second output and posts the last. How the camera
-  sits against the paper is not known, so a frame is read as it came and
-  turned by 90, 180 and 270 degrees, and the turn with the most confident
-  characters is kept. The level is accurate, because the fast one does not
-  read Chinese.
-- **The hub carries the conversation.** Hermes' `/v1/chat/completions` is
-  stateless, so the hub opens each request with `answer_prompt` and sends
-  the earlier turns with each question.
+| `src/pen_hub/` | 服务端：配置、WAV 闸门、SenseVoice 适配、Hermes / GLM 脑、记录与导出、家长后台页面、识图、识图长轮询、`revival` 网关绑定、录音 USB 桥 |
+| `src/pen_hub/contracts/wand.py` | 与笔固件的通信契约，每个形状都标注了上游源码行号 |
+| `pen-unified/` | 笔端统一系统：`qt_load_hook.c`、`arkasr.c`、全部 QML 页面与 helper 脚本、`pentools/` 引擎、`sharehttpd` |
+| `pen-ui/` | 首页美术素材、开机旋律及生成脚本 |
+| `pen-scripts/` | 笔上运行的脚本：查词同步、拍照 helper、`dicpen` 包装脚本等 |
+| `pen-batches/` | 校验过可直接刷笔的批次（`unified-1`、`voices-1/2/3`、`hook-1`、`keys-1` 等） |
+| `deploy/` | 203 部署（`run-service.sh` 等）与 launchd 模板 |
+| `tools/` | `pen_batch.sh`、`pen_restart.sh`、`pen_home_shot.sh`、`pen_page_shot.sh` 等笔操作工具 |
+| `sim/` | 模拟笔、假 Hermes、假 Anthropic、假识别：永远不被 hub 导入 |
+| `tests/` | `contracts/` 契约、`sim/` 测试台、`e2e/` 一条需求一条测试、真模型识别测试 |
+| `scripts/` | 模型下载、首页美术与开机旋律生成脚本 |
+| `vendor/` | 逐字节保留的上游 `sogou-revival`（`UPSTREAM.md` 记哈希，永不编辑） |
+| `docs/` | `brief.md` 需求与上线判据、`research/` 一手调研、`verification.md` 实测证据、`images/` README 插图、`reference.md` 运维手册 |
+| `models/` | SenseVoice 模型目录（不入库，按需下载） |
+
+---
+
+## 开发与验证
+
+- **需求即测试**：`docs/brief.md` 的 R1–R10 与 RA1–RA4 每一条都有对应的 `tests/e2e/` 测试；`sim/` 和 `tests/e2e/` 是需求，**不能为了通过而改它们**。
+- **契约来自真机**：`src/pen_hub/contracts/wand.py` 的每个形状都抄自 vibe-coding-wand 的对应行号（`f41acac`），上游变了才跟着改。
+- **三条硬纪律**：
+  1. 往笔上写任何文件前，先看笔上现状（`/userdata/vibewand/unified/` 与最新备份目录），确认没有别的会话在驱动它；每批都留备份并准备好一条命令的回滚。
+  2. 大文件走 Wi-Fi，不走 USB adb。
+  3. 密钥只进环境变量和受控的 env 文件。
+- **证据**：每条「完成」都以真笔或真服务器上的结果为准，带时间记入 [`docs/verification.md`](docs/verification.md)，原始输出 / 截图 / 录像时间点在 `docs/evidence/`。这也是判断 R1–R10 到底做到哪一步的唯一依据。
+
+---
+
+## 已知边界
+
+- **R1–R10 未全部人工验收**：软件链路和单元 / 端到端测试在跑，但「孩子真笔扫 5 个词录像」「20 条问答记录」「识图朗读一整行的时间」等人工证据仍有缺口，见 [`docs/verification.md`](docs/verification.md)。
+- **出门在外的依赖**：GLM key 有每周上限，用尽时出门在外能识别、能读答案，但暂时没有新答案；火山计划只提供语音。
+- **USB 不能传大文件**：一次超过约 50 KB 会卡死 adbd，必须重插；一切文件与固件更新走 Wi-Fi / HTTPS。
+- **UDP 发现不可靠**：家庭路由器上会超时，笔靠 `config.json` 的 `host_ips` 直连 203。
+- **只有一个麦克风**：录音时聊天和速记不能听；录音结束不会被打断。
+- **「返回键」未定**：笔尖仍能打开查词典；设备里的 `KEY_ESC` / `KEY_NEXT` / `KEY_PREVIOUS` 写事件送不到页面，没有确认的物理返回键。
+- **原厂资源仅限自用**：从出厂固件里提取的图标、页面资源归搜狗所有，本项目仅用于自有设备的研究与个人使用。
+- **暂停中 / 未上笔的实验**：把笔自己变成热点（`poteto/hotspot` 分支）已写代码但尚未在笔上运行。
+
+---
+
+## 致谢与参考
+
+- [DocWorkBox/vibe-coding-wand](https://github.com/DocWorkBox/vibe-coding-wand)：TR205 双系统固件、协议文档与 HUD 基础；本项目的 `pen-daemon` / 包装脚本沿用其思路与部分脚本。
+- [sogou-revival](https://github.com/DocWorkBox/vibe-coding-wand/tree/main/sogou-revival)：对搜狗停服协议的逆向与本地复活网关，本项目逐字节引入并只在导入时重绑定。
+- [Hermes](https://hermesagent.com/docs/user-guide/features/api-server)：家庭 agent API，负责主要回答。
+- FoloToy "AI Passport" 社区的四款音乐玩法：本项目按原创名字与美术重写实现。
+- 火山 Agent Plan、智谱 GLM、腾讯元宝 WSA：出门在外与兜底链路的外部模型。
+- 需求、取舍与决定全部记录在 [`docs/brief.md`](docs/brief.md) 与 [`docs/research/`](docs/research/)。
