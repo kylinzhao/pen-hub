@@ -7,7 +7,9 @@ The checkout's models/ is linked in, because the recogniser finds it by the
 same kind of relative path.
 """
 
+import shutil
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
@@ -55,3 +57,22 @@ def pentools_host(tmp_path_factory) -> str:
         check=True,
     )
     return str(out)
+
+
+@pytest.fixture(scope="session")
+def flock_cmd(tmp_path_factory) -> str:
+    if installed := shutil.which("flock"):
+        return installed
+    path = tmp_path_factory.mktemp("flock") / "flock"
+    path.write_text(
+        f"#!{sys.executable}\n"
+        "import fcntl, sys\n"
+        "try:\n"
+        "    mode = fcntl.LOCK_EX | (fcntl.LOCK_NB if '-n' in sys.argv else 0)\n"
+        "    fcntl.flock(int(sys.argv[-1]), mode)\n"
+        "except BlockingIOError:\n"
+        "    sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    path.chmod(0o755)
+    return str(path)

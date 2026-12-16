@@ -31,9 +31,15 @@ class JsonlMemoStore:
         """Read the lines already on disk. Safe to call more than once."""
         self._ensure_loaded()
 
-    async def add(self, text: str, *, source: str) -> Memo:
+    async def add(self, text: str, *, source: str, key: str | None = None) -> Memo:
         self._ensure_loaded()
-        memo = Memo(id=uuid4().hex, text=text, source=source, created_at=datetime.now(UTC))
+        if key:
+            # The pen files a memo under its recording's id, so one it kept while
+            # it was away is filed once, however many times it is sent.
+            for memo in reversed(self._memos):
+                if memo.id == key:
+                    return memo
+        memo = Memo(id=key or uuid4().hex, text=text, source=source, created_at=datetime.now(UTC))
         line = json.dumps(_memo_line(memo), ensure_ascii=False)
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._path.open("a", encoding="utf-8") as file:

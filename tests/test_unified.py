@@ -906,9 +906,10 @@ def test_the_music_room_is_a_batch_of_its_own_with_the_castle_before_it_as_its_b
 
     shared = {"CastleHome.qml", "pen_cmd.sh", "libqthook.so"}
     system_files = {line.split("|")[0].strip() for line in lines(system)}
-    expected = [
-        line for line in lines(one) if line.split("|")[0].strip() not in system_files | shared
-    ] + [line for line in lines(one) if line.split("|")[0].strip() in shared]
+    other_files = system_files | shared | {"memo_once.sh", "ShareQr.js", "ShareQrPanel.qml"}
+    expected = [line for line in lines(one) if line.split("|")[0].strip() not in other_files] + [
+        line for line in lines(one) if line.split("|")[0].strip() in shared
+    ]
     music_files = {line.split("|")[0].strip() for line in lines(music)}
     assert sorted(lines(music)) == sorted(expected)
     assert not (music_files - shared) & system_files
@@ -1066,7 +1067,7 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
     for kept in [
         "arecord -q -D default -f S16_LE -r 16000 -c 1 -d 12",
         "api/pen/voice-ask",
-        "api/pen/voice-memo",
+        'exec "$UNIFIED/memo_once.sh" keep',
         "/healthz",
         '"asr_unavailable"',
         '"no_speech"',

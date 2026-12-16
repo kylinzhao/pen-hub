@@ -8,6 +8,7 @@ share-index.html | /userdata/vibewand/unified/share-index.html | 644
 ask_once.sh | /userdata/vibewand/unified/ask_once.sh | 755
 capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755
 hear_once.sh | /userdata/vibewand/unified/hear_once.sh | 755
+memo_once.sh | /userdata/vibewand/unified/memo_once.sh | 755
 octave_once.sh | /userdata/vibewand/unified/octave_once.sh | 755
 pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
 radio_geoip.sh | /userdata/vibewand/unified/radio_geoip.sh | 755
@@ -47,11 +48,13 @@ RadioCityPage.qml | /userdata/vibewand/unified/RadioCityPage.qml | 644
 RadioPage.qml | /userdata/vibewand/unified/RadioPage.qml | 644
 ReadaloudPage.qml | /userdata/vibewand/unified/ReadaloudPage.qml | 644
 RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
+ShareQrPanel.qml | /userdata/vibewand/unified/ShareQrPanel.qml | 644
 TranslatePage.qml | /userdata/vibewand/unified/TranslatePage.qml | 644
 TunerPage.qml | /userdata/vibewand/unified/TunerPage.qml | 644
 VoiceFxPage.qml | /userdata/vibewand/unified/VoiceFxPage.qml | 644
 VolumeKeys.qml | /userdata/vibewand/unified/VolumeKeys.qml | 644
 PenKit.js | /userdata/vibewand/unified/PenKit.js | 644
+ShareQr.js | /userdata/vibewand/unified/ShareQr.js | 644
 SpellLook.js | /userdata/vibewand/unified/SpellLook.js | 644
 VolumeKeys.js | /userdata/vibewand/unified/VolumeKeys.js | 644
 radio-stations.json | /userdata/vibewand/unified/radio-stations.json | 644

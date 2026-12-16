@@ -5,6 +5,16 @@ Every entry below carries its time on the dev Mac's clock (CST), what was measur
 that reproduces it. An entry exists only after the check ran. Evidence files are in `docs/evidence/`, named
 with the time they were taken.
 
+## R6 offline memo update, 2026-12-16
+
+- `TRANSPORT=usb tools/pen_batch.sh check memos-1` passed on the TR205. With an empty hub configuration, the staged helper saved a synthesized 16 kHz WAV as an MP3. The staged share server listed the memo and its downloaded bytes matched the file on the pen.
+- At 15:53:28 CST, `TRANSPORT=usb tools/pen_batch.sh apply memos-1` installed and verified six files. The running app answered `POST http://127.0.0.1:18791/rec-memo-state` with `ok: true`. A second probe used the installed helpers, the pen's `wlan0` address and an isolated directory in RAM. The page, listing and byte-identical MP3 download all passed.
+- Still pending for R6: record by hand, reboot, download from a second device on the same Wi-Fi, and reopen the memo page while connected to 203 to check all three transcriptions and their export.
+
+## Recording and memo QR sharing, 2026-12-16 16:19 CST
+
+`TRANSPORT=usb tools/pen_batch.sh apply share-qr-1` verified all four installed files. The pen rendered the installed QR panel using an address issued by `rec-share-on`. macOS Vision decoded the same address, and an HTTP request to it on the pen returned the recordings page. Physical phone-camera scanning remains to be checked.
+
 ## State at 2026-12-15 06:15
 
 | # | Requirement | State | What holds now / what is still needed by hand |

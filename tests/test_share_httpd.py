@@ -381,7 +381,7 @@ def test_delete_removes_the_file_and_the_line_and_leaves_the_rest(server):
 
     assert (status, json.loads(body)) == (200, {"ok": True, "id": "b"})
     assert lines(server.recordings) == [before[0], before[2]]
-    assert sorted(os.listdir(server.recordings)) == ["a.mp3", "c.mp3", "index.tsv"]
+    assert sorted(os.listdir(server.recordings)) == ["a.mp3", "c.mp3", "index.lock", "index.tsv"]
     assert server.ask("GET", "api/file/b")[0] == 404
     listed = json.loads(server.ask("GET", "api/list")[2])["recordings"]
     assert [row["id"] for row in listed] == ["c", "a"]

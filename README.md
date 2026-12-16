@@ -336,7 +336,7 @@ push and leaves the screen unable to wake (`AGENTS.md`).
 | 对话翻译 | `TranslatePage.qml`, our own page (the factory one asks the home gateway, so away from home it only says there is no network). Hold 音量减 and speak Chinese, or 音量加 and speak the other language (英语, 日语, 法语; a tap on a key moves it on); the pen shows and says it in the other language. At home `translate_once.sh` sends the WAV to `POST /api/pen/voice-translate`; away from home the plan's recogniser hears Chinese and English, GLM interprets with the gateway's interpreter prompt (measured from the Mac on 2026-12-15: six pairs in 0.8 to 1.1 s), and the plan's voice says it in the other language. Japanese or French speech is heard at home only |
 | 识图朗读 | `CapturePage.qml`. Press a volume key (or the button): `capture_once.sh` turns the lamp on, lets the camera's exposure settle (the first eleven frames of a stream are dark; it keeps the twenty-first) and keeps the shot in `/tmp/vibewand-capture-once/last.jpg`, which the page shows. At home the frame goes to `POST /api/pen/read-photo` (Vision on the server). Away from home, with `cloud.env` on the pen, the same shot goes to GLM's vision model. What went wrong is said and shown by its cause: `camera_failed` (no frame), `too_dark` (the lamp lights nothing), `empty` (no text in the shot: 没看到字，笔尖贴住字再拍一次), `hub_down`, `offline` |
 | AI 聊天 | `ChatPage.qml`. Hold the button and talk: `arecord` on the pen, the WAV to `POST /api/pen/voice-ask` at home. Away from home the WAV is heard by the Ark Agent Plan's recogniser (`arkasr.so`) and the words go to `ask_once.sh`: GLM with a `web_search` tool on Tencent WSA SearchPro, used only when the model asks. Four ready questions work on any network |
-| 语音速记 | `MemoPage.qml`. Hold and talk; the WAV goes to `POST /api/pen/voice-memo` and is filed. Needs the home hub |
+| 语音速记 | `MemoPage.qml`. Hold and talk. The pen saves an MP3 in the recorder library. 传到手机 opens the same LAN download page. The home hub transcribes through `POST /api/pen/voice-memo` and queued memos are retried when the page opens. |
 | 朗读 | `ReadaloudPage.qml`. The texts pushed on the owner's 推送朗读 page, newest first; a tap reads one whole on the pen. Needs the home hub |
 | 录音 (the first card of the home's second page) | `RecorderPage.qml`. Tap once to start, talk, tap again to stop. An MP3 on the pen, with the page's address for a phone under 传到手机. See the recorder section below |
 
@@ -398,7 +398,7 @@ Two roads bring the recordings back. Both serve the same page
   reads each file in blocks of 32 KB, one `dd` and one pull a block: 614 to
   632 KB/s, measured on 2026-12-14. `--serial`, `--adb` and `--port` choose the
   pen, the adb binary and the port.
-- **Over the pen's Wi-Fi.** Under 传到手机 the page shows an address such as
+- **Over the pen's Wi-Fi.** Under 传到手机 the pen shows a QR code and an address such as
   `192.168.179.137/482913/`. A phone on the same Wi-Fi, its own hotspot or the
   home network, opens it in its browser and plays, downloads or deletes.
   Behind it is `sharehttpd`, a static aarch64 program of 16 KB that binds the

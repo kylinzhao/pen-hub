@@ -136,7 +136,8 @@ button{font:inherit;color:var(--btn);background:none;border:0;cursor:pointer}
   function row(rec) {
     var item = make("li", "rec");
     var play = make("button", "play");
-    var time = make("span", "time", clock(rec.t));
+    var label = rec.id.indexOf("memo-") === 0 ? "语音速记 · " : "";
+    var time = make("span", "time", label + clock(rec.t));
     var download = make("a", "act", "下载");
     var del = make("button", "act del", "删除");
     var acts = make("div", "acts");

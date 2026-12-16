@@ -21,6 +21,7 @@ set -u
 UNIFIED="${UNIFIED:-$(cd "$(dirname "$0")" && pwd)}"
 WORK="${WORK:-/tmp/vibewand-pen-cmd}"
 REC_DIR="${REC_DIR:-/userdata/vibewand/recordings}"
+MEMO_DIR="${MEMO_DIR:-/userdata/vibewand/memos}"   # 语音速记 keeps its marks here
 ARECORD="${ARECORD:-arecord}"
 LAME="${LAME:-lame}"
 DATE="${DATE:-date}"
@@ -34,6 +35,7 @@ SHARE_IDLE="${SHARE_IDLE:-900}"
 SPACE_WATCH="${SPACE_WATCH:-10}"   # seconds between two looks at the room left
 PROC="${PROC:-/proc}"           # where a pid says which program it is
 PIDOF="${PIDOF:-pidof}"
+FLOCK="${FLOCK:-flock}"
 URANDOM="${URANDOM:-/dev/urandom}"   # the share token is not worked out from the clock
 SETTLE="${SETTLE:-0.3}"              # seconds before a start is believed: a busy microphone fails at once
 
@@ -85,11 +87,17 @@ recording() {   # a recording runs while its arecord does, and until its lame ha
         || is_ours "$(tail -n 1 "$PIDFILE" 2>/dev/null)" "$LAME_NAME"
 }
 
-add_line() {   # add_line <id> <start> <dur> <bytes>: a line an id, the table replaced whole
-    { awk -F'\t' -v id="$1" '$1 != id' "$INDEX"
-      printf '%s\t%s.mp3\t%s\t%s\t%s\n' "$1" "$1" "$2" "$3" "$4"
-    } >"$INDEX.$$" && mv -f "$INDEX.$$" "$INDEX" || rm -f "$INDEX.$$"
-}
+add_line() (   # add_line <id> <start> <dur> <bytes>: replace the index under its lock
+    "$FLOCK" -x 9 || exit 1
+    [ -f "$REC_DIR/$1.mp3" ] || exit 1
+    if awk -F'\t' -v id="$1" '$1 != id' "$INDEX" >"$INDEX.$$" &&
+        printf '%s\t%s.mp3\t%s\t%s\t%s\n' "$1" "$1" "$2" "$3" "$4" >>"$INDEX.$$" &&
+        mv -f "$INDEX.$$" "$INDEX"; then
+        exit 0
+    fi
+    rm -f "$INDEX.$$"
+    exit 1
+) 9>>"$REC_DIR/index.lock"
 
 file_recording() {   # file_recording <id> [<start>]: the line of a recording that has
                       # stopped. With its start the length is the clock's, without it
@@ -115,7 +123,7 @@ adopt() {   # an .mp3 with no line (the pen died while recording) gets one from 
         base=${f##*/}
         base=${base%.mp3}
         # Only a file named the way this helper names one is a recording.
-        printf '%s\n' "$base" | grep -Eq "^${IDPAT}$" || continue
+        printf '%s\n' "$base" | grep -Eq "^(${IDPAT}|memo-${IDPAT}-[a-f0-9]{16})$" || continue
         awk -F'\t' -v id="$base" '$1 == id { found = 1 } END { exit !found }' "$INDEX" 2>/dev/null \
             || file_recording "$base" || :
     done
@@ -181,12 +189,17 @@ share_json() {   # the share object of rec-state
 }
 
 kind="${1:-}"
+case "$kind" in
+    rec-memo-state|rec-memo-sync-start)
+        exec "$UNIFIED/memo_once.sh" "${kind#rec-memo-}"
+        ;;
+esac
 mkdir -p "$WORK" 2>/dev/null
 # A redirection that fails on a special builtin ends an ash script silently, so
 # a recordings directory that cannot be made is answered, not run into.
 mkdir -p "$REC_DIR" 2>/dev/null
 [ -d "$REC_DIR" ] || answer '{"ok":false,"error":"no_disk"}'
-[ -f "$INDEX" ] || { : >"$INDEX" 2>/dev/null || answer '{"ok":false,"error":"no_disk"}'; }
+[ -f "$INDEX" ] || { : >>"$INDEX" 2>/dev/null || answer '{"ok":false,"error":"no_disk"}'; }
 
 # One that ended without rec-stop is filed from what the pen still holds of it;
 # after a reboot nothing is held, and the file speaks for itself.
@@ -292,16 +305,26 @@ case "$kind" in
         ;;
     rec-delete)
         id="${2:-$(cat "$WORK/rec-delete.in" 2>/dev/null)}"
+        # What the two servers that read the table take for an id. A memo is
+        # filed here too, under memo-<time> (memo_once.sh); this verb is how the
+        # computer's bridge deletes, so it takes a memo as it takes a recording.
         case "$id" in ''|*[!A-Za-z0-9_-]*) answer '{"ok":false,"error":"unknown_id"}' ;; esac
         # The one that runs has no line yet; it is known by its id alone.
         if recording && [ "$(cat "$IDFILE" 2>/dev/null)" = "$id" ]; then
             answer '{"ok":false,"error":"recording"}'
         fi
-        awk -F'\t' -v id="$id" '$1 == id { found = 1 } END { exit !found }' "$INDEX" 2>/dev/null \
-            || answer '{"ok":false,"error":"unknown_id"}'
-        awk -F'\t' -v id="$id" '$1 != id' "$INDEX" >"$INDEX.$$" \
-            && mv -f "$INDEX.$$" "$INDEX" || rm -f "$INDEX.$$"
-        rm -f "$REC_DIR/$id.mp3"
+        if ! (
+            "$FLOCK" -x 9 || exit 1
+            awk -F'\t' -v id="$id" '$1 == id { found = 1 } END { exit !found }' "$INDEX" || exit 2
+            awk -F'\t' -v id="$id" '$1 != id' "$INDEX" >"$INDEX.$$" &&
+                mv -f "$INDEX.$$" "$INDEX" || { rm -f "$INDEX.$$"; exit 1; }
+            rm -f "$REC_DIR/$id.mp3" "$MEMO_DIR/heard/$id"
+        ) 9>>"$REC_DIR/index.lock"; then
+            # If the row is still there, saving the new index failed.
+            awk -F'\t' -v id="$id" '$1 == id { found = 1 } END { exit !found }' "$INDEX" &&
+                answer '{"ok":false,"error":"cannot_write"}'
+            answer '{"ok":false,"error":"unknown_id"}'
+        fi
         answer '{"ok":true}'
         ;;
     rec-share-on)
