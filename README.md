@@ -193,7 +193,9 @@ says no passphrase is configured.
 
 ### Use the pages
 
-Open `http://<the hub>:<http_port>/` and type the passphrase.
+Open `http://<the hub>:<http_port>/` and type the passphrase. The form is the hub's
+front page: `GET /login` is 404, and a wrong passphrase is answered with 401 and the
+form again (2026-12-16, on the home server).
 
 | Page | What it shows | What you can do there |
 | --- | --- | --- |

@@ -78,8 +78,9 @@ batch took 14 s on 2026-12-13.
 - Write each batch of work as one idempotent script. One request to put it on
   the server and run it. Not one request per command.
 - Leave the services already there alone: ports 2222, 8088, 1643, 2283, 6379,
-  8642, 8787, 8788, 8791, 8799, 9119, 9120, 9200, and Hermes' own config,
-  key and panel.
+  8642, 8787, 8788, 8791, 8799, 9119, 9120, 9200, and (listening on 2026-12-16,
+  when 2222, 1643, 6379 and 9200 were not) 1025, 1081, 4709, 9223 and 17890,
+  and Hermes' own config, key and panel.
 - Keep everything under one directory, and prefix launchd labels with
   `com.zhaoliang.pen-hub`. `uv`, `git`, `ffmpeg`, `openssl` and Python 3.11
   are already installed. Install nothing system-wide.

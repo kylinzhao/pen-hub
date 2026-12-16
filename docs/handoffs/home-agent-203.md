@@ -14,11 +14,11 @@
 
 ### 服务器的事实（2026-12-13 和 14 实测）
 
-- `192.168.50.203`：macOS 13.6.9，Intel x86_64，用户 `zhaoliang`，不休眠。没有 Docker，服务用 launchd。`uv` 在 `~/.local/bin`，Python 3.11，`ffmpeg`、`openssl` 在 `/usr/local/bin`。
-- 已有的目录：`~/pen-hub/`，下面有 `releases/`、`incoming/`、`probe/`、`shared/{models,data,certs,logs}`，`current` 指向现在的发布；环境文件是 `~/pen-hub/shared/env`（权限 600）。
+- `192.168.50.203`：macOS 13.6.9，Intel x86_64，用户 `zhaoliang`，不休眠。没有 Docker，服务用 launchd。`uv` 在 `~/.local/bin`，Python 3.11.4（2026-12-16 实测），`ffmpeg`、`openssl` 在 `/usr/local/bin`。
+- 已有的目录：`~/pen-hub/`，下面有 `releases/`、`incoming/`、`probe/`、`shared/{models,data,certs,logs}`，`current` 指向现在的发布；环境文件是 `~/pen-hub/shared/env`（权限 600）。网关的证书在 `~/pen-hub/shared/data/revival-certs/`（`shared/certs/` 是个空目录）。
 - 两个 LaunchAgent：`com.zhaoliang.pen-hub.hub`（HTTP 端口 **8790**）和 `com.zhaoliang.pen-hub.gateway`（80 和 443，伴随端口 8780 和 8783）。
 - Hermes（家里的大脑）在 `http://127.0.0.1:8642/v1`，模型 `hermes-agent`，它的 key 已经在 env 文件里。
-- **这些端口是别的服务的，不要碰**：2222、8088、1643、2283、6379、8642、8787、8788、8791、8799、9119、9120、9200（`AGENTS.md` 的清单；实测还占着 53、1984、5232、8000、8554、8765、8972、8990），以及 Hermes 自己的配置、key 和面板。本项目的端口：hub 的 HTTP **8790** 和笔的 **8766、8767**，网关的 **80、443、8780、8783**。
+- **这些端口是别的服务的，不要碰**：2222、8088、1643、2283、6379、8642、8787、8788、8791、8799、9119、9120、9200（`AGENTS.md` 的清单；实测还占着 53、1984、5232、8000、8554、8765、8972、8990，2026-12-16 另有 1025、1081、4709、9223、17890；那天早上 2222、1643、6379、9200 没在听），以及 Hermes 自己的配置、key 和面板。本项目的端口：hub 的 HTTP **8790** 和笔的 **8766、8767**，网关的 **80、443、8780、8783**。
 - SenseVoice 识别模型已经在 `~/pen-hub/shared/models/sensevoice`（2026-12-14 核对过哈希）。Intel 的 macOS 上 `onnxruntime` 必须低于 1.24。
 - 笔的配置指向 `http://192.168.50.203:8790`，带的 token 和 env 文件里的 `PEN_HUB_API_TOKEN` 是同一个，**不要换 token**。笔的 `/etc/hosts` 把 `api.zhiyin.sogou.com` 指到 203，笔信任 203 上签过的一套根证书：**不要重新生成证书**，否则笔要重新信任一遍。
 
@@ -45,7 +45,7 @@
    - `GET http://127.0.0.1:8790/healthz` 回 200；`GET /tr/wifi/test.do` 回 204；网关的 `/health` 正常；证书和部署前是同一套。
    - 笔会调的接口都在，并且按 README 的路由表回答：`POST /api/pen/read-photo`（一帧 460800 字节的 NV12，可以用 `tests/fixtures/camera/one_line_zh_en.nv12.zlib` 解压后的一帧来测，应读出“小猫在花园里追蝴蝶。The quick brown fox”这一行；2026-12-14 那次把结尾的 fox 读成了 tox）、`POST /api/pen/transcribe`（WAV）、`POST /api/pen/ask`（`{"text":"…"}`）、`POST /api/pen/voice-ask`（16 kHz 单声道 WAV）、`POST /api/pen/voice-memo`、`POST /api/pen/translate`（`{"text","source","target"}`）、`POST /api/pen/voice-translate?source=zh&target=en`（WAV）、`POST /api/pen/lookups`、`GET /api/pen/capture/wait`。
    - 网关（原厂应用的接口）：问百科 `POST /api/little/timo/qa`（`{"query_text":"…"}`）和对话翻译的翻译接口各回 200（路径见 `docs/verification.md` 的 R3、R4）。
-   - 家长的页面：`/login`、`/words`、`/history`、`/memos`、`/readaloud`，以及 `csv` 和 `xlsx` 导出。
+   - 家长的页面：登录表单在 `/`（`GET /login` 是 404；错口令回 401 并再给一次表单，`POST /login` 对了回 303）、`/words`、`/history`、`/memos`、`/readaloud`，以及 `csv` 和 `xlsx` 导出。
    - GLM 兜底：**不要停 Hermes**（`AGENTS.md` 不许碰已有的服务）。起一个临时 hub 实例验证：`cd ~/pen-hub/shared && set -a && . ./env && set +a && PEN_HUB_HTTP_PORT=8795 PEN_HUB_TCP_PORT=8768 PEN_HUB_DISCOVERY_UDP_PORT=8769 PEN_HUB_HERMES_BASE_URL=http://127.0.0.1:9/v1 ~/pen-hub/current/.venv/bin/python -m pen_hub &`（同一份 env，只换三个端口，把 Hermes 的地址指到一个关着的端口），然后带 token 向 `http://127.0.0.1:8795/api/pen/ask` 发 `{"text":"恐龙为什么会灭绝？"}`，应在 12 秒内由 GLM 答出；验完杀掉这个进程。R9 要停 Hermes 做真机实测的，先问业主。
 7. **验收 R1 到 R10。** 按 `docs/brief.md` 每条的验收条件做。能在服务器上做的现在做；需要人在笔旁边做的（真笔扫描、真嘴说话、手指点屏），列成清单留给业主，等笔回到家再做。每一条都写进 `docs/verification.md`：带时间、带原始输出（文件放 `docs/evidence/`），做到的写 VERIFIED，做不到的写 NOT VERIFIED 并写清缺什么。
 8. **交付。** 你改过的脚本和文档提交回仓库（作者 `kylinzhao`）。在能跑测试的机器上（开发机）跑 `uv run pytest` 全绿再推到 `main`；只有 203 可用时，至少跑 `uv run ruff check . && uv run ruff format --check .` 和受影响的测试文件，说明哪些没跑，不要为了跑测试装系统软件。R8 还要跑 `deploy/203/restart_test.sh`；`deploy/203/probes/` 里有以前量过 203 的探针。最后给业主一份简短的汇报：做了什么、哪几条验收了、哪几条要业主拿笔来测、有没有遇到没按计划的地方。
