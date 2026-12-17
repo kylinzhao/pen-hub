@@ -42,10 +42,12 @@ def sample(root: Path) -> None:
     (root / "memos" / "heard" / "memo-1").write_bytes(b"")
 
 
-def move(*roots, env: dict | None = None) -> subprocess.CompletedProcess:
+def move(*roots, env: dict | None = None, umask: int = 0o022) -> subprocess.CompletedProcess:
+    """One call under `sh`. The umask is the pen's adb shell's, 000, only when a test asks."""
     return subprocess.run(
         ["sh", str(SCRIPT), *roots],
         env={"PATH": PATH} | (env or {}),
+        preexec_fn=lambda: os.umask(umask),
         capture_output=True,
         text=True,
         timeout=120,
@@ -114,7 +116,7 @@ def test_it_runs_again_for_nothing(tmp_path):
     assert (old / "recordings" / "b.mp3").read_bytes() == b"made after the move"
 
 
-def test_a_folder_that_is_not_there_is_not_made(tmp_path):
+def test_a_folder_that_is_not_there_leaves_the_other_one_empty(tmp_path):
     old, new = tmp_path / "old", tmp_path / "new"
     (old / "recordings").mkdir(parents=True)
     (old / "recordings" / "a.mp3").write_bytes(b"one recording")
@@ -124,7 +126,22 @@ def test_a_folder_that_is_not_there_is_not_made(tmp_path):
     assert (done.returncode, done.stderr) == (0, ""), done.stderr
     assert len(marked(done.stdout, "STORE-MOVED: ")) == 1, done.stdout
     assert len(marked(done.stdout, "not there to move: ")) == 1 and "old/music" in done.stdout
-    assert sorted(p.name for p in new.iterdir()) == ["recordings"]
+    assert sorted(p.name for p in new.iterdir()) == ["music", "recordings"]
+    assert whats(new / "music") == {}
+
+
+def test_the_folders_it_makes_are_755_whatever_the_umask(tmp_path):
+    """A batch is installed under adb's umask, 000: on the pen the first move
+    made 777 folders (2026-12-17 21:55)."""
+    old, new = tmp_path / "old", tmp_path / "new"
+    sample(old)
+
+    done = move(old, new, umask=0)
+
+    assert (done.returncode, done.stderr) == (0, ""), done.stderr
+    for folder in (new, new / "recordings", new / "music"):
+        assert oct(folder.stat().st_mode & 0o777) == "0o755", folder
+    assert oct((new / "music" / "incoming").stat().st_mode & 0o777) == "0o755"  # copied as it was
 
 
 def test_a_copy_that_cannot_be_made_leaves_the_old_folder(tmp_path):
