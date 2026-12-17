@@ -20,7 +20,7 @@
 
 ---
 
-**一句话**：原厂 App 的文件一个字节都不改，只靠一颗预加载钩子 `libqthook.so` 把首页换成午夜蓝底上的鎏金四页；停服的「问百科」「对话翻译」由家里的 Mac（203）接管，再加上 AI 聊天、识图朗读、语音速记、录音、朗读、音色选择和四款音乐玩具，配一个给家长用的五页后台。
+**一句话**：原厂 App 的文件一个字节都不改，只靠一颗预加载钩子 `libqthook.so` 把首页换成午夜蓝底上的鎏金四页；停服的「问百科」「对话翻译」由家里的 Mac（203）接管，再加上 AI 聊天、识图朗读、语音速记、录音、音色选择和四款音乐玩具，配一个给家长用的四页后台。
 
 > **状态：可运行的软件。**
 > 家庭服务器、复活网关、家长后台和笔端统一系统都已实测，证据带时间戳记在 [`docs/verification.md`](docs/verification.md) 与 `docs/evidence/`。
@@ -33,8 +33,8 @@
 
 | 你是谁 | 看到什么 |
 | --- | --- |
-| **孩子** | 开机就是鎏金首页。点「查词典」进原厂扫字，扫英文出释义并自动发音；按住音量键说话，AI 聊天回答并读出来；笔尖贴着一行字拍一下，识图朗读读给你听；还可以语音速记、录音、听家长推来的文章、玩调音器和电台。 |
-| **家长** | 浏览器打开家里的服务器（203），输入口令，看到孩子的生词本、历史记录、语音速记，能导出 CSV / Excel；贴一段文字或一个链接让笔朗读；看笔和 AI 是否在线。 |
+| **孩子** | 开机就是鎏金首页。点「查词典」进原厂扫字，扫英文出释义并自动发音；按住音量键说话，AI 聊天回答并读出来；笔尖贴着一行字拍一下，识图朗读读给你听；还可以语音速记、录音、玩调音器和电台。 |
+| **家长** | 浏览器打开家里的服务器（203），输入口令，看到孩子的生词本、历史记录、语音速记，能导出 CSV / Excel；看笔和 AI 是否在线。 |
 | **维护者** | 一支笔（RK3326 / 1 GB / 8 GB / 1.92 英寸触屏 / Wi-Fi / 摄像头 / 单麦克风）、一台永不睡眠的家用 Mac（203）、几把云端 key。笔和服务器全部走家里 Wi-Fi 或 HTTPS，**不依赖 USB adb 传文件**（这支笔的 adb 一次传超过约 50 KB 就会卡死）。 |
 
 ---
@@ -49,11 +49,10 @@
 | 对话翻译 | 音量减说中文、音量加说外语；轻点音量键切换目标语言（英语 / 日语 / 法语） | 在家走 hub 的翻译接口；出门在外听中英文并交给 GLM 翻译 |
 | 识图朗读 | 音量键或按钮拍照，约 3 秒读出笔尖下的一行中英文 | 在家：笔传 NV12 帧给 hub，用 macOS Vision 离线识别；出门：相机 JPEG 交给 GLM-4.6V |
 | 语音速记 | 按住音量键说一句，松开就记下；「传到手机」出二维码给手机下载 | 笔上存 MP3；在家 hub 转文字；离线速记下次打开页面补传 |
-| 朗读 | 家长在后台推送的文字，按时间倒序；点一下整篇读完 | 后台 `POST /api/speak` → 笔上 `tts_speak` |
 | 录音 | 首页第二页第一张卡；点一下开始、再点一下结束；USB / 同一 Wi-Fi 手机取回 | 笔上 MP3（16 kHz 单声道 32 kbps）+ 轻量 `sharehttpd`，或电脑上的分块拉取桥 |
 | 音色 | 原厂「设置」页多一格「音色」：十种声音、四格一页三页翻；点一下试听并选中 | 火山 2.0 声音清单 `voices.json`，选中结果存 `/userdata/vibewand/voice.json` |
 | 音乐 | 鎏金首页第四页：调音器、音乐工具箱 OCTAVE、变声魔法、城市电台 | 笔端自研 C 引擎 `pentools`（43.5 KB，零依赖），四个玩法均为原创实现 |
-| 家长后台 | 生词本 / 历史记录 / 速记 / 推送朗读 / 状态 五页，口令登录 | hub 的 HTTP 口，标准库绘制，无前端构建 |
+| 家长后台 | 生词本 / 历史记录 / 速记 / 状态 四页，口令登录 | hub 的 HTTP 口，标准库绘制，无前端构建 |
 
 ---
 
@@ -68,7 +67,7 @@
 | 页面 | 卡片 |
 | --- | --- |
 | **学习** | 查词典 · 对话翻译 · 识图朗读 |
-| **说与听** | AI 聊天 · 语音速记 · 朗读 · 录音 |
+| **说与听** | AI 聊天 · 语音速记 · 录音 |
 | **记录与设置** | 生词本 · 历史记录 · 设置（里面藏着「音色」） |
 | **音乐** | 调音器 · 音乐工具箱 · 变声魔法 · 城市电台 |
 
@@ -81,7 +80,7 @@
 ## 功能页面与细节
 
 <p align="center">
-  <img src="./docs/images/function-pages.png" alt="笔上功能页面：AI 聊天、对话翻译、识图朗读、语音速记、朗读、音色" width="100%" />
+  <img src="./docs/images/function-pages.png" alt="笔上功能页面：AI 聊天、对话翻译、识图朗读、语音速记、音色" width="100%" />
 </p>
 
 <p align="center">
@@ -107,8 +106,6 @@
   - 读到的内容展示在「我读到的是」下方，可「再拍一张」或「再读一遍」。
 - **语音速记**
   - 按住音量键（或页面按钮）说话，松开就记下，笔上保存 MP3；「传到手机」打开同一个局域网下载页；在家由 hub 转写，没网的速记在下次打开页面时自动补传。
-- **朗读**
-  - 家长在后台「推送朗读」页推来的文字，按时间倒序排列；点一下整篇读完，右上角「重新取」刷新列表。
 - **音色**
   - 只在原厂「设置」页出现一格「音色」（在「声音」上方），进去是十种声音：儿童绘本、少儿故事、Tina老师、温柔女声……四格一页，像首页一样拖动翻页，共三页。
   - 点一下立即用该声音试听并选中；之后所有中文回答、朗读和翻译都换用它。名称全是描述性的，不用「某某妈妈 / 某某姐姐」。
@@ -178,7 +175,7 @@
 1. **笔端（TR205）**
    - 原厂 App `/oem/bin/dicpen` + 预加载钩子 `libqthook.so`
    - 钩子把首页换成 `CastleRoot.qml`，同时在本机 `127.0.0.1:18791` 提供 `POST /<verb>`，把动作交给 `pen_cmd.sh <verb>`，请求体先落文件再执行，不把孩子的语音 / 文字拼进 shell。
-   - 自研页面：`TranslatePage`、`CapturePage`、`ChatPage`、`MemoPage`、`ReadaloudPage`、`RecorderPage`、`VoicesPage` 与音乐各页；配套 helper：`capture_once.sh`、`ask_once.sh`、`voice_once.sh`、`speak_once.sh`、`readaloud_once.sh` 等。
+   - 自研页面：`TranslatePage`、`CapturePage`、`ChatPage`、`MemoPage`、`RecorderPage`、`VoicesPage` 与音乐各页；配套 helper：`capture_once.sh`、`ask_once.sh`、`voice_once.sh`、`speak_once.sh` 等。
    - 出门在外：`arkasr.so`（火山的 WebSocket 识别客户端）和 `cloud.env` 里的三把 key。
 
 2. **家里服务器（Mac 203）**
@@ -196,15 +193,14 @@
 
 | 数据 / 接口 | 说明 |
 | --- | --- |
-| `GET /healthz` | `{"hermes":"ok"}` 或 `{"hermes":"down"}`；Hermes 挂了速记和朗读仍可用 |
+| `GET /healthz` | `{"hermes":"ok"}` 或 `{"hermes":"down"}`；Hermes 挂了速记仍可用 |
 | `GET /api/status` · `GET /api/memos` · `POST /api/memos` | 笔在线状态与电量；语音速记（支持 `Idempotency-Key`） |
-| `POST /api/speak` · `GET /api/readaloud` | 推送朗读并保留给笔上的朗读页 |
 | `POST /api/lookups` · `POST /api/pen/lookups` | 生词 / 历史同步；笔的专用口永不拒绝整批（坏行计入 `skipped`） |
 | `POST /api/pen/transcribe` · `/ask` · `/voice-ask` · `/translate` · `/voice-translate` · `/voice-memo` | 笔端页面用的识别、问答、翻译与速记接口 |
 | `POST /api/pen/read-photo` | 一张 640×480 NV12 帧（460,800 字节）→ `{"ok":true,"text":"..."}`，其他尺寸 422 |
 | `GET /api/pen/capture/wait` · `POST /api/pen/capture/<id>` | 识图长轮询与提交帧 |
 | `GET /api/words` · `/api/history` · 导出 | 生词本、历史；`export.csv` / `export.xlsx`（`/api/history/`、`/api/memos/` 同构路径） |
-| 存储 | `data/memos.jsonl`、`data/lookups.jsonl`、`data/readaloud.jsonl`；字段与分页约定见 [`docs/reference.md`](docs/reference.md) |
+| 存储 | `data/memos.jsonl`、`data/lookups.jsonl`；字段与分页约定见 [`docs/reference.md`](docs/reference.md) |
 | 认证 | `PEN_HUB_API_TOKEN` 保护 `/api/*`；家长后台用口令哈希 + 会话 cookie（12 小时无请求过期）；同一地址一分钟错 10 次锁一分钟 |
 
 ---
@@ -222,7 +218,6 @@
 | **生词本** `/words` | 扫过的每个单词，释义、最近查词时间、次数 | 搜索、翻页、导出 CSV / Excel |
 | **历史记录** `/history` | 每一次查词 / 翻译，按时间倒序 | 搜索、导出 CSV / Excel |
 | **速记** `/memos` | 每条语音速记及时间 | 导出 CSV / Excel |
-| **推送朗读** `/readaloud` | 笔是否在线、推送过的文字 | 贴文字让笔读；贴链接自动提取正文（前 2000 字预览，可删改）后确认；重读已有文字 |
 | **状态** `/status` | 笔是否连接与电量、Hermes 是否应答、复活网关是否运行 | 重新检查 |
 
 **设置口令**（口令永远不进仓库或聊天）：

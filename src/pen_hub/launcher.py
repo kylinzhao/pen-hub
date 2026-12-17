@@ -7,7 +7,7 @@ the screen wants:
 
 - `launcher:<list>` or `launcher:<list>:<page>` put one page of that list on
   the screen, the first page when none is named;
-- `read:<id>`, `word:<id>`, `history:<id>` have the pen read that entry;
+- `word:<id>`, `history:<id>` have the pen read that entry;
 - `launcher:capture` has the pen read the line its camera is on (pen_hub.capture).
 
 The hub shapes the screen only through `state`. Its `conversations` array
@@ -22,7 +22,6 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from pen_hub.contracts import wand
-from pen_hub.readaloud import JsonlReadAloudStore
 from pen_hub.records import JsonlLookupStore
 
 # The screen is 320×170 (wand-protocol §11): four rows fit, two short lines each.
@@ -86,25 +85,10 @@ class _List:
     hint: str
     # What every row's id starts with, so `word:w9` is the word whose newest lookup is w9.
     row_prefix: str
-    entries: Callable[[JsonlReadAloudStore, JsonlLookupStore], Awaitable[Sequence[_Entry]]]
+    entries: Callable[[JsonlLookupStore], Awaitable[Sequence[_Entry]]]
 
 
-async def _read_entries(
-    readalouds: JsonlReadAloudStore, lookups: JsonlLookupStore
-) -> Sequence[_Entry]:
-    """A pushed text is shown by its opening words, then by what follows them."""
-    rows: list[_Entry] = []
-    for pushed in await readalouds.recent():
-        title, rest = _head(_one_line(pushed.text), TITLE_CHARS)
-        rows.append(
-            _Entry(id=pushed.id, title=title, sub=_head(rest, SUB_CHARS)[0], spoken=pushed.text)
-        )
-    return rows
-
-
-async def _word_entries(
-    readalouds: JsonlReadAloudStore, lookups: JsonlLookupStore
-) -> Sequence[_Entry]:
+async def _word_entries(lookups: JsonlLookupStore) -> Sequence[_Entry]:
     # The word book is read for its meaning. A word with none is read as the word.
     return [
         _Entry(id=word.id, title=word.text, sub=word.detail, spoken=word.detail or word.text)
@@ -112,9 +96,7 @@ async def _word_entries(
     ]
 
 
-async def _history_entries(
-    readalouds: JsonlReadAloudStore, lookups: JsonlLookupStore
-) -> Sequence[_Entry]:
+async def _history_entries(lookups: JsonlLookupStore) -> Sequence[_Entry]:
     # History is read as what was scanned, a word or a sentence.
     return [
         _Entry(id=lookup.id, title=lookup.text, sub=lookup.detail, spoken=lookup.text)
@@ -123,9 +105,6 @@ async def _history_entries(
 
 
 LISTS: dict[str, _List] = {
-    "read": _List(
-        title="朗读", hint="点一条，笔读给你听", row_prefix="read", entries=_read_entries
-    ),
     "words": _List(
         title="生词本", hint="点一个词，读它的意思", row_prefix="word", entries=_word_entries
     ),
@@ -158,12 +137,10 @@ def intent_of(switch_id: str) -> Intent | None:
     return None
 
 
-async def page_state(
-    page: ShowPage, *, readalouds: JsonlReadAloudStore, lookups: JsonlLookupStore
-) -> wand.State:
+async def page_state(page: ShowPage, *, lookups: JsonlLookupStore) -> wand.State:
     """The state that puts one page of a list on the screen. A page past the last shows the last."""
     which = LISTS[page.list]
-    rows = [_row(which.row_prefix, entry) for entry in await which.entries(readalouds, lookups)]
+    rows = [_row(which.row_prefix, entry) for entry in await which.entries(lookups)]
     pages = max(1, -(-len(rows) // PAGE_SIZE))
     number = min(page.number, pages)
     return wand.State(
@@ -174,11 +151,9 @@ async def page_state(
     )
 
 
-async def entry_text(
-    entry: ReadEntry, *, readalouds: JsonlReadAloudStore, lookups: JsonlLookupStore
-) -> str | None:
+async def entry_text(entry: ReadEntry, *, lookups: JsonlLookupStore) -> str | None:
     """What the pen reads for one entry. None when the list has no entry with that id."""
-    entries = await LISTS[entry.list].entries(readalouds, lookups)
+    entries = await LISTS[entry.list].entries(lookups)
     return next((item.spoken for item in entries if item.id == entry.id), None)
 
 

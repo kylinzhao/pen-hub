@@ -11,8 +11,6 @@ State and its single owners:
   writer of that file, touched only from the loop;
 - the lookup log — a `JsonlLookupStore` on `settings.lookups_path`, its only
   writer, touched only from the loop;
-- the read-aloud log — a `JsonlReadAloudStore` on `settings.readaloud_path`,
-  its only writer, touched only from the loop;
 - the captures waiting for their photo — `Hub._captures`, a `CaptureQueue`,
   touched only from the loop;
 - idempotency keys for `POST /api/memos` — `Hub._memo_keys_this_run`, at the HTTP
@@ -51,7 +49,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import TypeVar
 from urllib.parse import parse_qs, quote
 
-from pen_hub import capture, launcher, owner, pages, webtext
+from pen_hub import capture, launcher, owner, pages
 from pen_hub.camera import FRAME_BYTES
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
@@ -67,7 +65,6 @@ from pen_hub.exports import (
 from pen_hub.http import Gate, HttpServer, Request, Response, Router, bearer_matches
 from pen_hub.memos import JsonlMemoStore
 from pen_hub.ports import Agent, ChatTurn, Memo, PhotoToText, SpeechToText
-from pen_hub.readaloud import JsonlReadAloudStore, ReadAloud
 from pen_hub.records import (
     JsonlLookupStore,
     Lookup,
@@ -145,7 +142,6 @@ class Hub:
         self._memos = JsonlMemoStore(settings.memos_path)
         self._memo_keys_this_run: dict[str, asyncio.Task[Memo]] = {}
         self._lookups = JsonlLookupStore(settings.lookups_path)
-        self._readalouds = JsonlReadAloudStore(settings.readaloud_path)
         self._captures = capture.CaptureQueue()
         # The conversation of the unified pen pages' /api/pen/ask, as /api/pen/ask left it.
         self._unified_history: list[ChatTurn] = []
@@ -177,10 +173,6 @@ class Hub:
         self._router.add("GET", "/words", self._page_words)
         self._router.add("GET", "/history", self._page_history)
         self._router.add("GET", "/memos", self._page_memos)
-        self._router.add("GET", "/readaloud", self._page_readaloud)
-        self._router.add("POST", "/readaloud/text", self._page_speak_text)
-        self._router.add("POST", "/readaloud/link", self._page_preview)
-        self._router.add("POST", "/readaloud/again", self._page_speak_again)
         self._router.add("GET", "/status", self._page_status)
         self._router.add("GET", "/healthz", self._api_healthz)
         self._router.add("GET", "/api/status", self._api_status)
@@ -188,7 +180,6 @@ class Hub:
         self._router.add("GET", "/api/memos/export.csv", self._api_memos_csv)
         self._router.add("GET", "/api/memos/export.xlsx", self._api_memos_xlsx)
         self._router.add("POST", "/api/memos", self._api_memos_post)
-        self._router.add("POST", "/api/speak", self._api_speak)
         self._router.add("POST", "/api/lookups", self._api_lookups_post)
         self._router.add("POST", "/api/pen/lookups", self._api_pen_lookups_post)
         self._router.add("GET", "/api/pen/capture/wait", self._api_capture_wait)
@@ -206,7 +197,6 @@ class Hub:
         self._router.add("GET", "/api/words/export.xlsx", self._api_words_xlsx)
         self._router.add("GET", "/api/history/export.csv", self._api_history_csv)
         self._router.add("GET", "/api/history/export.xlsx", self._api_history_xlsx)
-        self._router.add("GET", "/api/readaloud", self._api_readaloud)
         self._http = HttpServer(self._router)
         self._tcp_server: asyncio.AbstractServer | None = None
         self._discovery_transport: asyncio.DatagramTransport | None = None
@@ -239,7 +229,6 @@ class Hub:
         )
         await hub._memos.load()
         await hub._lookups.load()
-        await hub._readalouds.load()
         await hub._http.start(settings.bind_host, settings.http_port)
         log.info(
             "hub up: tcp=%d discovery=%d http=%s", hub.tcp_port, hub.discovery_port, hub.http_url
@@ -360,7 +349,7 @@ class Hub:
             look = await self._captures.open()
             session.turn_task = asyncio.create_task(self._capture_turn(session, look))
             return
-        stores = {"readalouds": self._readalouds, "lookups": self._lookups}
+        stores = {"lookups": self._lookups}
         if isinstance(intent, launcher.ReadEntry):
             text = await launcher.entry_text(intent, **stores)
             if text is None:
@@ -480,38 +469,6 @@ class Hub:
         _, offset = _window(request.query)
         return pages.memos(await self._memos.matching(), offset=offset)
 
-    async def _page_readaloud(self, request: Request) -> Response:
-        pen = self._latest_pen()
-        return pages.read_aloud(
-            connected=pen is not None,
-            battery=pen.battery if pen else None,
-            pushed=await self._readalouds.recent(),
-            outcome=request.query.get("result", ""),
-        )
-
-    async def _page_speak_text(self, request: Request) -> Response:
-        text = _form(request.body).get("text", "").strip()
-        if not text:
-            return Response.redirect("/readaloud?result=empty")
-        return _after_reading(await self._pushed(text))
-
-    async def _page_preview(self, request: Request) -> Response:
-        url = _form(request.body).get("url", "").strip()
-        try:
-            text = await webtext.fetch(url)
-        except webtext.Unreadable:
-            return Response.redirect("/readaloud?result=bad-link")
-        return pages.preview(
-            url=url, text=text[: webtext.MAX_CHARS], cut=len(text) > webtext.MAX_CHARS
-        )
-
-    async def _page_speak_again(self, request: Request) -> Response:
-        wanted = _form(request.body).get("id", "")
-        kept = [item for item in await self._readalouds.recent() if item.id == wanted]
-        if not kept:
-            return Response.redirect("/readaloud?result=gone")
-        return _after_reading(await self._speak_on_pen(kept[0].text))
-
     async def _page_status(self, request: Request) -> Response:
         agent = self._agent
         pen = self._latest_pen()
@@ -530,7 +487,7 @@ class Hub:
 
     async def _api_healthz(self, request: Request) -> Response:
         """200 whenever the hub answers: Hermes being down is a field, not a
-        failure, because memos and read-aloud keep working without it."""
+        failure, because the memos keep working without it."""
         agent = self._agent
         state = "ok" if agent is not None and await agent.healthy() else "down"
         return Response.json(200, {"hermes": state})
@@ -546,36 +503,6 @@ class Hub:
         key = request.headers.get("idempotency-key")
         memo = await (self._file_once(key, text) if key else self._memos.add(text, source="api"))
         return Response.json(201, _memo_json(memo))
-
-    async def _api_speak(self, request: Request) -> Response:
-        text = _usable_text(request.body)
-        if text is None:
-            return Response.json(422, {"error": 'the body needs a non-empty "text" string'})
-        chunks = await self._pushed(text)
-        if chunks is None:
-            return Response.json(409, {"error": "no pen is connected"})
-        return Response.json(202, {"chunks": chunks})
-
-    async def _speak_on_pen(self, text: str) -> int | None:
-        """Have the pen read `text`. Answers how many pieces it took, or None when no
-        pen is connected."""
-        pen = self._latest_pen()
-        if pen is None:
-            return None
-        # The pen is half-duplex with no barge-in, so a read-aloud joins the
-        # same one-voice-at-a-time rule a push-to-talk turn is admitted by.
-        if pen.turn_task is not None:
-            await pen.turn_task
-        return await self._speak_to(pen, text)
-
-    async def _pushed(self, text: str) -> int | None:
-        """Have the pen read `text`, and keep it once its last piece is sent, so a push
-        that failed on the way is not in the 朗读 page. Reading a kept text again
-        is not a push."""
-        chunks = await self._speak_on_pen(text)
-        if chunks is not None:
-            await self._readalouds.add(text)
-        return chunks
 
     async def _api_capture_wait(self, request: Request) -> Response:
         """The helper's long poll: held until a capture is waiting for its photo, or
@@ -760,10 +687,6 @@ class Hub:
         key = request.headers.get("idempotency-key", "").strip()
         memo = await self._memos.add(text, source="pen", key=key or None)
         return Response.json(200, {"ok": True, "id": memo.id, "text": memo.text})
-
-    async def _api_readaloud(self, request: Request) -> Response:
-        pushed = await self._readalouds.recent()
-        return Response.json(200, {"readalouds": [_readaloud_json(item) for item in pushed]})
 
     async def _file_once(self, key: str, text: str) -> Memo:
         task = self._memo_keys_this_run.get(key)
@@ -963,14 +886,9 @@ def _status_of(url: str) -> int:
         return failure.code
 
 
-def _after_reading(sent: int | None) -> Response:
-    """Back to the 推送朗读 page, which says how the reading went."""
-    return Response.redirect(f"/readaloud?result={'sent' if sent is not None else 'no-pen'}")
-
-
 def _let_in(then: str, token: str) -> Response:
     # SameSite=Strict keeps the cookie off a request another site's page makes
-    # with this browser, which is what stops one from pushing a read-aloud.
+    # with this browser.
     return Response(
         303,
         headers=(
@@ -1036,14 +954,6 @@ def _lookup_json(lookup: Lookup) -> dict[str, object]:
         "detail": lookup.detail,
         "looked_up_at": lookup.looked_up_at.isoformat(),
         "source": lookup.source,
-    }
-
-
-def _readaloud_json(item: ReadAloud) -> dict[str, str]:
-    return {
-        "id": item.id,
-        "text": item.text,
-        "created_at": item.created_at.isoformat(),
     }
 
 

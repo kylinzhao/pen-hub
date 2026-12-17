@@ -53,11 +53,11 @@ Item {
         ["dict",      "查词典",   0, 10,  24, 96, 124, "dict",     "stock", PenSettings.page_dictionary_main],
         ["translate", "对话翻译", 0, 112, 24, 96, 124, "translate", "page",  "TranslatePage.qml"],
         ["capture",   "识图朗读",   0, 214, 24, 96, 124, "capture",   "page",  "CapturePage.qml"],
-        // 说与听: four wide cards.
-        ["chat",   "AI 聊天", 1, 8,   24, 148, 58, "chat",   "page", "ChatPage.qml"],
-        ["memo",   "语音速记",   1, 160, 24, 148, 58, "memo",   "page", "MemoPage.qml"],
-        ["read",   "朗读", 1, 8,   88, 148, 58, "read",   "page", "ReadaloudPage.qml"],
-        ["record", "录音",   1, 160, 88, 148, 58, "record", "page", "RecorderPage.qml"],
+        // 说与听: three tall cards. (朗读, the texts the owner pushed, left on
+        // 2026-12-17: the owner found it of no use.)
+        ["chat",   "AI 聊天", 1, 10,  24, 96, 124, "chat",   "page", "ChatPage.qml"],
+        ["memo",   "语音速记",   1, 112, 24, 96, 124, "memo",   "page", "MemoPage.qml"],
+        ["record", "录音",   1, 214, 24, 96, 124, "record", "page", "RecorderPage.qml"],
         // 记录与设置: three tall cards.
         ["words",    "生词本",   2, 10,  24, 96, 124, "words",    "stock", PenSettings.page_new_words_book],
         ["history",  "历史记录",   2, 112, 24, 96, 124, "history",  "stock", PenSettings.page_history],

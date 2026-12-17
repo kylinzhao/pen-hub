@@ -14,7 +14,6 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
-from pen_hub import webtext
 from pen_hub.owner import COOKIE, hash_passphrase
 from tests.http import call
 
@@ -24,6 +23,11 @@ LOCKED = {"owner_password_hash": hash_passphrase(PASSPHRASE, n=1024)}
 # The home server sets a token too: the program that carries the lookups off the
 # pen presents it, and a program without it is refused like anybody else.
 TOKEN = "s3cret"
+# Longer than the hub's longest wait for a page (the status page's probe of the
+# gateway): where a connection to an address nobody answers is not refused but
+# hangs, the hub answers at its timeout, and the check must still be there to
+# read it.
+PAGE_TIMEOUT_S = 15.0
 BEHIND_THE_DOOR = {**LOCKED, "api_token": TOKEN}
 
 # What a phone's browser sends with every request. The backend reads a browser
@@ -99,11 +103,7 @@ class Browser:
             headers["Cookie"] = f"{COOKIE}={self.cookie}"
         request = Request(self.base_url + path, data=body, headers=headers, method=method)
         try:
-            # Longer than the hub's own wait for a page: where a connection to an
-            # address nobody answers is not refused but hangs (127.0.0.2 on every macOS
-            # measured: 203 on 2026-12-16, the development Mac too), the hub answers at
-            # its timeout, and the check must still be there to read it.
-            response = build_opener(_Stays).open(request, timeout=webtext.TIMEOUT_S + 5)
+            response = build_opener(_Stays).open(request, timeout=PAGE_TIMEOUT_S)
         except HTTPError as error:
             response = error
         with response:

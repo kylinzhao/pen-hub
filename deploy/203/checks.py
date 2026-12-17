@@ -61,7 +61,7 @@ from pathlib import Path
 ROOT = Path.home() / "pen-hub"
 MODEL = ROOT / "shared" / "models" / "sensevoice"
 CERTS = ROOT / "shared" / "data" / "revival-certs"
-RECORDS = ("lookups.jsonl", "memos.jsonl", "readaloud.jsonl")
+RECORDS = ("lookups.jsonl", "memos.jsonl")
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 FRAME_BYTES = 640 * 480 * 3 // 2
 BROWSER = "Mozilla/5.0 (the check of a deploy)"
@@ -285,7 +285,7 @@ def hub_door(report: Report, base: str, token: str) -> None:
     )
     a = call("GET", f"{base}/login", ua=BROWSER)
     report.note("GET /login", f"{a.status}; the form is at / and posts to /login")
-    for page in ("/words", "/history", "/memos", "/readaloud", "/status"):
+    for page in ("/words", "/history", "/memos", "/status"):
         a = call("GET", f"{base}{page}", ua=BROWSER)
         gone = a.headers.get("location", "")
         report.check(
@@ -562,7 +562,7 @@ def certificates(report: Report, certs: Path, https_port: int) -> None:
 def parent_backend(report: Report, base: str, token: str) -> None:
     report.say()
     report.say("The owner's backend, through the token's door")
-    for path in ("/api/words", "/api/history", "/api/memos", "/api/readaloud"):
+    for path in ("/api/words", "/api/history", "/api/memos"):
         a = call("GET", f"{base}{path}", token=token)
         rows = max((len(v) for v in a.as_dict().values() if isinstance(v, list)), default=0)
         report.check(
@@ -859,7 +859,7 @@ def pages(report: Report, release: Path, env: dict[str, str], home: Path, **comm
             f"{'yes' if marks else 'no'}",
         )
         signed = {"Cookie": cookie}
-        for page in ("/words", "/history", "/memos", "/readaloud", "/status"):
+        for page in ("/words", "/history", "/memos", "/status"):
             a = call("GET", f"{HUB_ALONE}{page}", headers=signed, ua=BROWSER)
             html = a.body.decode("utf-8", "replace")
             title = re.search(r"<title>(.*?)</title>", html)

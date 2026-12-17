@@ -73,8 +73,6 @@ class Settings:
     memos_path: str = "data/memos.jsonl"
     # The lookups the pen's stock app reports: the word book and the history.
     lookups_path: str = "data/lookups.jsonl"
-    # Every text pushed through /api/speak: the pen's 朗读 page.
-    readaloud_path: str = "data/readaloud.jsonl"
 
     # 识图朗读 (brief R10). The helper's request for work is held open this many
     # seconds before it is told that none is wanted. Once the screen has asked, a
