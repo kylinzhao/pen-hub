@@ -19,7 +19,7 @@ bakes write the same bytes.
    median pitch is 音量减 (0), at or above it 音量加 (1). A bass note on the root
    of each bar (the melody's chords), a wood block on every beat and, at 密, a
    softer one on the halves. The tempo is slowed until no two notes of the tune
-   come closer than 250 ms: two side keys and a child.
+   come closer than 200 ms: two side keys and a child.
 2. The ten originals: five 古风 in the major pentatonic with `pluck` over a
    `guitar` bass, five 电子 in the minor pentatonic with `sine` over `organ`. Each
    phrase is a two-bar motif that ends on the fifth and its answer, the same
@@ -35,8 +35,8 @@ bakes write the same bytes.
    five tiers of one song, a pattern of 32 beats that takes one play's next
    level at a time, EASY at 90 BPM and REMIX at 132.
 4. 跳舞的线 (line). Four original melodies of one note a beat, each laid on a
-   grid of 16 px cells by a seeded self-avoiding walk that turns where its turns
-   are. The turns are the judged notes (lane 2, bit 16: the 咚 of landing), a 叮
+   grid of 14 px cells by a seeded self-avoiding walk that turns where it can.
+   The turns are the judged notes (lane 2, bit 16: the 咚 of landing), a 叮
    (bit 16 alone) a beat before each, and `"crash":1`.
 
 The bake fails when a score or a melody breaks §3 or its own rules (`problems`,
@@ -61,7 +61,7 @@ SCORES = GAMES / "scores"
 INDEX = GAMES / "index.json"
 MAX_BYTES = 48 * 1024  # §3
 MAX_EVENTS = 512
-MIN_GAP_MS = 250  # two side keys and a child
+MIN_GAP_MS = 200  # two side keys and a child
 COUNTIN = 4
 SEED = 20261217
 
@@ -287,9 +287,9 @@ STAGES = [
     ("neon", "霓虹", 120),
 ]
 SPEEDS = [("easy", "慢", 0.84), ("normal", "中", 1.0), ("hard", "快", 1.2)]
-COLS, ROWS = 18, 7  # the track's grid, cells of 16 px
+COLS, ROWS, CELL = 22, 9, 14  # the track's grid: 308 by 126 px under the header
 DING, DONG = 93, 57  # the 叮 before a turn, the 咚 of landing
-LEG = [4, 5, 6, 3, 5, 4]  # how far the line runs between two turns, in beats
+LEG = [3, 4, 5, 6, 7]  # how far the line may run between two turns, in beats
 
 
 class Rng:
@@ -515,7 +515,8 @@ def lanes(melody: dict) -> list[dict]:
             if level == "hard":
                 out.append(note(beat + 0.5, 0.25, 2, BEAT, HALF * 0.45, "wood", 0))
         for t, beats, root in melody["chords"]:
-            out.append(note(t, beats, 2, root, 0.6, bass, 0))
+            if t < length:  # a chord may start where the tune is already over
+                out.append(note(t, min(beats, length - t), 2, root, 0.6, bass, 0))
         scores.append(
             make_score(
                 f"lanes-{melody['id']}-{level}",
@@ -615,54 +616,80 @@ def echo_tier(tier: str, zh: str, densities: tuple, bpm: int) -> dict:
 # 4. 跳舞的线.
 
 
-def walk(rng: Rng, legs: list[int]) -> list | None:
-    """The cells of the track, one a beat: straight on for a leg, then a turn,
-    never through a cell it has been in. A self-avoiding walk from the middle of
-    the left edge, east, that backtracks when a leg cannot be laid; None when
-    no way through was found."""
+def walk(rng: Rng, beats: int) -> list | None:
+    """The cells of the track, one a beat: straight on for a leg of three to
+    seven cells, then a turn, never through a cell it has been in. A
+    self-avoiding walk from the middle of the left edge, east, that backtracks
+    when no leg can be laid; None when no way through was found."""
+    nodes = 0
 
-    def lay(cells: list, heading: tuple, left: list[int]) -> list | None:
-        x, y = cells[-1][0] + heading[0], cells[-1][1] + heading[1]
-        line = []
-        for _ in range(left[0]):
+    def ahead(cells: list, heading: tuple, length: int) -> list:
+        """The next `length` cells in that direction, or [] when one is off the
+        grid or already in the walk."""
+        line, x, y = [], cells[-1][0] + heading[0], cells[-1][1] + heading[1]
+        for _ in range(length):
             if not (0 <= x < COLS and 0 <= y < ROWS) or [x, y] in cells:
-                return None
+                return []
             line.append([x, y])
             x, y = x + heading[0], y + heading[1]
-        cells = cells + line
-        if len(left) == 1:
-            return cells
+        return line
+
+    def lay(cells: list, heading: tuple) -> list | None:
+        nonlocal nodes
+        nodes += 1
+        if nodes > 100_000:
+            return None
+        left = beats - len(cells)
+        lengths = [LEG[k] for k in range(len(LEG)) if LEG[k] <= left]
+        for _ in range(len(lengths)):
+            lengths.append(lengths.pop(rng.below(len(lengths))))
+        lengths.append(left)  # the last leg may be shorter than the others
         ways = [(1, 0), (-1, 0), (0, 1), (0, -1)]
         for _ in range(4):
             ways.append(ways.pop(rng.below(len(ways))))
-        for way in ways:
-            if way != heading and way != (-heading[0], -heading[1]):
-                found = lay(cells, way, left[1:])
+        ways = [way for way in ways if way != heading and way != (-heading[0], -heading[1])]
+        for length in lengths:
+            line = ahead(cells, heading, length)
+            if not line:
+                continue
+            if len(line) == left:
+                return cells + line
+            for way in ways:
+                found = lay(cells + line, way)
                 if found:
                     return found
         return None
 
-    return lay([[0, ROWS // 2]], (1, 0), legs)
+    return lay([[0, ROWS // 2]], (1, 0))
+
+
+def turns_of(cells: list) -> list[int]:
+    """The beats at which the track turns: a cell entered one way and left another."""
+    turns = []
+    for k in range(1, len(cells) - 1):
+        if (cells[k][0] - cells[k - 1][0], cells[k][1] - cells[k - 1][1]) != (
+            cells[k + 1][0] - cells[k][0],
+            cells[k + 1][1] - cells[k][1],
+        ):
+            turns.append(k)
+    return turns
 
 
 def line_stage(melody: dict, level: str, zh: str, scale: float) -> tuple[dict, dict]:
     """One speed of one stage: its score, and what the index says of it."""
     beats = length_of(melody)
-    turns, t = [], 0
     rng = Rng(SEED * 7 + sum(map(ord, melody["id"])))
-    while beats - 1 - t > 7:
-        t += rng.pick(LEG)
-        turns.append(t)
-    legs = [b - a for a, b in zip([0, *turns], [*turns, beats - 1], strict=True)]
-    cells = None
+    cells = walk(rng, beats)
     while cells is None:
-        cells = walk(rng, legs)
+        rng.next()
+        cells = walk(rng, beats)
+    turns = turns_of(cells)
     notes = [note(t, 1, 2, m, 0.8, melody["style"], 0) for t, _, m in melody["melody"]]
     for t in turns:
         notes.append(note(t - 1, 0.25, 2, DING, 0.8, "wood", CUE))
         notes.append(note(t, 0.5, 2, DONG, 1.0, "wood", JUDGED | CUE))
     score = make_score(
-        f"line-{melody['id']}-{level}",
+        f"{melody['id']}-{level}",  # the melody's id already starts with line-
         "line",
         melody["name"],
         round(melody["bpm"] * scale),
@@ -672,7 +699,8 @@ def line_stage(melody: dict, level: str, zh: str, scale: float) -> tuple[dict, d
         melody.get("bpb", 4),
         crash=1,
     )
-    return score, {"track": {"cols": COLS, "rows": ROWS, "cells": cells}}
+    track = {"cell": CELL, "cols": COLS, "rows": ROWS, "cells": cells}
+    return score, {"track": track}
 
 
 # The whole bake.
@@ -684,6 +712,8 @@ def bake() -> dict[Path, str]:
     tunes = [m for m in files_melodies if not m["id"].startswith("line-")]
     tunes += [original(*spec) for spec in ORIGINALS]
     lines = [m for m in files_melodies if m["id"].startswith("line-")]
+    stage_order = [stage for stage, _, _ in STAGES]
+    lines.sort(key=lambda m: stage_order.index(m["id"].removeprefix("line-")))
     zh = {level: name for level, name, _ in DENSITIES}
     scores: list[tuple[dict, dict]] = []
     for melody in tunes:

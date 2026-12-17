@@ -161,7 +161,7 @@ def test_every_tune_comes_at_three_densities_and_the_notes_nest(bake, scores):
         assert len(taken["easy"]) >= 4
         assert len(taken["easy"]) <= len(taken["normal"]) <= len(taken["hard"])
         # the notes the child does not play go on as backing, softer
-        played = {(n[0], n[3]) for n in judged(levels["hard"])}
+        played = {(n[0], n[3]) for n in judged(levels["normal"])}
         quiet = [
             n
             for n in levels["normal"]["notes"]
@@ -191,7 +191,12 @@ def test_a_note_s_lane_is_its_register_in_the_tune(bake, scores):
             if halves:
                 assert halves[0][0] == beat + 0.5 and halves[0][4] < blocks[0][4], (id_, beat)
         roots = [n for n in score["notes"] if n[6] == 0 and n[5] != bake.W["wood"] and n[4] == 0.6]
-        assert [n[:2] + [n[3]] for n in roots] == [list(c) for c in tunes[tune_of(id_)]["chords"]]
+        # the bass follows the melody's chords, the last one cut where the tune ends
+        assert [n[:2] + [n[3]] for n in roots] == [
+            [c[0], min(c[1], score["len"] - c[0]), c[2]]
+            for c in tunes[tune_of(id_)]["chords"]
+            if c[0] < score["len"]
+        ]
 
 
 def test_no_two_notes_of_a_tune_come_closer_than_a_quarter_of_a_second(bake, scores):
@@ -321,3 +326,74 @@ def test_the_child_never_needs_two_keys_at_once_and_a_line_turn_has_its_ding(bak
         if score["kind"] == "line":
             cues = {n[0] for n in score["notes"] if n[6] == CUE}
             assert all(t - 1 in cues for t in times), id_
+
+
+# The melodies.
+
+
+def test_the_songs_of_section_6_are_there_except_the_eight_no_score_was_found_for(bake):
+    """A tune a child knows that is wrong is worse than one missing (the brief):
+    the eight without a score a tool could read are absent and named here."""
+    found, missing = bake.load_melodies()
+    assert missing == [
+        "newspaper",
+        "findfriend",
+        "dolldance",
+        "swanlake",
+        "fourswans",
+        "jeteveux",
+        "hungarian",
+        "march",
+    ]
+    assert [m["id"] for m in found if not m["id"].startswith("line-")] == [
+        song for song in bake.SONGS if song not in missing
+    ]
+
+
+def test_every_melody_is_used_once_and_its_source_names_its_origin(bake, index):
+    melodies = {p.stem for p in (GAMES / "melodies").glob("*.json")}
+    used = [entry["melody"] for entry in index if entry["melody"]]
+    assert set(used) == melodies | {spec[0] for spec in bake.ORIGINALS}
+    assert all(used.count(melody) == 3 for melody in set(used)), "three densities each"
+    for path in sorted((GAMES / "melodies").glob("*.json")):
+        melody = json.loads(path.read_text(encoding="utf-8"))
+        assert bake.melody_problems(melody, path.stem) == [], path.name
+        source = melody["source"]
+        assert source.startswith(("public-domain", "original")), path.name
+        if source.startswith("public-domain"):
+            assert "from memory" in source or "2026-12-17" in source, (path.name, source)
+            assert len(source) > 60, "who wrote it, and what it was checked against"
+        assert (
+            57 <= min(m for _, _, m in melody["melody"])
+            and max(m for _, _, m in melody["melody"]) <= 90
+        ), (path.name, "in the pen's register")
+
+
+def test_every_line_stage_is_three_speeds_of_one_track_whose_turns_are_judged(bake, scores, index):
+    stages = [entry for entry in index if entry["kind"] == "line"]
+    assert [entry["id"] for entry in stages] == [
+        f"line-{stage}-{level}"
+        for stage in ("starlight", "dunes", "sea", "neon")
+        for level in ("easy", "normal", "hard")
+    ]
+    for entry in stages:
+        track, score = entry["track"], scores[entry["id"]]
+        cells = track["cells"]
+        assert len(cells) == score["len"] and cells[0] == [0, bake.ROWS // 2]
+        assert track["cols"] * track["cell"] <= 320 and track["rows"] * track["cell"] <= 126, (
+            entry["id"],
+            "the track fits under the page's 44 px header",
+        )
+        assert len({tuple(c) for c in cells}) == len(cells), "never through a cell twice"
+        assert all(0 <= x < track["cols"] and 0 <= y < track["rows"] for x, y in cells)
+        assert all(
+            abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1 for a, b in zip(cells, cells[1:], strict=False)
+        )
+        turns = [n[0] for n in judged(score)]
+        assert turns == bake.turns_of(cells) and turns[0] >= 3
+        assert min(b - a for a, b in zip(turns, turns[1:], strict=False)) >= 3, "time to react"
+        assert all(n[2] == 2 and n[6] == JUDGED | CUE for n in judged(score))
+    for stage in ("starlight", "dunes", "sea", "neon"):
+        three = [entry for entry in stages if entry["melody"] == f"line-{stage}"]
+        assert [entry["bpm"] for entry in three] == sorted(entry["bpm"] for entry in three)
+        assert len({json.dumps(entry["track"]) for entry in three}) == 1, "one track, three speeds"
