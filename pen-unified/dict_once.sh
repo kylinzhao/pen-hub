@@ -21,6 +21,9 @@
 #   dict-again                    {"sid"}: a new round of the words marked wrong
 #   dict-leave                    {"sid"}: the run page was left
 #   dict-close                    {"sid"}: the score page was left: session.json goes
+#   cards-book                    {"id":"wb-…","at":0}: 单词自测卡, a word book's words with
+#                                 their Chinese, fifty from at; next says where the next fifty
+#                                 begin, or is null. Read only
 #   sync                          the worker dict-sync starts; no page calls it
 #
 # The body of a call is in $WORK/<verb>.in, where the hook puts it, and it is
@@ -157,6 +160,33 @@ one as (select k, text, seen, detail from (
 marks as (select raw.rowid - 1 as n, json_extract(raw.line, '\$.text') as text, json_extract(raw.line, '\$.ok') as ok from raw where $ISMARK),
 wr as (select k, text, ok, top from (
     select lower(coalesce(text, '')) as k, text, ok, max(n) as top from marks group by lower(coalesce(text, ''))))"
+
+# BOOK_WORDS: a word book's words as candidates, by their folded text, with the parent's
+# hint, the looked-up detail and what the dictionary said of that fold, in the book's
+# order. MEANT: the Chinese of a candidate, by the rule the comment in do_open states.
+# do_open picks a round of 听写 through both, and cards-book reads a word book through both.
+BOOK_WORDS="cand_book as (
+    select lower(trim(coalesce(b.text, ''))) as k, trim(coalesce(b.text, '')) as text, trim(coalesce(b.text, '')) as head,
+           trim(coalesce(o.detail, '')) as detail, trim(coalesce(d.short, '')) as short, trim(coalesce(d.first, '')) as first,
+           coalesce(b.hint, '') as hint, '' as seen, cast(b.rowid as integer) as ord
+    from book b
+    left join one o on o.k = lower(trim(coalesce(b.text, '')))
+    left join dict d on d.text = lower(trim(coalesce(b.text, ''))))"
+MEANT="c1 as (select *, substr(detail, 1, instr(detail || '；', '；') - 1) as sd,
+              substr(short, 1, instr(short || '；', '；') - 1) as ss,
+              substr(first, 1, instr(first || '；', '；') - 1) as sf from cand),
+c2 as (select *, coalesce((select min(i) from p where unicode(substr(sd, i, 1)) > 127), 0) as kd,
+                     coalesce((select min(i) from p where unicode(substr(ss, i, 1)) > 127), 0) as ks,
+                     coalesce((select min(i) from p where unicode(substr(sf, i, 1)) > 127), 0) as kf from c1),
+c3 as (select *,
+    case when kd > 0 and not exists (select 1 from p where i < kd and not (unicode(substr(sd, i, 1)) between 97 and 122 or unicode(substr(sd, i, 1)) in (46, 32, 38, 47))) then substr(sd, kd) else sd end as bd,
+    case when ks > 0 and not exists (select 1 from p where i < ks and not (unicode(substr(ss, i, 1)) between 97 and 122 or unicode(substr(ss, i, 1)) in (46, 32, 38, 47))) then substr(ss, ks) else ss end as bs,
+    case when kf > 0 and not exists (select 1 from p where i < kf and not (unicode(substr(sf, i, 1)) between 97 and 122 or unicode(substr(sf, i, 1)) in (46, 32, 38, 47))) then substr(sf, kf) else sf end as bf
+    from c2),
+c4 as (select *, trim(substr(bd, 1, instr(bd || '，', '，') - 1)) as zd,
+                     trim(substr(bs, 1, instr(bs || '，', '，') - 1)) as zs,
+                     trim(substr(bf, 1, instr(bf || '，', '，') - 1)) as zf from c3),
+c5 as (select *, coalesce(nullif(hint, ''), substr(nullif(zd, ''), 1, 12), substr(nullif(zs, ''), 1, 12), substr(nullif(zf, ''), 1, 12), '') as zh from c4)"
 
 # load: the session in place as table s(j); a file that is not JSON reads as no session
 load() {
@@ -390,29 +420,9 @@ cand_wrong as (
            '' as hint, '' as seen, w.top as ord
     from wr w left join one o on o.k = w.k left join dict d on d.text = w.k
     where w.ok = 0),
-cand_book as (
-    select lower(trim(coalesce(b.text, ''))) as k, trim(coalesce(b.text, '')) as text, trim(coalesce(b.text, '')) as head,
-           trim(coalesce(o.detail, '')) as detail, trim(coalesce(d.short, '')) as short, trim(coalesce(d.first, '')) as first,
-           coalesce(b.hint, '') as hint, '' as seen, cast(b.rowid as integer) as ord
-    from book b
-    left join one o on o.k = lower(trim(coalesce(b.text, '')))
-    left join dict d on d.text = lower(trim(coalesce(b.text, '')))),
+$BOOK_WORDS,
 cand as (select * from cand_$name where $where),
-c1 as (select *, substr(detail, 1, instr(detail || '；', '；') - 1) as sd,
-              substr(short, 1, instr(short || '；', '；') - 1) as ss,
-              substr(first, 1, instr(first || '；', '；') - 1) as sf from cand),
-c2 as (select *, coalesce((select min(i) from p where unicode(substr(sd, i, 1)) > 127), 0) as kd,
-                     coalesce((select min(i) from p where unicode(substr(ss, i, 1)) > 127), 0) as ks,
-                     coalesce((select min(i) from p where unicode(substr(sf, i, 1)) > 127), 0) as kf from c1),
-c3 as (select *,
-    case when kd > 0 and not exists (select 1 from p where i < kd and not (unicode(substr(sd, i, 1)) between 97 and 122 or unicode(substr(sd, i, 1)) in (46, 32, 38, 47))) then substr(sd, kd) else sd end as bd,
-    case when ks > 0 and not exists (select 1 from p where i < ks and not (unicode(substr(ss, i, 1)) between 97 and 122 or unicode(substr(ss, i, 1)) in (46, 32, 38, 47))) then substr(ss, ks) else ss end as bs,
-    case when kf > 0 and not exists (select 1 from p where i < kf and not (unicode(substr(sf, i, 1)) between 97 and 122 or unicode(substr(sf, i, 1)) in (46, 32, 38, 47))) then substr(sf, kf) else sf end as bf
-    from c2),
-c4 as (select *, trim(substr(bd, 1, instr(bd || '，', '，') - 1)) as zd,
-                     trim(substr(bs, 1, instr(bs || '，', '，') - 1)) as zs,
-                     trim(substr(bf, 1, instr(bf || '，', '，') - 1)) as zf from c3),
-c5 as (select *, coalesce(nullif(hint, ''), substr(nullif(zd, ''), 1, 12), substr(nullif(zs, ''), 1, 12), substr(nullif(zf, ''), 1, 12), '') as zh from c4),
+$MEANT,
 picked as (select * from c5 $order limit $limit)
 select json_object('sid', '$sid', 'source', '$src', 'scope', '$scope', 'mode', '$mode', 'gap', $gap, 'at', '$at',
     'phase', 'reading', 'paused', json('false'), 'round', 1, 'pos', 0, 'of', (select count(*) from picked),
@@ -585,6 +595,47 @@ do_close() {
     hush
     rm -f "$SESSION"
     answer "$out"
+}
+
+# ---- 单词自测卡
+
+CARDS_PAGE=50                    # words in one answer: the hook answers 8 KB at most
+
+# do_cards: the words of one word book with the Chinese a round of 听写 reads for it
+# (the rule in do_open), fifty from `at` in the book's order, under the session's lock as
+# every reader of a generation is. Nothing is written: no session, no mark, no preference.
+# A book the pen does not have is no_book.
+do_cards() {
+    v=$(fields id)
+    [ -n "$v" ] || no_body
+    id=${v#:}
+    case "$id" in wb-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) fail no_book ;; esac
+    at=$(fields at)
+    at=${at#:}
+    case "$at" in '') at=0 ;; esac
+    digits "$at" || no_body
+    [ -f "$G/books/$id.tsv" ] || fail no_book
+    { base_imports "$G"
+      printf 'create table book(text, hint);\n.import %s book\n' "$G/books/$id.tsv"
+      printf '.mode tabs\ncreate table books(id, name, updated, count);\n.import %s books\n.mode list\n' "$(there "$G" books.tsv)"
+      printf '%s\n' "with recursive
+p(i) as (select 1 union all select i + 1 from p where i < 12),
+$LOOKED,
+$BOOK_WORDS,
+cand as (select * from cand_book),
+$MEANT
+select json_object('ok', json('true'), 'id', '$id',
+    'name', (select coalesce(max(name), '') from books where id = '$id'),
+    'count', (select count(*) from c5),
+    'next', case when (select count(*) from c5) > $at + $CARDS_PAGE then $at + $CARDS_PAGE else null end,
+    'words', (select json_group_array(json_object('text', coalesce(nullif(head, ''), text, ''), 'zh', coalesce(zh, '')))
+              from (select * from c5 order by ord limit $CARDS_PAGE offset $at)))
+"
+    } | "$SQLITE3" -bail :memory: 2>/dev/null | {
+        IFS= read -r out
+        [ -n "$out" ] || out='{"ok":false,"error":"no_book"}'
+        printf '%s\n' "$out"
+    }
 }
 
 # ---- the first page ----
@@ -1131,6 +1182,7 @@ fi
 trap '[ -z "$TAKEN" ] || rm -f "$TAKEN"' EXIT
 
 case "$kind" in
+    cards-book) locked do_cards ;;
     dict-sync)
         ( trap '' HUP; exec "$0" sync ) >/dev/null 2>&1 </dev/null &
         answer "{\"ok\":true,\"frame\":$(frame_or_null)}"

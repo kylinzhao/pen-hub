@@ -886,3 +886,131 @@ def test_the_helpers_are_posix_shell():
             subprocess.run([shell, "-n", str(UNIFIED / name)], check=True)
         assert not re.search(r"\blocal\b|\$'|\bdeclare\b|\barray=", source), name
         assert "$RANDOM" not in source, f"{name}: busybox ash is not known to have it"
+
+
+# ---- the word cards' verb: cards-book in dict_once.sh
+
+BOOK = "wb-0123456789ab"
+
+
+@pytest.fixture
+def dictation(tmp_path) -> dict:
+    """A generation of the dictation directory as a sync leaves it, written by hand: the
+    dictionary's answers for five folds, and a word book of 55 words, five of which the
+    dictionary knows. The environment the helper runs with."""
+    root = tmp_path / "dictation"
+    gen = root / "gen" / "1"
+    (gen / "books").mkdir(parents=True)
+    (root / "CURRENT").write_text("1\n", encoding="utf-8")
+    (gen / "words.tsv").write_text("", encoding="utf-8")
+    (gen / "local.tsv").write_text("", encoding="utf-8")
+    (gen / "dict.tsv").write_text(
+        "apple\tapple\t\t苹果；苹果树\tapple\n"
+        "ice cream\tice cream\t\t冰淇淋\tice cream\n"
+        "lion\tlion\t大象\t\tlion\n"
+        "put\tput\t\t放，放置；put v.&n.\tput\n",
+        encoding="utf-8",
+    )
+    (gen / "books.tsv").write_text(
+        f"{BOOK}\t四年级上\t2026-12-16T13:41:12+00:00\t55\nwb-000000000002\t已删\t2026-12-16\t1\n",
+        encoding="utf-8",
+    )
+    words = ["Apple\t苹果", "ice cream\t", "lion\t", "monkey\t", "put\t"]
+    words += [f"word{n}\t" for n in range(50)]
+    (gen / "books" / f"{BOOK}.tsv").write_text("\n".join(words) + "\n", encoding="utf-8")
+    flock = shutil.which("flock")
+    if not flock:  # the flock of tests/conftest.py's fixture, made here the same way
+        flock = str(tmp_path / "flock")
+        Path(flock).write_text(
+            f"#!{sys.executable}\n"
+            "import fcntl, sys\n"
+            "fcntl.flock(int(sys.argv[-1]), fcntl.LOCK_EX)\n",
+            encoding="utf-8",
+        )
+        Path(flock).chmod(0o755)
+    return {
+        "PATH": os.defpath,
+        "WORK": str(tmp_path / "work"),
+        "DICT_DIR": str(root),
+        "VW_DIR": str(tmp_path / "vibewand"),
+        "STOCK_DB": str(tmp_path / "none-DATA.db"),
+        "FACTORY_DICT": str(tmp_path / "none-dict.db"),
+        "SQLITE3": SQLITE,
+        "FLOCK": flock,
+        "PEN_HUB_CLOUD_ENV": str(tmp_path / "no-cloud.env"),
+    }
+
+
+def cards(dictation: dict, body: object | None) -> dict:
+    """One call of cards-book, as the hook makes it."""
+    work = Path(dictation["WORK"])
+    work.mkdir(exist_ok=True)
+    inbox = work / "cards-book.in"
+    if body is None:
+        inbox.unlink(missing_ok=True)
+    else:
+        inbox.write_text(body if isinstance(body, str) else json.dumps(body), encoding="utf-8")
+    proc = subprocess.run(
+        ["sh", str(UNIFIED / "dict_once.sh"), "cards-book"],
+        env=dictation,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert proc.stderr == "" and proc.stdout.endswith("\n"), proc.stderr
+    assert len(proc.stdout.encode()) < 8192, "what the hook can answer whole"
+    return json.loads(proc.stdout)
+
+
+def test_a_word_book_comes_fifty_words_at_a_time_with_the_chinese_dictation_reads(dictation):
+    first = cards(dictation, {"id": BOOK})
+
+    assert first["ok"] is True and (first["id"], first["name"], first["count"], first["next"]) == (
+        BOOK,
+        "四年级上",
+        55,
+        50,
+    )
+    assert first["words"][:5] == [
+        {"text": "Apple", "zh": "苹果"},  # the parent's meaning, the book's own spelling
+        {"text": "ice cream", "zh": "冰淇淋"},  # the dictionary's first sense
+        {"text": "lion", "zh": "大象"},  # its short meaning
+        {"text": "monkey", "zh": ""},  # a word the dictionary does not have
+        {"text": "put", "zh": "放"},  # the first sense, cut where its list begins
+    ]
+    assert first["words"][5:] == [{"text": f"word{n}", "zh": ""} for n in range(45)]
+
+    rest = cards(dictation, {"id": BOOK, "at": 50})
+    assert (rest["count"], rest["next"]) == (55, None)
+    assert rest["words"] == [{"text": f"word{n}", "zh": ""} for n in range(45, 50)]
+
+    beyond = cards(dictation, {"id": BOOK, "at": 60})
+    assert beyond["words"] == [] and beyond["next"] is None
+
+
+def test_the_word_cards_write_nothing(dictation):
+    cards(dictation, {"id": BOOK})
+
+    root = Path(dictation["DICT_DIR"])
+    assert not (root / "session.json").exists() and not (root / "prefs.json").exists()
+    assert not (root / "results.jsonl").exists(), "no mark, no round: only read"
+
+
+@pytest.mark.parametrize(
+    "body, error",
+    [
+        (None, "no_body"),
+        ({}, "no_body"),
+        ({"id": "../etc"}, "no_book"),
+        ({"id": "wb-000000000000"}, "no_book"),  # well formed, and not on the pen
+        ({"id": "wb-000000000002"}, "no_book"),  # in the index, its file gone
+        ({"id": BOOK, "at": "many"}, "no_body"),
+        ("not json", "no_body"),
+    ],
+)
+def test_a_word_book_that_is_not_one_is_named(dictation, body, error):
+    answer = cards(dictation, body)
+
+    assert answer["ok"] is False and answer["error"] == error
+    assert answer["frame"] is None, "an error carries the frame of the round in place, or null"
