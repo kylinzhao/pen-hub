@@ -33,6 +33,12 @@ sums_of() {   # sums_of <folder>: the sha256 of every file below it, by its path
 
 t=/tmp/to-store.$$
 rc=0
+# The two folders under the new name, 755 whatever the umask: a batch is
+# installed under adb's, which is 000. Nothing is copied when one cannot be made.
+for name in recordings music; do
+    mkdir -p "$new/$name" 2>/dev/null && chmod 755 "$new" "$new/$name" 2>/dev/null \
+        || { echo "STORE-MOVE-FAILED: $new/$name cannot be made"; exit 1; }
+done
 for name in recordings music; do
     if [ -L "$old/$name" ]; then
         echo "already a link: $old/$name -> $(readlink "$old/$name")"
@@ -40,12 +46,6 @@ for name in recordings music; do
     fi
     [ -e "$old/$name" ] || { echo "not there to move: $old/$name"; continue; }
     [ -d "$old/$name" ] || { echo "STORE-MOVE-FAILED: $old/$name is not a folder"; rc=1; continue; }
-    if [ -e "$new/$name" ] && [ ! -d "$new/$name" ]; then
-        echo "STORE-MOVE-FAILED: $new/$name is not a folder"
-        rc=1
-        continue
-    fi
-    mkdir -p "$new/$name" 2>/dev/null || { echo "STORE-MOVE-FAILED: $new/$name cannot be made"; rc=1; continue; }
     # Everything below, dotfiles too: a part of 语音速记's is one (.memo-*.part).
     if ! ( cd "$old/$name" && for f in * .[!.]* ..?*; do
                [ -e "$f" ] || [ -L "$f" ] || continue
