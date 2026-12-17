@@ -475,13 +475,6 @@ Item {
             height: line.track.cell - 2
             radius: 3
             color: line.mode !== "menu" && (index < line.reached || (line.mode === "result" && index <= line.reached)) ? "#43d98a" : "#3d4a8c"
-
-            SequentialAnimation on opacity {
-                running: index === line.nextTurn && line.mode === "play"
-                loops: Animation.Infinite
-                NumberAnimation { to: 0.25; duration: 400 }
-                NumberAnimation { to: 1; duration: 400 }
-            }
         }
     }
 
@@ -507,6 +500,14 @@ Item {
         height: line.track.cell - 8
         radius: 2
         color: "#ffd35e"
+
+        // the pulse: this one item's opacity, nothing else of the track
+        SequentialAnimation on opacity {
+            running: line.mode === "play"
+            loops: Animation.Infinite
+            NumberAnimation { to: 0.2; duration: 400 }
+            NumberAnimation { to: 1; duration: 400 }
+        }
     }
 
     // The count-in: 4, 3, 2, 1
@@ -555,7 +556,18 @@ Item {
         color: "#fff7df"
     }
 
-    // The result: how far, 撞了 when it crashed, and the best
+    // The result, on a panel over the track: how far, 撞了 when it crashed, and the best
+    Rectangle {
+        visible: line.mode === "result"
+        x: 40
+        y: 32
+        width: 240
+        height: 92
+        radius: 10
+        color: "#0a0e24"
+        opacity: 0.94
+    }
+
     Text {
         visible: line.mode === "result"
         y: 38
