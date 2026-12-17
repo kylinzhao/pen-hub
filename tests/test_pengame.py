@@ -6,7 +6,8 @@ the moment they go down, judges in the sound's own time and writes a state file
 for the page. As tests/test_pentools.py does for the engine, these checks build
 the same sources as a program of this Mac and drive it with scripted presses:
 in fast runs, where an events file is the clock, and in runs that wait in real
-time for the pacer, SIGTERM and a reader that goes away. What reads the keys on the pen
+time for the pacer, SIGTERM and a reader that goes away. They hold the pen build
+to a standalone executable under the USB limit. What reads the keys on the pen
 itself (the ADC channel, the grabbed event device) cannot run here; a file of
 the channel's readings stands in for it.
 """
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import json
 import signal
+import struct
 import subprocess
 import time
 from pathlib import Path
@@ -813,3 +815,54 @@ def test_a_change_from_one_key_to_the_other_is_a_release_and_a_press(host, tmp_p
 )
 def test_the_bands_of_the_channel_name_the_keys(host, tmp_path, counts, notes):
     assert adc_run(host, tmp_path, every_5_ms(counts))["notes"] == notes
+
+
+# ---- the pen build ----
+
+
+def test_pengame_is_a_standalone_aarch64_executable_under_the_usb_limit():
+    raw = ENGINE.read_bytes()
+    said = subprocess.run(["file", str(ENGINE)], capture_output=True, text=True, check=True).stdout
+    assert "ELF 64-bit LSB executable, ARM aarch64" in said, said
+    assert "statically linked" in said, said
+    e_type, e_machine, _, e_entry, phoff = struct.unpack_from("<HHIQQ", raw, 16)
+    phnum = struct.unpack_from("<H", raw, 56)[0]
+    assert e_type == 2 and e_machine == 183 and e_entry > 0x10000
+    kinds = []
+    for i in range(phnum):
+        p_type, _, p_offset, p_vaddr, _, p_filesz, _, p_align = struct.unpack_from(
+            "<IIQQQQQQ", raw, phoff + i * 56
+        )
+        kinds.append(p_type)
+        if p_type == 1:
+            assert p_vaddr >= 0x10000 and p_vaddr % 0x10000 == p_offset % 0x10000, (
+                "maps on 64 KB pages"
+            )
+    assert kinds.count(1) >= 2 and 2 not in kinds and 3 not in kinds, (
+        "static: no dynamic section, no interpreter"
+    )
+    assert len(raw) <= USB_LIMIT, f"{len(raw)} bytes is over what USB carries in one file"
+
+
+@pytest.mark.skipif(
+    not list((Path.home() / ".rustup").rglob("rust-lld")),
+    reason="needs rust-lld, the linker the pen build uses",
+)
+def test_the_committed_engine_is_what_the_committed_sources_build(tmp_path):
+    """build.sh from a copy of the sources it names gives the committed binary, byte for byte."""
+    (tmp_path / "pentools").mkdir()
+    (tmp_path / "pengame").mkdir()
+    for source in PENT.iterdir():
+        if source.name == "pt.h" or (source.name.startswith("pt_") and source.suffix == ".c"):
+            (tmp_path / "pentools" / source.name).write_bytes(source.read_bytes())
+    for source in SRC.iterdir():
+        if source.suffix in (".c", ".h") or source.name == "build.sh":
+            (tmp_path / "pengame" / source.name).write_bytes(source.read_bytes())
+    built = subprocess.run(
+        ["bash", str(tmp_path / "pengame" / "build.sh")],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "ELF 64-bit LSB executable, ARM aarch64" in built.stdout
+    assert (tmp_path / "pengame" / "pengame").read_bytes() == ENGINE.read_bytes()
