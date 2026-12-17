@@ -20,12 +20,15 @@
 #   PENGAME_STUB_T=abs|rel        whether the state's t counts the count-in (abs)
 #   PENGAME_STUB_CALIB=n,mean,sd  what calib counts (nine presses in ten beats,
 #                                 23 ms early, a spread of 41 ms)
-#   PENGAME_STUB_LOG=FILE         "start|term|end <pid> <ms>" as they happen: the
-#                                 order of a stop is read there
+#   PENGAME_STUB_LOG=FILE         a line at the start with the words it was
+#                                 given, then "start|term|end <pid> <ms>" as they
+#                                 happen: the helper's command line and the order
+#                                 of a stop are read there
 set -u
 
 cmd="${1:-}"
 shift
+words="$*"
 
 clock() { # the wall clock the page's Date.now() reads, in milliseconds
     sqlite3 :memory: "select cast((julianday('now') - 2440587.5) * 86400000 as integer)" 2>/dev/null
@@ -76,6 +79,7 @@ case "$cmd" in
         [ -n "$fast" ] && seconds=1
         trap 'trap - TERM; say term; exit 0' TERM
         put "$out" '{"ok":true,"done":false}'
+        [ -z "$log" ] || echo "words calib $words" >>"$log"
         say start
         start=$(clock)
         end=$((start + seconds * 1000))
@@ -142,6 +146,7 @@ EOF
         quit=0; seq=0; closed=0; head=""; tail="$zeros"; perfect=0; good=0; miss=0
         combo=0; max_combo=0; mult=1; score=0; early=0; late=0; x=0; crashed=""
         last_i=0; last_j=0; last_d=0; hits=""; had=0
+        [ -z "$log" ] || echo "words run $words" >>"$log"
         say start
         start=$(clock)
         due=$start

@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -190,7 +191,7 @@ def test_a_run_writes_the_engine_s_state_and_ends_ok(tmp_path):
     assert state["last"]["i"] == 7 and state["last"]["j"] == int(state["notes"][7])
     # The log says it started and ended, and it wrote the last state when it ended.
     words = [line.split()[0] for line in engine.log.read_text().splitlines()]
-    assert words == ["start", "end"]
+    assert words == ["words", "start", "end"], "what it was told, then that it ran and ended"
 
 
 def test_a_run_stopped_with_sigterm_ends_as_quit(tmp_path):
@@ -209,7 +210,7 @@ def test_a_run_stopped_with_sigterm_ends_as_quit(tmp_path):
     last = engine.read(out)
     assert last["ended"] == "quit" and "acc" in last and "grade" in last
     words = [line.split()[0] for line in engine.log.read_text().splitlines()]
-    assert words == ["start", "term", "end"]
+    assert words == ["words", "start", "term", "end"]
 
 
 def test_a_miss_ends_a_run_as_a_crash_when_the_score_does(tmp_path):
@@ -259,3 +260,359 @@ def test_a_calibration_stopped_before_its_end_never_says_done(tmp_path):
     assert first == {"ok": True, "done": False}
     assert process.returncode == 0
     assert engine.read(out) == first, "a calibration cut short has no result"
+
+
+# The helper.
+
+
+APLAY_STANDIN = r"""#!{python}
+import os, signal, sys, time
+# aplay for the test: eats what it is given; notes SIGTERM and goes.
+log = os.environ["PENGAME_STUB_LOG"]
+
+
+def bye(*_):
+    with open(log, "a") as f:
+        f.write("term aplay %d %d\n" % (os.getpid(), int(time.time() * 1000)))
+    sys.exit(0)
+
+
+signal.signal(signal.SIGTERM, bye)
+while sys.stdin.buffer.read(4096):
+    pass
+"""
+
+A_ROUND = {"id": "lanes-ode-normal", "latency": 150, "hint": "full"}
+
+
+class Games:
+    """The helper, run the way the hook runs it: the body in its file, the answer on stdout."""
+
+    def __init__(self, env: dict[str, str], home: Path):
+        self.env, self.home = env, home
+        self.work = home / "work"
+        self.log = home / "stub.log"
+
+    def run(self, verb: str, body: object = None) -> dict:
+        self.work.mkdir(exist_ok=True)
+        inbox = self.work / f"{verb}.in"
+        if body is None:
+            inbox.unlink(missing_ok=True)
+        else:
+            inbox.write_text(body if isinstance(body, str) else json.dumps(body))
+        done = subprocess.run(
+            ["sh", str(HELPER), verb], env=self.env, capture_output=True, text=True, timeout=30
+        )
+        assert done.returncode == 0, done.stderr
+        return json.loads(done.stdout)
+
+    def state(self, name: str) -> dict | None:
+        try:
+            return json.loads((self.work / f"{name}.json").read_text())
+        except (OSError, ValueError):
+            return None
+
+    def wait_state(self, name: str, until, timeout: float = 6.0) -> dict:
+        deadline = time.monotonic() + timeout
+        while True:
+            state = self.state(name)
+            if state and until(state):
+                return state
+            assert time.monotonic() < deadline, (name, state)
+            time.sleep(0.05)
+
+    def pids(self) -> dict[str, int]:
+        """What runs, by role as the helper files it: g the engine, a aplay, w its shell."""
+        try:
+            lines = (self.work / "game.pid").read_text().splitlines()
+        except OSError:
+            return {}
+        return {role: int(pid) for role, pid in (line.split() for line in lines if line.strip())}
+
+    def wait_gone(self, timeout: float = 6.0) -> bool:
+        """Once the pid file is gone and nothing it named is alive."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            pids = self.pids()
+            if not pids and not self.running():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def alive(self, pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        return True
+
+    def running(self) -> list[str]:
+        """The processes of this test's own stand-ins and work directory, from ps."""
+        out = subprocess.run(["ps", "-axo", "pid=,args="], capture_output=True, text=True)
+        return [
+            line
+            for line in out.stdout.splitlines()
+            if str(self.home) in line and " -axo" not in line
+        ]
+
+    def words(self) -> list[str]:
+        """What the stand-in engine was told, a line each: "run …", "calib …"."""
+        return [" ".join(line.split()[1:]) for line in self.read_log() if line.startswith("words ")]
+
+    def events(self) -> list[tuple[str, str, int]]:
+        """(start | term | end, aplay | engine, ms) for every line the stand-ins logged."""
+        out = []
+        for line in self.read_log():
+            parts = line.split()
+            if parts[0] == "words":
+                continue
+            if parts[1] == "aplay":
+                out.append((parts[0], "aplay", int(parts[3])))
+            else:
+                out.append((parts[0], "engine", int(parts[2])))
+        return out
+
+    def read_log(self) -> list[str]:
+        try:
+            return self.log.read_text().splitlines()
+        except OSError:
+            return []
+
+
+@pytest.fixture
+def games(tmp_path) -> Games:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "aplay.py").write_text(APLAY_STANDIN.replace("{python}", sys.executable))
+    (bin_dir / "pengame").write_text(f'#!/bin/sh\nexec "{shell()}" "{STUB}" "$@"\n')
+    (bin_dir / "aplay").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{bin_dir / "aplay.py"}"\n')
+    for name in ("pengame", "aplay"):
+        (bin_dir / name).chmod(0o755)
+    return Games(
+        {
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "GAME": str(bin_dir / "pengame"),
+            "APLAY": str(bin_dir / "aplay"),
+            "WORK": str(tmp_path / "work"),
+            "GAMES_DB": str(tmp_path / "games" / "games.db"),
+            "PENGAME_STUB_LOG": str(tmp_path / "stub.log"),
+        },
+        tmp_path,
+    )
+
+
+def test_the_helper_is_posix_shell_and_the_dispatcher_hands_it_its_verbs():
+    text = HELPER.read_text(encoding="utf-8")
+
+    for parser in ("/bin/sh", shutil.which("dash"), shutil.which("busybox")):
+        if parser:
+            subprocess.run([parser, "-n", str(HELPER)], check=True)
+    assert not re.search(r"^\s*local\s", text, re.M), "busybox ash has no local"
+    assert not re.search(r"^\s*\w+=\(", text, re.M), "busybox ash has no arrays"
+    assert "$'" not in text
+    assert "killall" not in text, "a round is stopped by its pids"
+    assert len(text.encode()) < USB_LIMIT
+    assert os.access(HELPER, os.X_OK), "the dispatcher execs it"
+
+    dispatcher = (UNIFIED / "pen_cmd.sh").read_text(encoding="utf-8")
+    subprocess.run(["sh", "-n", str(UNIFIED / "pen_cmd.sh")], check=True)
+    line = 'game-*) exec "$UNIFIED/games_once.sh" "$verb" ;;'
+    assert line in dispatcher
+    # among the plays' lines, which are alphabetical, it stands after dict and before octave
+    assert (
+        dispatcher.index("dict-*) exec")
+        < dispatcher.index(line)
+        < dispatcher.index("octave-*) exec")
+    )
+    default_case = dispatcher.index("\n    *)\n") + 1
+    assert dispatcher.index(line) < default_case, "the default case comes last"
+    assert "game-start | game-stop | game-calib | game-db" in dispatcher
+
+
+def test_a_round_starts_at_once_with_the_engine_into_the_speaker(games):
+    started = time.monotonic()
+    answer = games.run("game-start", A_ROUND)
+
+    assert answer["ok"] is True and isinstance(answer["t0"], int)
+    assert time.monotonic() - started < 3, "the answer does not wait for the sound"
+    assert set(games.pids()) == {"g", "a", "w"}, (
+        "the engine, the speaker and the shell that holds them"
+    )
+    first = games.wait_state("game", lambda s: s["phase"] == "countin")
+    assert first["ended"] == ""
+    score = UNIFIED / "games" / "scores" / "lanes-ode-normal.json"
+    assert games.words() == [
+        f"run score={score} latency=150 o={games.work / 'game.json'} grab=1 keys=/dev/input/event2"
+    ]
+
+    assert games.run("game-stop") == {"ok": True}
+
+    assert games.pids() == {} and games.running() == [], "nothing of the round runs"
+    events = games.events()
+    aplay = next(ms for what, who, ms in events if (what, who) == ("term", "aplay"))
+    engine = next(ms for what, who, ms in events if (what, who) == ("term", "engine"))
+    assert aplay <= engine, "aplay first, then the engine"
+    assert games.state("game")["ended"] == "quit"
+
+
+def test_while_a_round_runs_a_second_start_is_busy_and_a_calibration_takes_its_place(games):
+    assert games.run("game-start", A_ROUND)["ok"] is True
+    games.wait_state("game", lambda s: s["seq"] >= 1)
+    engine = games.pids()["g"]
+
+    assert games.run("game-start", A_ROUND) == {"ok": False, "error": "busy"}
+    assert games.pids()["g"] == engine, "one round, not two"
+
+    assert games.run("game-calib", {"bpm": 100, "seconds": 10}) == {"ok": True}
+
+    assert not games.alive(engine), "the round gave way to the click"
+    assert games.state("game-calib") == {"ok": True, "done": False}
+    assert set(games.pids()) == {"g", "a", "w"}
+    assert games.words()[-1].startswith(
+        f"calib bpm=100 seconds=10 latency=150 o={games.work / 'game-calib.json'} grab=1 keys="
+    )
+    assert games.run("game-start", A_ROUND) == {"ok": False, "error": "busy"}
+    assert games.run("game-stop") == {"ok": True}
+    assert games.pids() == {} and games.running() == []
+
+
+def test_a_round_that_ends_by_itself_leaves_nothing_running(games):
+    games.env["PENGAME_STUB_FAST"] = "1"
+
+    assert games.run("game-start", {"id": "lanes-twinkle-normal"})["ok"] is True
+    last = games.wait_state("game", lambda s: s["ended"] == "ok", timeout=10.0)
+
+    assert last["grade"] in "SABCD" and last["phase"] == "done"
+    assert games.wait_gone()
+    assert games.running() == [] and games.state("game-calib") is None
+
+
+@pytest.mark.parametrize(
+    "body,error",
+    [
+        ({"id": "lanes-nosuchsong-normal"}, "no_score"),
+        ({"id": "index"}, "no_score"),
+        ({"id": "../scores/lanes-twinkle-normal"}, "bad_id"),
+        ({"id": "/etc/passwd"}, "bad_id"),
+        ({"id": "Lanes-Twinkle"}, "bad_id"),
+        ({"id": "lanes twinkle"}, "bad_id"),
+        ({"id": "a" * 41}, "bad_id"),
+        ({}, "bad_id"),
+        (None, "bad_body"),
+        ("not json", "bad_body"),
+        ({"id": "lanes-twinkle-normal", "latency": "soon"}, "bad_latency"),
+        ({"id": "lanes-twinkle-normal", "latency": 601}, "bad_latency"),
+        ({"id": "lanes-twinkle-normal", "latency": -301}, "bad_latency"),
+        ({"id": "lanes-twinkle-normal", "latency": 1.5}, "bad_latency"),
+        ({"id": "lanes-twinkle-normal", "hint": "loud"}, "bad_hint"),
+    ],
+)
+def test_a_start_the_pen_could_not_honour_is_refused_and_starts_nothing(games, body, error):
+    assert games.run("game-start", body) == {"ok": False, "error": error}
+    assert games.pids() == {} and games.running() == [] and games.state("game") is None
+
+
+def test_the_db_keeps_the_best_results_and_the_latency_and_answers_null_for_a_missing_key(games):
+    saved = {
+        "latency": 120,
+        "hint": "ears",
+        "last:lanes": "lanes-twinkle-normal",
+        "best:lanes-twinkle-normal": {"grade": "A", "score": 1234, "combo": 17},
+    }
+
+    assert games.run("game-db", {"set": saved}) == {"ok": True, "values": saved}
+    assert games.run("game-db", {"set": {"last:echo": "copycat-chop-2"}}) == {
+        "ok": True,
+        "values": {"last:echo": "copycat-chop-2"},
+    }
+
+    got = games.run(
+        "game-db",
+        {
+            "get": [
+                "latency",
+                "hint",
+                "last:lanes",
+                "last:echo",
+                "best:lanes-twinkle-normal",
+                "best:lanes-none-easy",
+            ]
+        },
+    )
+
+    assert got == {
+        "ok": True,
+        "values": {
+            **saved,
+            "last:echo": "copycat-chop-2",
+            "best:lanes-none-easy": None,
+        },
+    }
+    assert games.run("game-db", {"get": []}) == {"ok": True, "values": {}}
+
+
+@pytest.mark.parametrize(
+    "body,error",
+    [
+        ({"set": {"latency": "soon"}}, "bad_latency"),
+        ({"set": {"latency": 999}}, "bad_latency"),
+        ({"set": {"hint": "loud"}}, "bad_hint"),
+        ({"set": {"hint": None}}, "bad_hint"),
+        ({"set": {"last:lanes": "Twinkle"}}, "bad_last"),
+        ({"set": {"last:lanes": ""}}, "bad_last"),
+        ({"set": {"last:lanes": 7}}, "bad_last"),
+        ({"set": {"last:1": "lanes-twinkle-normal"}}, "bad_key"),
+        ({"set": {"best:lanes-twinkle-normal": "A"}}, "bad_best"),
+        ({"set": {"best:lanes_twinkle": None}}, "bad_key"),
+        ({"set": {"nothing": 1}}, "bad_key"),
+        ({"set": {"best:lanes-x-easy": {"notes": "0" * 6001}}}, "too_big"),
+        ({"get": {"latency": 1}}, "bad_body"),
+        ({"get": ["nope"]}, "bad_key"),
+        ("not json", "bad_body"),
+        (None, "bad_body"),
+    ],
+)
+def test_the_db_refuses_what_its_pages_never_send(games, body, error):
+    assert games.run("game-db", body) == {"ok": False, "error": error}
+    assert games.run("game-db", {"get": ["latency"]}) == {"ok": True, "values": {"latency": None}}
+
+
+def test_a_calibration_clicks_and_answers_in_its_state_with_the_latency_in_the_database(games):
+    games.env["PENGAME_STUB_FAST"] = "1"
+    games.run("game-db", {"set": {"latency": 95}})
+
+    started = time.monotonic()
+    assert games.run("game-calib", {"bpm": 100, "seconds": 10}) == {"ok": True}
+
+    assert time.monotonic() - started < 3
+    assert games.state("game-calib") == {"ok": True, "done": False}
+    done = games.wait_state("game-calib", lambda s: s.get("done") is True, timeout=10.0)
+    assert done == {"ok": True, "done": True, "n": 15, "mean": -23, "sd": 41}
+    assert games.words() == [
+        f"calib bpm=100 seconds=10 latency=95 o={games.work / 'game-calib.json'} "
+        "grab=1 keys=/dev/input/event2"
+    ]
+    assert games.wait_gone() and games.running() == []
+
+
+@pytest.mark.parametrize(
+    "body,error",
+    [
+        ({"bpm": 300}, "bad_bpm"),
+        ({"bpm": "fast"}, "bad_bpm"),
+        ({"seconds": 99}, "bad_seconds"),
+        ({"seconds": 0}, "bad_seconds"),
+        ({"latency": "soon"}, "bad_latency"),
+        ("not json", "bad_body"),
+        (None, "bad_body"),
+    ],
+)
+def test_a_calibration_the_pen_could_not_honour_is_refused_and_starts_nothing(games, body, error):
+    assert games.run("game-calib", body) == {"ok": False, "error": error}
+    assert games.pids() == {} and games.running() == [] and games.state("game-calib") is None
+
+
+def test_stopping_what_does_not_run_is_fine_and_an_unknown_verb_is_refused(games):
+    assert games.run("game-stop") == {"ok": True}
+    assert games.run("game-stop", {"what": "all"}) == {"ok": True}
+    assert games.run("game-tune") == {"ok": False, "error": "bad_verb"}
