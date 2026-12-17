@@ -88,6 +88,17 @@ for f in "$STUBS"/*.qml "$STUBS/qmldir"; do
   "$ADB" -s "$SERIAL" push "$f" "$PEN/unified/stubs/$(basename "$f")" </dev/null >/dev/null 2>&1 \
     || die "could not stage $(basename "$f") in the pen's RAM"
 done
+# The JSON tables under data/ and games/ beside the page, each under the 49 KB of one push.
+for d in data games; do
+  [ -d "$qml_dir/$d" ] || continue
+  sh_ "mkdir -p $PEN/unified/$d" >/dev/null
+  for f in "$qml_dir/$d"/*.json; do
+    [ -f "$f" ] || continue
+    [ "$(wc -c <"$f")" -le 49152 ] || continue
+    "$ADB" -s "$SERIAL" push "$f" "$PEN/unified/$d/$(basename "$f")" </dev/null >/dev/null 2>&1 \
+      || die "could not stage $d/$(basename "$f") in the pen's RAM"
+  done
+done
 
 echo "--- Qt ---"
 sh_ "cd $PEN/unified && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QMLSCENE_DEVICE=softwarecontext timeout 15 /usr/bin/qmlscene go.qml 2>&1 | grep -v '^\$'"
