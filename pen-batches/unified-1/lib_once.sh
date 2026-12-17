@@ -42,7 +42,7 @@ set -u
 
 UNIFIED="${UNIFIED:-$(cd "$(dirname "$0")" && pwd)}"
 WORK="${WORK:-/tmp/vibewand-pen-cmd}"
-LIB_DIR="${LIB_DIR:-/userdata/vibewand/music}"
+LIB_DIR="${LIB_DIR:-/mnt/sdcard/vibewand/music}"   # the pen's big partition, 2.9 GB, where the recordings live too
 MPG="${MPG:-mpg123}"
 APLAY="${APLAY:-aplay}"
 DATE="${DATE:-date}"

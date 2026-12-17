@@ -44,6 +44,12 @@ else
 fi
 """,
     "date": warm() + 'exec /bin/date "$@"\n',
+    # The filesystem of `df -k`'s second line, where the helper reads whether the
+    # recordings' folder is on the pen's root filesystem (a knob: /dev/root).
+    "df": warm()
+    + """echo "Filesystem 1K-blocks Used Available"
+echo "$(cat "$STUB_DIR/df.fs" 2>/dev/null || echo /dev/x) 1000 10 409600 /rec"
+""",
     # The hub as the test tells it: FAKE_HUB is the probe's code, then ">", then
     # the memo's own. Every request is written down with its headers.
     "curl": warm()
@@ -110,6 +116,7 @@ class MemoPen:
             "CURL": str(stubs / "curl"),
             "LAME": str(stubs / "lame"),
             "DATE": str(stubs / "date"),
+            "DF": str(stubs / "df"),
             "VW_DIR": str(self.vw),
             "PEN_HUB_CLOUD_ENV": str(root / "absent-cloud.env"),
         }
@@ -193,6 +200,21 @@ def test_a_memo_is_kept_on_the_pen_before_anything_is_asked_of_the_hub(pen):
     assert start.isdigit() and dur.isdigit() and size == str(len(WAV) + 3), rows
     assert (pen.rec / name).read_bytes() == b"ID3" + WAV, "what lame kept"
     assert not (pen.work / "voice.wav").exists(), "the WAV is not kept twice"
+
+
+def test_a_memo_is_never_filed_on_the_root_filesystem(pen):
+    """The recordings live on /mnt/sdcard (the owner, 2026-12-17). A boot that did
+    not mount it leaves that path a folder of the root filesystem, where nothing
+    written is seen again once it is mounted: the helper answers no_disk there,
+    the WAV stays for the next boot, and the hub is not asked."""
+    pen.at_home()
+    (pen.knobs / "df.fs").write_text("/dev/root")
+    pen.talk()
+
+    assert pen.run("keep") == {"ok": False, "error": "no_disk"}
+    assert (pen.work / "voice.wav").read_bytes() == WAV
+    assert pen.filed() == {}
+    assert pen.calls() == []
 
 
 def test_a_memo_away_from_home_is_kept_and_says_so(pen):

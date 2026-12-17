@@ -405,7 +405,9 @@ Measured on the real pen on 2026-12-14, from RAM and then from flash: `docs/veri
 
 录音 is the first card of the home's second page (a drag or the pager turns
 the page) and opens `RecorderPage.qml`. Tap once to start, talk, tap again to stop. The sound is an MP3 on the pen (16 kHz mono,
-32 kbps, about 4 KB a second) in `/userdata/vibewand/recordings/`, one line per
+32 kbps, about 4 KB a second) in `/mnt/sdcard/vibewand/recordings/` (the pen's
+2.9 GB partition; moved there from the 504 MB `/userdata` on 2026-12-17, the old
+path left as a link), one line per
 recording in its `index.tsv`. Leaving the page does not end a recording.
 Nothing else is on the pen for it yet: no transcript, no summary.
 

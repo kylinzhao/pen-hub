@@ -42,7 +42,7 @@ w_start="${6:-0}"
 w_total="${7:-0}"
 
 UNIFIED="${UNIFIED:-$(cd "$(dirname "$0")" && pwd)}"
-LIB_DIR="${LIB_DIR:-/userdata/vibewand/music}"
+LIB_DIR="${LIB_DIR:-/mnt/sdcard/vibewand/music}"
 MPG="${MPG:-mpg123}"
 APLAY="${APLAY:-aplay}"
 PREFS="$LIB_DIR/prefs.json"
