@@ -61,6 +61,14 @@ def test_a_missing_click_compares_nothing():
     assert "nothing compared" in sp.in_words(got)
 
 
+def test_a_silent_room_has_no_clicks():
+    """The pen's take at volume 0 on 2026-12-17: its loudest count was under a thousand."""
+    room = [int(400 * math.sin(i / 7) * math.sin(i / 131)) for i in range(RATE * 2)]
+    assert sp.clicks(room) == []
+    got = sp.report(struct.pack(f"<{len(room)}h", *room), watch(WALL + 1.0), BPM, BEATS)
+    assert (got["clicks_heard"], got["matched"]) == (0, 0)
+
+
 def test_no_state_lines_compares_nothing():
     got = sp.report(recording(HEARD), "rate 16000", BPM, BEATS)
     assert (got["matched"], got["state_lines"]) == (0, 0)

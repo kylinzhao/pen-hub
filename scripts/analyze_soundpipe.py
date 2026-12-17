@@ -33,6 +33,7 @@ from pathlib import Path
 MIC_RATE = 16000
 REFRACTORY_S = 0.3  # two clicks closer than this are one
 PEAK_FRACTION = 0.2  # a click rises above a fifth of the loudest one
+PEAK_FLOOR = 2000  # a take quieter than this, in counts of full scale 32767, is a silent room
 
 
 def clicks(samples: list[int], rate: int = MIC_RATE) -> list[float]:
@@ -40,7 +41,7 @@ def clicks(samples: list[int], rate: int = MIC_RATE) -> list[float]:
     if not samples:
         return []
     peak = max(abs(x) for x in samples)
-    if peak == 0:
+    if peak < PEAK_FLOOR:
         return []
     window = max(1, rate // 1000)  # a millisecond
     loud = [
