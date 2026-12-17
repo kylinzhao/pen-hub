@@ -41,7 +41,8 @@ Rules that follow, beyond `AGENTS.md`:
 | the stock app runs as uid 0, so a helper it starts can open the key devices; `evtest` opened event2 and event3 from a second reader | 2026-12-17 |
 | the launcher's `--watch-return` watcher (four taps = the old launcher) runs only with `UNIFIED="0"`; the app on the pen runs with the hook, so it is off | the pen's `/userdata/system/dicpen`, equal to the trunk's, 2026-12-17 |
 | the engine's metronome places ticks by sample count; capture and playback run at once (the engine hears its own metronome) | 2026-12-15, `docs/verification.md` |
-| `GET /state/<name>` costs p50 1.9 ms, p95 2.7 ms; the stock app takes 12.9 % of a core under a 12 Hz poll | 2026-12-15 |
+| `GET /state/<name>` costs p50 1.9 ms, p95 2.7 ms and answers at most 8 KB; the stock app takes 12.9 % of a core under a 12 Hz poll | 2026-12-15; `qt_load_hook.c`, 2026-12-17 |
+| a page reads a table beside it with an `XMLHttpRequest` on `Qt.resolvedUrl` (`data/fret_voicings.json`, 9.7 KB) | `OctaveFretPage.qml` |
 | **not measured:** how far a page's estimate of a beat is from the heard click; the pen sat at volume 0 on 2026-12-17 | probe P2 |
 
 So a rhythm game cannot take its keys through `VolumeKeys.qml`: it would learn
@@ -194,16 +195,23 @@ environment for the tests on a Mac: `GAME` (default `$UNIFIED/pengame`),
 
 | Verb | Body | Answer |
 | --- | --- | --- |
-| `game-list` | — | `{"ok":true,"scores":[{id,name,kind,level,bpm,len,best:{score,grade,acc}}]}` from `pen-unified/games/index.json` and the database; at most 8 KB, so the names are short |
-| `game-start` | `{"id":"<id>","latency":<ms>,"hint":"ears"|"light"|"full"}` | `{"ok":true,"t0":<ms>}` at once, or `{"ok":false,"error":"busy"}`; starts `pengame run … \| aplay`, the consumer's and the engine's pids in `game.pid` |
+| `game-start` | `{"id":"<id>","latency":<ms>,"hint":"ears"|"light"|"full"}` | `{"ok":true,"t0":<ms>}` at once, or `{"ok":false,"error":"busy"}` or `{"ok":false,"error":"no_score"}`; starts `pengame run … \| aplay`, the consumer's and the engine's pids in `game.pid` |
 | `game-stop` | — | `{"ok":true}` once nothing of the round runs: `aplay` first, then the engine, by pid |
 | `game-calib` | `{"bpm":100,"seconds":10,"latency":<ms>}` | `{"ok":true}`; the result comes in `$WORK/game-calib.json` |
 | `game-db` | `{"get":[key…]}` or `{"set":{key:value…}}` | `{"ok":true,"values":{…}}`; keys `latency`, `hint`, `last:<kind>`, `best:<id>` (a JSON text) |
 
-`id` is `[a-z0-9-]`, at most 40 characters, and must be a name in `index.json`:
-the path is built from that and nothing else. The pipeline is
+`id` is `[a-z0-9-]`, at most 40 characters, and must be a name in
+`pen-unified/games/index.json`: the path is built from that and nothing else.
+The pipeline is
 `"$GAME" run "score=$UNIFIED/games/scores/$id.json" "latency=$ms" "o=$WORK/game.json" grab=1 keys=/dev/input/event2 | "$APLAY" -q -D default -f S16_LE -r 16000 -c 1`.
 One line in `pen_cmd.sh`, in alphabetical order: `game-*) exec "$UNIFIED/games_once.sh" "$verb" ;;`.
+
+A page does not fetch a score through the hook: `GET /state/<name>` answers
+at most 8 KB (`qt_load_hook.c`, `send_state`), and a score is larger. The page
+reads `games/index.json` and `games/scores/<id>.json` beside itself with an
+`XMLHttpRequest` on `Qt.resolvedUrl`, as `ChordPage.qml` reads `data/chords.json`
+and `OctaveFretPage.qml` its voicings; the best results come from `game-db`.
+Every state file stays under 8 KB.
 
 ## 6. 节奏大师 (two lanes)
 
@@ -383,8 +391,8 @@ On the Mac, as `tests/test_octave.py` and `tests/test_dictation.py` are:
 | Branch (a worktree each, cut from `poteto/games`) | Files |
 | --- | --- |
 | `poteto/games-engine` | `pen-unified/pengame/`, `tests/test_pengame.py` |
-| `poteto/games-rhythm` | `games_once.sh`, `GameKit.js`, `KeyMenu.qml`, the three rhythm pages, `scripts/bake_scores.py`, `pen-unified/games/{index.json,melodies,scores}`, `tests/test_games_once.py`, `tests/test_bake_scores.py`, `tests/test_game_pages.py` (its three pages) |
-| `poteto/games-voice` | the four pages of §9 and their helpers, `pen-unified/games/{poems,idioms}.json`, the hub route they need if there is none, `tests/test_voice_plays.py` |
+| `poteto/games-rhythm` | `games_once.sh`, `GameKit.js`, `KeyMenu.qml`, the three rhythm pages, `scripts/bake_scores.py`, `pen-unified/games/{index.json,melodies,scores}`, `tests/test_games_once.py`, `tests/test_bake_scores.py`, `tests/test_game_pages.py` (its three pages), its one line in `pen_cmd.sh` |
+| `poteto/games-voice` | the four pages of §9, `VoiceKit.js`, their helpers (`sums_once.sh`, `recite_once.sh`, the smallest read-only verb the word cards need in `dict_once.sh`), `scripts/bake_poems.py`, `pen-unified/games/{poems,idioms}.json`, the hub route they need if there is none, `tests/test_voice_plays.py`, their lines in `pen_cmd.sh` |
 | `poteto/games` | this file, `docs/brief.md` §12, `CastleHome.qml` and its two titles, `pen_cmd.sh`, `pen-batches/games-1/`, the probes and the pictures |
 
 An owner changes only its own files, besides its one line in `pen_cmd.sh`.
