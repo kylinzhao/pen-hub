@@ -97,14 +97,14 @@ Everything ran from RAM, nothing on flash, with the pen on the cable:
   end, and what had the pen on Wi‑Fi starts again as it ran. At 21:13 the pen
   was back on `test1` with `192.168.118.137`.
 - From a Mac, with the watch on and forty seconds of wrong addresses: the
-  hotspot stayed (above). From a pen that was on a Wi‑Fi, it lasted four and
-  a half minutes before the stock app took the interface back (§4.3).
+  hotspot stayed (above). Opened from a pen that was on a Wi‑Fi too: fifteen
+  minutes the next morning with nobody touching the pen (§4.3).
 
 **Not verified.** The owner's phone on the page after the second fix (two
-tries before it failed, §4.2); a hotspot that outlives the stock app's
-Wi‑Fi reconnect (§4.3); the page by hand after `apply` (传到手机, the three
-lines, 关闭热点); AP and station on one radio; how long a recording takes to
-a phone.
+tries before it failed, §4.2); what took the interface at 21:19 on
+2026-12-16 (§4.3); the page by hand after `apply` (传到手机, the three lines,
+关闭热点); AP and station on one radio; how long a recording takes to a
+phone.
 
 ### 4.1 No device could join: two beacons
 
@@ -152,30 +152,46 @@ address answers every kind of request and lives, because no watcher looks at
 it; a logger that greps ten patterns into each of 170 processes looks once in
 two seconds and sees nothing short-lived.
 
-### 4.3 The stock app takes the interface back
+### 4.3 The interface was taken back once (21:19), and the stock app did not do it on its own again
 
-At 21:14 the hotspot was opened from a pen that was on `test1`; at 21:19:20,
-273 seconds later, `ifconfig wlan0 down` ran from the stock app's session
-(kernel log: `Comm: ifconfig`, `WLAN OFF DONE`, `wifi shut off power`, a
-warning in `cfg80211_netdev_notifier_call`), and at 21:27 the chip came back
-with `wpa_supplicant -B -i wlan0 -c /data/cfg/wpa_supplicant.conf -d` and
-`dhcpcd wlan0 -AL -t 0` beside it. hostapd lived until the interface came
-back and then left (`Failed to set beacon parameters`, `AP-DISABLED`), dnsmasq
-left with its address, and the share server went on serving an address the
-pen no longer had. The stock app embeds Rockchip's `RK_wifi_*` calls
-(`RK_wifi_restart_network`, `RK_wifi_reset`, `RK_wifi_connect`, …); which of
-them fires, and on what condition, is not known. What is known: every earlier
-hotspot that evening was opened from a pen on no Wi‑Fi and lived as long as
-it was left (up to twelve minutes); this one was opened from a pen on a Wi‑Fi
-and lost the interface after four and a half minutes.
+At 21:14 the hotspot was opened from a pen that was on `test1`; at 21:19:28,
+281 seconds later, `ifconfig wlan0 down` ran (kernel log: `Comm: ifconfig`,
+pid 9090, `WLAN OFF DONE`, `wifi shut off power`, a warning in
+`cfg80211_netdev_notifier_call`), twice more the chip was power-cycled
+(21:20, 21:27:08), and at 21:27 `wpa_supplicant -B -i wlan0 -c
+/data/cfg/wpa_supplicant.conf -d` and `dhcpcd wlan0 -AL -t 0` ran again, from
+the stock app's session (dhcpcd's session was 155, the app's; its output is in
+the app's own log). hostapd lived until the interface came back and then left
+(`Failed to set beacon parameters`, `AP-DISABLED`), dnsmasq left with its
+address, and the share server went on serving an address the pen no longer
+had.
+
+The stock app has what it takes to do that: `WifiManager::reStartNet()` over
+Rockchip's `RK_wifi_restart_network`, `RK_wifi_reset`, `RK_wifi_connect`, and
+a `WifiPortal` that asks every two seconds whether the Internet is there.
+That it does so on its own is not shown. The next morning (2026-12-17, 11:15
+to 11:31) the same was done with recorders beside: the pen on `test1`, the
+hotspot opened, a logger of every process that names ifconfig, wpa_supplicant
+or dhcpcd with its parent and its session, and the app's Wi‑Fi lines followed
+before its log turns over. In fourteen minutes and a half the app logged one
+scan a minute (`RK_wifi_scan failed, error code=-2`) and nothing else, wlan0
+was not touched, and the hotspot was closed by hand with the pen back on
+`test1`. The evening before, every hotspot opened from a pen on no Wi‑Fi had
+lived as long as it was left (up to twelve minutes).
+
+What points at a hand: the app's sleep note says the screen was due off at
+uptime 10545 (21:20:35), where for the hour before it said 5860. With the
+screen going dark two minutes after the last touch, the pen was used at about
+21:18:37, fifty seconds before the interface went down; a tap on a network in
+the stock app's own Wi‑Fi page begins with taking wlan0 down. Whether somebody
+was on that page is for the owner to say.
 
 The watch now looks for hostapd too and, after two looks without it, does
 what `ap-off` does: the share server of the hotspot is stopped even then,
-the interface is flushed, and what had the pen on Wi‑Fi starts again. It
-does not stop the stock app. A guard for that is the hook's work (answering
-the `RK_wifi_*` calls that reset the interface while the hotspot is on) and
-is not built; until then a hotspot opened from a pen that was on a Wi‑Fi may
-last under five minutes.
+the interface is flushed, and what had the pen on Wi‑Fi starts again. It does
+not stop the stock app's Wi‑Fi page: a connect from that page, by hand, ends
+the hotspot. A guard (the hook answering the `RK_wifi_*` calls that reset the
+interface while the hotspot is on) is not built, and is the owner's call.
 
 ### 4.4 What the cable does, for anyone who debugs from adb
 
