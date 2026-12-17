@@ -6,8 +6,7 @@ the moment they go down, judges in the sound's own time and writes a state file
 for the page. As tests/test_pentools.py does for the engine, these checks build
 the same sources as a program of this Mac and drive it with scripted presses:
 in fast runs, where an events file is the clock, and in runs that wait in real
-time for the pacer, SIGTERM and a reader that goes away. They hold the pen build
-to a standalone executable under the USB limit. What reads the keys on the pen
+time for the pacer, SIGTERM and a reader that goes away. What reads the keys on the pen
 itself (the ADC channel, the grabbed event device) cannot run here; a file of
 the channel's readings stands in for it.
 """
@@ -15,7 +14,9 @@ the channel's readings stands in for it.
 from __future__ import annotations
 
 import json
+import signal
 import subprocess
+import time
 from pathlib import Path
 
 import numpy as np
@@ -169,6 +170,13 @@ def test_health_names_the_program_and_nothing_else_is_a_command(host):
         assert run(host, *args) == (2, b""), args
 
 
+def test_with_nothing_to_read_the_keys_with_there_is_no_sound(host, tmp_path):
+    """A run without an events file reads the keys' channel, which this Mac has not."""
+    state = tmp_path / "state.json"
+    assert run(host, "run", f"score={FIX / 'lanes.json'}", "fast=1", f"o={state}") == (2, b"")
+    assert not state.exists()
+
+
 LANES = ["notes", 3]  # the first judged note of lanes.json
 BAD_VALUES = [
     (["v"], 2),
@@ -262,16 +270,505 @@ def test_a_score_that_is_not_well_formed_is_refused_with_no_sound(host, tmp_path
     ],
     ids=["as it is", "a name with a quote", "no beats a bar", "no count-in"],
 )
-def test_what_the_contract_allows_is_accepted(host, tmp_path, change):
+def test_what_the_contract_allows_is_played(host, tmp_path, change):
     sc = score("lanes")
     for key, value in change.items():
         if value is None:
             sc.pop(key)
         else:
             sc[key] = value
-    state = tmp_path / "state.json"
-    assert run(host, "run", f"score={write_score(tmp_path, sc)}", "fast=1", f"o={state}") == (
-        0,
-        b"",
+    rc, x, last = play(host, tmp_path, write_score(tmp_path, sc), "", "latency=0", "pace=0")
+    seconds = (sc["countin"] + sc["len"]) * BEAT / 1000 + 0.5
+    assert rc == 0 and last["ended"] == "ok" and len(x) == int(seconds * FS), last
+
+
+# ---- the judging ----
+
+
+@pytest.mark.parametrize(
+    ("offset", "first", "early", "late"),
+    [
+        (0, "1", 0, 0),
+        (19, "1", 0, 0),  # nearer than 20 ms is neither early nor late
+        (-50, "1", 1, 0),
+        (60, "1", 0, 1),
+        (61, "2", 0, 1),
+        (130, "2", 0, 1),
+        (-140, "2", 1, 0),
+        (140, "2", 0, 1),
+        (-141, "3", 0, 0),  # outside the window: the press is nothing
+        (141, "3", 0, 0),
+    ],
+)
+def test_a_press_is_judged_by_how_far_it_is_from_the_note(
+    host, tmp_path, offset, first, early, late
+):
+    """One press on the last note, at 4000 ms in lane 1, so that nothing is judged after it."""
+    rc, _, last = play(
+        host, tmp_path, FIX / "lanes.json", lines((4000 + offset, UP, 1)), "latency=0", "pace=0"
     )
-    assert not state.exists(), "and nothing was played yet"
+    assert rc == 0 and last["notes"] == "333333" + first, last
+    assert (last["perfect"], last["good"], last["miss"]) == (
+        first == "1",
+        first == "2",
+        6 + (first == "3"),
+    ), "the six notes before it were never pressed"
+    assert (last["early"], last["late"]) == (early, late)
+    if first != "3":
+        assert last["last"] == {"i": 6, "j": int(first), "d": offset}
+
+
+def test_a_press_outside_the_window_is_empty_and_the_note_misses_later(host, tmp_path):
+    """1850 ms is 150 ms before the note at 2000 ms: too early to be anything."""
+    rc, x, last = play(
+        host,
+        tmp_path,
+        FIX / "lanes.json",
+        lines((1850, UP, 1), (1900, UP, 0)),
+        "latency=0",
+        "pace=0",
+    )
+    assert rc == 0 and last["notes"] == "3333333", last
+    assert (last["perfect"], last["good"], last["miss"], last["score"]) == (0, 0, 7, 0)
+    assert (last["early"], last["late"]) == (0, 0), "an empty press is nowhere"
+    assert len(x) == 5 * FS, "the round ran to its end"
+
+
+def test_a_note_nobody_presses_is_a_miss(host, tmp_path):
+    rc, _, last = play(host, tmp_path, FIX / "lanes.json", "")
+    assert rc == 0 and last["notes"] == "3333333"
+    assert (last["combo"], last["max_combo"], last["score"], last["mult"]) == (0, 0, 0, 1)
+    assert (last["acc"], last["grade"]) == (0.0, "D")
+
+
+def test_a_press_far_from_every_note_changes_nothing_and_says_j_zero(host, tmp_path):
+    """4700 ms is after the last note's window shut and before the end."""
+    _, _, quiet = play(host, tmp_path, FIX / "lanes.json", "", "latency=0", "pace=0")
+    rc, _, pressed = play(
+        host, tmp_path, FIX / "lanes.json", lines((4700, DOWN, 1)), "latency=0", "pace=0"
+    )
+    assert rc == 0 and pressed["notes"] == "3333333"
+    for key in ("combo", "max_combo", "score", "perfect", "good", "miss", "early", "late", "acc"):
+        assert pressed[key] == quiet[key], key
+    assert pressed["last"] == {"i": -1, "j": 0, "d": 0}
+
+
+def test_a_press_in_the_other_lane_is_nothing(host, tmp_path):
+    """The note of lane 0 at 500 ms is still open when lane 1 is pressed again."""
+    rc, _, last = play(
+        host,
+        tmp_path,
+        FIX / "pair.json",
+        lines((500, UP, 1), (520, UP, 0), (560, UP, 1)),
+        "latency=0",
+        "pace=0",
+    )
+    assert rc == 0 and last["notes"] == "31", last
+    assert (last["perfect"], last["good"], last["miss"]) == (1, 0, 1), "the press was nothing"
+    assert (last["combo"], last["max_combo"]) == (0, 1), "and it broke no combo"
+
+
+def test_two_notes_on_one_beat_take_two_presses(host, tmp_path):
+    rc, _, last = play(
+        host,
+        tmp_path,
+        FIX / "pair.json",
+        lines((500, DOWN, 1), (500, UP, 1)),
+        "latency=0",
+        "pace=0",
+    )
+    assert rc == 0 and last["notes"] == "11"
+    assert (last["combo"], last["max_combo"], last["score"]) == (2, 2, 200)
+
+
+def test_a_note_of_lane_two_takes_either_key(host, tmp_path):
+    sc = score("pair", notes=[[0, 0.5, 2, 72, 0.8, 0, 13], [1, 0.5, 2, 76, 0.8, 0, 13]])
+    rc, _, last = play(
+        host,
+        tmp_path,
+        write_score(tmp_path, sc),
+        lines((500, UP, 1), (1000, DOWN, 1)),
+        "latency=0",
+        "pace=0",
+    )
+    assert rc == 0 and last["notes"] == "11"
+
+
+def test_a_whole_round_counts_scores_and_grades(host, tmp_path):
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", ON_TIME, "latency=0", "pace=0")
+    assert rc == 0 and len(x) == 5 * FS, "a count-in beat, eight beats and half a second of tail"
+    assert last["phase"] == "done" and last["ended"] == "ok"
+    assert last["notes"] == "1111111"
+    assert (last["combo"], last["max_combo"]) == (7, 7)
+    assert (last["perfect"], last["good"], last["miss"]) == (7, 0, 0)
+    assert (last["early"], last["late"]) == (0, 0)
+    assert (last["score"], last["mult"], last["total"]) == (700, 1, 7)
+    assert last["last"] == {"i": 6, "j": 1, "d": 0}
+    assert last["hits"] == [0.0, 1.0, 2.0, 3.0, 4.0, 6.0, 7.0]
+    assert (last["acc"], last["grade"]) == (1.0, "S")
+    assert 8.9 <= last["t"] <= 9.0, "the ear is in the tail when the last state is written"
+    assert abs(last["w"] - time.time() * 1000) < 60000, "w is the wall clock, as Date.now()"
+    assert 140 <= last["seq"] <= 170, "the state is written every 33 ms and at every verdict"
+    assert np.abs(x[-2:]).max() <= 1 / 32768, "the sound ends in silence"
+
+
+@pytest.mark.parametrize(("latency", "pace"), [(150, 0.2), (350, 0.1), (0, 0), (-40, 0.3)])
+def test_latency_and_pace_move_the_presses_and_not_the_verdicts(host, tmp_path, latency, pace):
+    """The engine writes pace seconds ahead of the speaker and the ear is latency
+    behind the writing: a press on a note heard at T comes at T + latency - pace."""
+    pressed = taps(*[(ms + latency - pace * 1000, key) for ms, key in NOTES])
+    rc, x, last = play(
+        host, tmp_path, FIX / "lanes.json", pressed, f"latency={latency}", f"pace={pace}"
+    )
+    assert rc == 0 and last["notes"] == "1111111" and last["score"] == 700, last
+    assert len(x) == 5 * FS
+
+
+def test_the_multiplier_grows_with_the_combo(host, tmp_path):
+    notes = [(500 + i * BEAT, DOWN if i % 2 == 0 else UP) for i in range(12)]
+    rc, _, last = play(host, tmp_path, FIX / "dozen.json", taps(*notes), "latency=0", "pace=0")
+    assert rc == 0 and last["notes"] == "1" * 12
+    assert (last["max_combo"], last["mult"]) == (12, 2)
+    assert last["score"] == 9 * 100 + 3 * 200, "the tenth hit in a row is worth twice"
+
+
+def test_an_echo_scores_two_and_one_and_never_multiplies(host, tmp_path):
+    """echo.json: four count-in beats, a phrase heard, then answered from 4000 ms."""
+    rc, x, last = play(
+        host,
+        tmp_path,
+        FIX / "echo.json",
+        taps((4000, DOWN), (5000 + 80, DOWN), (5500, UP)),
+        "latency=0",
+        "pace=0",
+    )
+    assert rc == 0 and last["notes"] == "1321", last
+    assert (last["perfect"], last["good"], last["miss"], last["early"], last["late"]) == (
+        2,
+        1,
+        1,
+        0,
+        1,
+    )
+    assert (last["score"], last["mult"]) == (5, 1)
+    assert len(x) == int(6.5 * FS), "twelve beats and the tail"
+
+
+def test_the_state_has_the_fields_of_the_contract_in_their_order(host, tmp_path):
+    rc, _, last = play(host, tmp_path, FIX / "lanes.json", ON_TIME, "latency=0", "pace=0")
+    text = state_text(tmp_path)
+    assert rc == 0 and "\n" not in text and len(text) < 8192, "one line, under 8 KB"
+    assert keys_in_order(text) == [
+        ["i", "j", "d"],
+        [
+            "seq",
+            "t",
+            "w",
+            "phase",
+            "notes",
+            "combo",
+            "max_combo",
+            "score",
+            "mult",
+            "perfect",
+            "good",
+            "miss",
+            "early",
+            "late",
+            "last",
+            "hits",
+            "x",
+            "ended",
+            "total",
+            "acc",
+            "grade",
+        ],
+    ]
+    assert (
+        isinstance(last["seq"], int)
+        and isinstance(last["w"], int)
+        and isinstance(last["score"], int)
+    )
+
+
+# ---- the end ----
+
+
+def test_both_keys_held_for_quit_ms_end_the_round_as_quit(host, tmp_path):
+    held = lines((100, DOWN, 1), (110, UP, 1))
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held)
+    assert rc == 0 and last["ended"] == "quit" and last["notes"] == "3300000", last
+    assert (last["acc"], last["grade"]) == (0.0, "D"), "acc and grade come once it has ended"
+    # both keys from 110 ms, a second of that, then a fade of 60 ms; by then the
+    # ear is 170 ms past the first two notes, which are misses like any other
+    assert 1.30 < len(x) / FS < 1.45, len(x) / FS
+    assert np.abs(x[-4:]).max() <= 8 / 32768, "the end is silence: it faded"
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "quit_ms=500")
+    assert rc == 0 and last["ended"] == "quit" and 0.80 < len(x) / FS < 0.95, len(x) / FS
+
+
+def test_a_key_let_go_before_quit_ms_does_not_end_the_round(host, tmp_path):
+    rc, x, last = play(
+        host, tmp_path, FIX / "lanes.json", lines((100, DOWN, 1), (110, UP, 1), (500, DOWN, 0))
+    )
+    assert rc == 0 and last["ended"] == "ok" and len(x) == 5 * FS
+
+
+def test_a_quit_says_which_phase_the_round_was_in(host, tmp_path):
+    """echo.json counts four beats in. Both keys held for two seconds end the round
+    2.2 s after its start, which the ear has heard 0.46 beats into the song: the
+    listen phase, the only one that is neither count-in nor done."""
+    rc, _, last = play(
+        host, tmp_path, FIX / "echo.json", lines((100, DOWN, 1), (110, UP, 1)), "quit_ms=2000"
+    )
+    assert rc == 0 and last["ended"] == "quit" and last["phase"] == "listen", last
+    assert 0 < last["t"] < 1, last["t"]
+
+
+def test_a_repeated_press_of_a_held_key_is_ignored(host, tmp_path):
+    rc, _, last = play(
+        host,
+        tmp_path,
+        FIX / "lanes.json",
+        lines((500, DOWN, 1), (505, DOWN, 2), (520, DOWN, 2), (530, DOWN, 1), (1000, UP, 1)),
+        "latency=0",
+        "pace=0",
+    )
+    assert rc == 0 and last["notes"][:2] == "11" and last["perfect"] == 2, last
+
+
+def test_a_missed_turn_crashes_a_line_score_and_hits_carry_it_to_the_end(host, tmp_path):
+    first_two = [(1000, DOWN, 1), (1500, DOWN, 0), (2000, DOWN, 1), (2500, DOWN, 0)]
+    rc, x, crashed = play(
+        host, tmp_path, FIX / "line.json", lines(*first_two), "latency=0", "pace=0"
+    )
+    assert rc == 0 and crashed["ended"] == "crash" and crashed["phase"] == "play"
+    assert crashed["notes"] == "1130" and crashed["miss"] == 1
+    assert crashed["score"] == 5, "the line stopped 0.28 beats past its fifth beat"
+    assert crashed["x"] == pytest.approx(5.3, abs=0.05) and crashed["total"] == 4
+    assert 3.15 < len(x) / FS < 3.3, f"{len(x) / FS:.2f} s: the miss at 3.14 s, then the fade"
+    assert np.abs(x[-4:]).max() <= 8 / 32768
+    assert (crashed["acc"], crashed["grade"]) == (0.5, "D")
+
+    every = taps(*[(ms, DOWN) for ms in (1000, 2000, 3000, 4000)])
+    rc, x, last = play(host, tmp_path, FIX / "line.json", every, "latency=0", "pace=0")
+    assert rc == 0 and last["ended"] == "ok" and last["notes"] == "1111"
+    assert (last["score"], last["x"], last["grade"]) == (8, 8.0, "S")
+    assert len(x) == 5 * FS
+
+    forgiving = write_score(tmp_path, score("line", crash=0))
+    rc, _, last = play(
+        host, tmp_path, forgiving, lines(*first_two, (4000, DOWN, 1)), "latency=0", "pace=0"
+    )
+    assert rc == 0 and last["ended"] == "ok" and last["notes"] == "1131", last
+    assert (last["score"], last["miss"], last["grade"]) == (8, 1, "C")
+
+
+# ---- what sounds ----
+
+
+def test_a_hit_sounds_from_the_press_a_soft_miss_at_a_third_and_the_rest_at_their_time(
+    host, tmp_path
+):
+    """sounds.json: a note that sounds when hit at 1.0 s, a chord note at 1.5 s,
+    a cue at 2.0 s, and a note at 2.5 s that nobody presses: it sounds at a third
+    of its velocity once the ear is 140 ms past it."""
+    rc, x, last = play(
+        host, tmp_path, FIX / "sounds.json", lines((1000, DOWN, 1)), "latency=0", "pace=0"
+    )
+    assert rc == 0 and last["notes"] == "13"
+    assert np.abs(x[FS // 20 : 950 * FS // 1000]).max() == 0, "silence from the click to the note"
+    assert first_sound(x, 900, 1100) == pytest.approx(1000, abs=1000 / FS)
+    assert first_sound(x, 1400, 1600) == pytest.approx(1500, abs=1000 / FS)
+    # a voice of pt_synth.c is silence on the sample it starts on and rises over
+    # its attack, half a millisecond for the block's: the cue is there within that
+    assert first_sound(x, 1990, 2010, floor=0.05) == pytest.approx(2000, abs=500 / 1000), "the cue"
+    assert first_sound(x, 2550, 2700) == pytest.approx(2640, abs=1000 / FS), "the soft miss"
+    hit = np.abs(x[16000:16960]).max()
+    soft = np.abs(x[42240:43200]).max()
+    assert hit > 0.4 and soft == pytest.approx(hit / 3, rel=0.01), (hit, soft)
+
+
+def test_the_count_in_is_one_click_a_beat_and_the_first_of_a_bar_is_accented(host, tmp_path):
+    rc, x, _ = play(host, tmp_path, FIX / "echo.json", "")
+    starts, loud = clicks(x[: 1900 * FS // 1000])
+    assert rc == 0 and len(starts) == 4
+    # a voice is silence on the sample it starts on: each click is heard from the
+    # sample after its beat
+    assert list(starts) == [k * BEAT * FS // 1000 + 1 for k in range(4)], starts
+    assert loud[0] > 1.3 * loud[1:].max(), loud
+
+
+# ---- runs that wait in real time ----
+
+
+def test_the_pacer_keeps_the_engine_pace_seconds_ahead_of_the_speaker(host, tmp_path):
+    """1.75 s of sound with pace 0.2 take 1.55 s to write, and no less."""
+    started = time.monotonic()
+    rc, raw = run(
+        host,
+        "run",
+        f"score={FIX / 'quick.json'}",
+        f"events={write_events(tmp_path, '')}",
+        "latency=0",
+        "pace=0.2",
+    )
+    took = time.monotonic() - started
+    assert rc == 0 and len(raw) == int(1.75 * FS) * 2
+    assert 1.3 < took < 2.5, f"{took:.2f} s"
+
+
+def test_in_real_time_the_verdicts_are_those_of_the_fast_run(host, tmp_path):
+    """quick.json runs at 240 bpm: its notes are at 250, 500, 750 and 1000 ms."""
+    pressed = taps(
+        *[
+            (250 + i * 250 + offset + 150 - 200, key)
+            for i, (offset, key) in enumerate([(0, DOWN), (-50, UP), (130, DOWN)])
+        ]
+    )
+    _, _, fast = play(host, tmp_path, FIX / "quick.json", pressed)
+    state = tmp_path / "real.json"
+    rc, raw = run(
+        host,
+        "run",
+        f"score={FIX / 'quick.json'}",
+        f"events={write_events(tmp_path, pressed, 'real-events.txt')}",
+        f"o={state}",
+    )
+    real = json.loads(state.read_text())
+    assert rc == 0 and len(raw) == int(1.75 * FS) * 2
+    for key in (
+        "notes",
+        "perfect",
+        "good",
+        "miss",
+        "early",
+        "late",
+        "score",
+        "acc",
+        "grade",
+        "last",
+    ):
+        assert real[key] == fast[key], key
+    assert real["notes"] == "1123", real
+
+
+def test_sigterm_fades_out_and_ends_the_round_as_quit(host, tmp_path):
+    state, out = tmp_path / "state.json", tmp_path / "out.pcm"
+    with out.open("wb") as sink:
+        round_ = subprocess.Popen(
+            [
+                host,
+                "run",
+                f"score={FIX / 'quick.json'}",
+                f"events={write_events(tmp_path, '')}",
+                f"o={state}",
+            ],
+            stdout=sink,
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(0.45)
+        round_.send_signal(signal.SIGTERM)
+        assert round_.wait(timeout=5) == 0
+    x = pcm(out.read_bytes())
+    last = json.loads(state.read_text())
+    assert last["ended"] == "quit" and (last["acc"], last["grade"]) == (0.0, "D")
+    assert 0.6 < len(x) / FS < 0.9, (
+        f"{len(x) / FS:.2f} s: 0.45 s written, 0.2 s of it ahead, a fade"
+    )
+    assert np.abs(x[-4:]).max() <= 8 / 32768, "it faded out"
+
+
+def test_a_reader_that_went_away_ends_the_round_as_quit_with_its_last_state(host, tmp_path):
+    """game-stop stops aplay first: the engine must not die of it."""
+    state = tmp_path / "state.json"
+    round_ = subprocess.Popen(
+        [
+            host,
+            "run",
+            f"score={FIX / 'quick.json'}",
+            f"events={write_events(tmp_path, '')}",
+            f"o={state}",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    time.sleep(0.15)
+    round_.stdout.close()
+    assert round_.wait(timeout=5) == 0
+    assert json.loads(state.read_text())["ended"] == "quit"
+
+
+# ---- the keys from the ADC: three samples in a row, and the bands ----
+
+
+def samples(*readings):
+    """An adc file from (ms, counts)."""
+    return "".join(f"{ms} {counts}\n" for ms, counts in readings)
+
+
+def adc_run(host, tmp_path, readings):
+    """pair.json with the channel read every 5 ms as given: (exit code, the last state)."""
+    state = tmp_path / "state.json"
+    rc, raw = run(
+        host,
+        "run",
+        f"score={FIX / 'pair.json'}",
+        "fast=1",
+        f"adc={write_events(tmp_path, samples(*readings), 'adc.txt')}",
+        f"o={state}",
+        "latency=0",
+        "pace=0",
+    )
+    assert rc == 0 and len(raw) == 2 * FS * 2
+    return json.loads(state.read_text())
+
+
+def every_5_ms(band):
+    """The channel idle from 0 to 995 ms, in the band from 500 to 510 ms."""
+    return [(ms, band if 500 <= ms <= 510 else 1018) for ms in range(0, 1000, 5)]
+
+
+def test_an_adc_press_is_dated_at_the_first_of_its_three_samples(host, tmp_path):
+    """Three readings of 音量减 at 355, 360 and 365 ms are a press at 355 ms, 145 ms
+    before the note at 500 ms: outside the window, so nothing. Dated at the third
+    of them it would have been a good hit, as three readings from 360 ms are."""
+    for first, notes in ((355, "33"), (360, "23")):
+        readings = [(ms, 300 if first <= ms <= first + 10 else 1018) for ms in range(0, 1000, 5)]
+        assert adc_run(host, tmp_path, readings)["notes"] == notes, first
+
+
+def test_two_samples_in_a_row_do_not_make_a_press(host, tmp_path):
+    readings = [(ms, 300 if ms in (500, 505) else 1018) for ms in range(0, 1000, 5)]
+    assert adc_run(host, tmp_path, readings)["notes"] == "33"
+
+
+def test_a_change_from_one_key_to_the_other_is_a_release_and_a_press(host, tmp_path):
+    """音量减 from 500 ms, then 音量加 from 600 ms without a rest between: the second
+    lands 100 ms after its note, a good hit."""
+    readings = [
+        (ms, 300 if 500 <= ms < 600 else 100 if 600 <= ms <= 700 else 1018)
+        for ms in range(0, 1000, 5)
+    ]
+    last = adc_run(host, tmp_path, readings)
+    assert last["notes"] == "12" and last["last"]["d"] == 100, last
+
+
+@pytest.mark.parametrize(
+    ("counts", "notes"),
+    [
+        (100, "31"),  # below 171 is 音量加
+        (170, "31"),
+        (171, "13"),  # to 354 is 音量减
+        (354, "13"),
+        (355, "33"),  # 中译外, 外译中 and ESC have no lane
+        (560, "33"),
+        (561, "33"),
+        (745, "33"),
+        (746, "33"),
+        (1023, "33"),
+        (1024, "33"),  # and above is no key
+    ],
+)
+def test_the_bands_of_the_channel_name_the_keys(host, tmp_path, counts, notes):
+    assert adc_run(host, tmp_path, every_5_ms(counts))["notes"] == notes
