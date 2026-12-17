@@ -72,12 +72,16 @@ upload can be built and tested against a library that already works.
 
 ## 3. Where things live
 
-On the pen, under `/userdata/vibewand/`, beside `recordings/` and `memos/` and
-never inside them (the recorder's `adopt` walks `recordings/*.mp3` and would
-take a song for a recording):
+On the pen, under `/mnt/sdcard/vibewand/`, beside `recordings/` (语音速记's
+marks stay in `/userdata/vibewand/memos/`) and never inside either (the
+recorder's `adopt` walks `recordings/*.mp3` and would
+take a song for a recording). The folder was `/userdata/vibewand/music`
+until batch `storage-1` on 2026-12-17 moved the recordings and the library to
+the pen's 2.9 GB partition (`research/recorder.md` section 2 has the
+partitions and the owner's word); the old name stayed as a link:
 
 ```
-/userdata/vibewand/music/
+/mnt/sdcard/vibewand/music/
     library.tsv          the index: one line a track, oldest first
     <id>.mp3             the file, named by its id
     incoming/            a file on its way in lives here under a temp name,
@@ -293,7 +297,7 @@ and its stubs stand. `MUSIC_DIR` is the library's folder: without it every
 `music/` path is 404 and the server is the recorder's alone. `HOOK_PORT` is
 the hook's port, 18791 by default; the tests on a Mac name another. The
 recorder's `rec-share-on` gives `MUSIC_DIR` when the library's folder exists
-(`MUSIC_LIB`, `/userdata/vibewand/music`), and nothing when it does not.
+(`MUSIC_LIB`, `/mnt/sdcard/vibewand/music`), and nothing when it does not.
 
 **`ask_hook`** is the server's one request as a client: `connect` to
 `127.0.0.1:<port>`, `POST /<verb>` with the body, the answer's head read for

@@ -35,8 +35,41 @@ are MP3, because on every road here bytes are the slow part.
 | On the pen | What |
 | --- | --- |
 | `$U` = `/userdata/vibewand/unified` | `recorder_once.sh` (the helper), `RecorderPage.qml`, `sharehttpd` (the server), `share-index.html` (the page) |
-| `/userdata/vibewand/recordings/` | `index.tsv` and one `<id>.mp3` a recording |
+| `/mnt/sdcard/vibewand/recordings/` | `index.tsv` and one `<id>.mp3` a recording, since batch `storage-1` (below); `/userdata/vibewand/recordings` is a link to it |
 | `$W` = `/tmp/vibewand-pen-cmd` (RAM) | `rec.pid`, `rec.id`, `rec.start`, `rec.json`, `share.pid`, `share.json`, and the hook's `<verb>.in` bodies |
+
+**Room, read on the pen on 2026-12-17 at 20:03.** The 8 GB eMMC is cut into
+fixed partitions. The recorder's page had said “剩余 485.7 MB, 约还能录 2070
+分钟”, and the owner asked why, “不是还有 2GB 吗”: `/userdata`, where the
+recordings were, is a 504 MB partition, and that number was nearly all of it.
+
+| Partition | Size | Free | What is on it |
+| --- | --- | --- | --- |
+| `/mnt/sdcard` (`mmcblk1p12`, ext2, in `/etc/fstab`) | 2.87 GiB | 2.87 GiB | the stock app's empty `export/`, `log/`, `tempUser/`; our `vibewand/recordings` and `vibewand/music` since `storage-1` |
+| `/audiodata` | 1.48 GiB | 210 MB | the stock offline voices |
+| `/aidata` | 1.01 GiB | 448 MB | the stock dictionaries |
+| `/userdata` | 504 MB | 485 MB | everything else of pen-hub: `vibewand/`, the batches' backups, the stock app's databases and logs |
+
+The other 1.4 GB are `rootfs`, `oem`, `boot`, `recovery` and the small
+partitions. What was read about `/mnt/sdcard` before using it: `/sdcard` is a
+link to it and the stock app reads `/sdcard/albums/`; `sg_system.sh` makes
+`log/` and `export/` there; the USB mass-storage mode is another thing, an
+image file `/userdata/ums_shared.img`; MTP is on (`adb_mtp`, `mtp-server`
+running) and its binary names `Sogou-sdcard` and `/../sdcard`, so a computer
+on the cable probably shows this partition — not tried. The stock app's
+factory reset “抹掉所有的本地数据” is C++ and was not read: whether it
+formats `/mnt/sdcard` is unknown.
+
+The owner's word, 2026-12-17 at 20:47: “肯定要挪啊，音乐和录音都应该用那
+2GB”. So `REC_DIR` and `LIB_DIR` default under `/mnt/sdcard/vibewand/`, and
+batch `storage-1` copies what is there file for file (each file's sha256
+compared before the old copy goes), leaves the old names as links, and is
+applied again untouched when they are links already. A recording that runs,
+a song that plays or the share server defers the move: the files are in place
+and the batch says so on its last line. A boot that did not mount the
+partition leaves the path a folder of the root filesystem (227 MB free,
+nothing seen again once it is mounted), so the recorder and the memo helper
+answer `no_disk` when `df` names `/dev/root`.
 
 `index.tsv` has one line per recording, five fields separated by one tab, no
 header, oldest first. Every field is ASCII with no tab and no new line:
