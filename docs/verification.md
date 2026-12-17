@@ -994,6 +994,44 @@ with a quiet sine at 10, 30 and 60 percent the speaker device ran each time, and
 of the page, and an ear on the ten voices: which one the owner keeps. 温柔女声 is the one in use, the
 owner's own state of the first round, put back after the checks.
 
+## 我的音乐, steps 1 and 2, on the pen's flash (2026-12-17 11:37): the helper and the road in; the pen's pages are still to come
+
+Batch `music-2` (seven files) applied at 11:37:43 from `poteto/music-library` (`25c36c0` plus the batch):
+`sharehttpd` (24,872 bytes), `share-index.html`, `pen_cmd.sh`, `recorder_once.sh` replaced, and
+`lib_once.sh`, `lib_play.sh`, `lib_stop.sh` new. The four replaced files were, before the write, the
+same bytes on the pen, in the branch's base and on the trunk (read at 11:35: `dc50d519…`,
+`4988eb50…`, `28479287…`, `494cddfe…`), so nothing of another session's was overwritten. Backups of
+the four are in `/userdata/vibewand/pen-hub-bak/music-2/` and `pen-backups/music-2/`; rollback is
+`tools/pen_batch.sh rollback music-2`. The stock app was not restarted (pid 900 before and after):
+the hook runs `pen_cmd.sh` afresh for every request and the share server is started anew by every
+传到手机. Before the batch the pen was looked at: the hotspot session had had `hostapd` up and a
+`sharehttpd` on `10.201.126.1` until 11:31, and its stage `/tmp/pen-batch/hotspot-1` was gone by
+11:33, with the pen back on `192.168.118.137`; no other adb client was on the Mac.
+
+- 11:36, the pre-flight, in the pen's RAM with the pen's own tools (`pen_batch.sh check music-2`):
+  the syntax of the five scripts under ash; `sharehttpd` an aarch64 ELF; the page carrying the
+  music tab; the dispatcher's `lib-*` line; the helper filing two songs made by the pen's `sox` and
+  `lame` (`{"ok":true,"id":"m20261217T113626",…}`), listing them (`"count":2`), playing one
+  (`"phase":"playing","pos":56,"total":231`), silenced by `killall aplay` (`"phase":"stopped","pos":100`),
+  going on from 100, nothing of the chain left after `lib-stop`, and a delete.
+- 11:39, through the real hook (the flash's `pen_cmd.sh`): `POST /lib-list` →
+  `{"ok":true,"count":0,"free":499245,"total_bytes":0,"mode":"list","tracks":[]}` (the evening before
+  it said `unknown_verb`); `POST /lib-add` with `verify01` →
+  `{"ok":true,"id":"m20261217T113914","title":"verify01","artist":"","dur":3}`, the file at
+  `/userdata/vibewand/music/m20261217T113914.mp3`.
+- 11:39, the real server from the flash, started as `rec-share-on` starts it (`MUSIC_DIR` set), bound
+  to the pen's Wi-Fi address `192.168.118.137:18798`, asked from the pen: `api/ping` 200; the page
+  with the music tab; `music/api/list` and `music/api/state` answered through the hook;
+  `music/api/file/<id>` 200 with 49,136 bytes; **`POST music/api/upload` with a 3 s MP3 →
+  `{"ok":true,"id":"m20261217T113917","title":"wg1ghcb6","artist":"","dur":3}` and the list at two**;
+  the recorder's `api/list` as before (its own two recordings).
+- 11:41, the two test songs deleted through the hook (`lib-delete`), the library empty, the hook's
+  working directory without a `lib-*.in` or `player*` file of this feature's.
+
+**Not done by a person:** the page from a phone over the air (this Mac was on another network than
+the pen: `curl` on the pen stood for the phone), a song heard on the speaker (the volume), and the
+pen's own pages (step 3: `LibraryPage.qml`, `TrackListPage.qml`, the home's card).
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x
