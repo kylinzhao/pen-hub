@@ -17,7 +17,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -265,21 +264,15 @@ def test_a_calibration_stopped_before_its_end_never_says_done(tmp_path):
 # The helper.
 
 
-APLAY_STANDIN = r"""#!{python}
-import os, signal, sys, time
-# aplay for the test: eats what it is given; notes SIGTERM and goes.
-log = os.environ["PENGAME_STUB_LOG"]
-
-
-def bye(*_):
-    with open(log, "a") as f:
-        f.write("term aplay %d %d\n" % (os.getpid(), int(time.time() * 1000)))
-    sys.exit(0)
-
-
-signal.signal(signal.SIGTERM, bye)
-while sys.stdin.buffer.read(4096):
-    pass
+APLAY_STANDIN = r"""#!{sh}
+# aplay for the test: eats what it is given; notes SIGTERM, with the clock the
+# stub engine logs with, and goes. Shell and not Python, so that it is ready
+# for the signal soon after it starts, and it says when it is: a test waits
+# for that before it stops the round, as the helper would find a real aplay.
+clock() { sqlite3 :memory: "select cast((julianday('now') - 2440587.5) * 86400000 as integer)"; }
+trap 'echo "term aplay $$ $(clock)" >>"$PENGAME_STUB_LOG"; exit 0' TERM
+[ -z "${PENGAME_STUB_LOG:-}" ] || echo "ready aplay $$ $(clock)" >>"$PENGAME_STUB_LOG"
+while read -r line; do :; done
 """
 
 A_ROUND = {"id": "lanes-ode-normal", "latency": 150, "hint": "full"}
@@ -364,13 +357,22 @@ class Games:
         out = []
         for line in self.read_log():
             parts = line.split()
-            if parts[0] == "words":
+            if parts[0] in ("words", "ready"):
                 continue
             if parts[1] == "aplay":
                 out.append((parts[0], "aplay", int(parts[3])))
             else:
                 out.append((parts[0], "engine", int(parts[2])))
         return out
+
+    def wait_ready(self, timeout: float = 3.0) -> None:
+        """Once the speaker's stand-in has its handler for the signal in place."""
+        deadline = time.monotonic() + timeout
+        while True:
+            if any(line.startswith("ready aplay") for line in self.read_log()):
+                return
+            assert time.monotonic() < deadline, "aplay never said it was ready"
+            time.sleep(0.01)
 
     def read_log(self) -> list[str]:
         try:
@@ -383,9 +385,8 @@ class Games:
 def games(tmp_path) -> Games:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "aplay.py").write_text(APLAY_STANDIN.replace("{python}", sys.executable))
     (bin_dir / "pengame").write_text(f'#!/bin/sh\nexec "{shell()}" "{STUB}" "$@"\n')
-    (bin_dir / "aplay").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{bin_dir / "aplay.py"}"\n')
+    (bin_dir / "aplay").write_text(APLAY_STANDIN.replace("{sh}", shell()))
     for name in ("pengame", "aplay"):
         (bin_dir / name).chmod(0o755)
     return Games(
@@ -440,6 +441,7 @@ def test_a_round_starts_at_once_with_the_engine_into_the_speaker(games):
     )
     first = games.wait_state("game", lambda s: s["phase"] == "countin")
     assert first["ended"] == ""
+    games.wait_ready()
     score = UNIFIED / "games" / "scores" / "lanes-ode-normal.json"
     assert games.words() == [
         f"run score={score} latency=150 o={games.work / 'game.json'} grab=1 keys=/dev/input/event2"

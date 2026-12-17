@@ -36,8 +36,9 @@ bakes write the same bytes.
    level at a time, EASY at 90 BPM and REMIX at 132.
 4. 跳舞的线 (line). Four original melodies of one note a beat, each laid on a
    grid of 14 px cells by a seeded self-avoiding walk that turns where it can.
-   The turns are the judged notes (lane 2, bit 16: the 咚 of landing), a 叮
-   (bit 16 alone) a beat before each, and `"crash":1`.
+   The turns are the judged notes (lane 2, bits 1 and 4: the 咚 sounds when the
+   turn is hit), a 咚 (bit 16 alone) at each landing, a 叮 (bit 16 alone) a beat
+   before it, and `"crash":1`: the engine takes a cue as 16 alone.
 
 The bake fails when a score or a melody breaks §3 or its own rules (`problems`,
 `melody_problems`), over 512 events (what pentools' synth seq takes: the engine
@@ -687,7 +688,8 @@ def line_stage(melody: dict, level: str, zh: str, scale: float) -> tuple[dict, d
     notes = [note(t, 1, 2, m, 0.8, melody["style"], 0) for t, _, m in melody["melody"]]
     for t in turns:
         notes.append(note(t - 1, 0.25, 2, DING, 0.8, "wood", CUE))
-        notes.append(note(t, 0.5, 2, DONG, 1.0, "wood", JUDGED | CUE))
+        notes.append(note(t, 0.5, 2, DONG, 1.0, "wood", CUE))
+        notes.append(note(t, 0.25, 2, DONG, 0.8, "wood", JUDGED | ON_HIT))
     score = make_score(
         f"{melody['id']}-{level}",  # the melody's id already starts with line-
         "line",
@@ -812,6 +814,10 @@ def problems(score: dict) -> list[str]:
             and 0 <= f < 32
         ):
             bad.append(f"what it sounds like {n}")
+        # as the engine reads them (pg_score.c, flags_ok): a cue is 16 alone,
+        # bit 8 is said of a note that sounds when hit
+        if f & CUE and f != CUE:
+            bad.append(f"a cue is 16 alone {n}")
         if f & SOFT and not f & ON_HIT:
             bad.append(f"bit 8 without bit 4 {n}")
         if f & JUDGED and f & DEMO:
@@ -837,8 +843,11 @@ def problems(score: dict) -> list[str]:
         bad.append(f"{len(score['notes'])} events")
     if kind == "line":
         cues = {n[0] for n in score["notes"] if n[6] == CUE}
-        if score.get("crash") != 1 or any(t - 1 not in cues for t in judged):
-            bad.append("a line score crashes and has a ding before every turn")
+        turns = [n for n in score["notes"] if n[6] & JUDGED]
+        if score.get("crash") != 1 or any(t - 1 not in cues or t not in cues for t in judged):
+            bad.append("a line score crashes, with a ding before every turn and a dong at it")
+        if any(n[6] != JUDGED | ON_HIT or n[2] != 2 for n in turns):
+            bad.append("a turn is judged in either lane and sounds when hit")
     return bad
 
 

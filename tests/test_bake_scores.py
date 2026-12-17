@@ -11,13 +11,16 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-GAMES = ROOT / "pen-unified" / "games"
+UNIFIED = ROOT / "pen-unified"
+GAMES = UNIFIED / "games"
 SCORES = GAMES / "scores"
 INDEX = GAMES / "index.json"
 MAX_BYTES = 48 * 1024
@@ -392,8 +395,126 @@ def test_every_line_stage_is_three_speeds_of_one_track_whose_turns_are_judged(ba
         turns = [n[0] for n in judged(score)]
         assert turns == bake.turns_of(cells) and turns[0] >= 3
         assert min(b - a for a, b in zip(turns, turns[1:], strict=False)) >= 3, "time to react"
-        assert all(n[2] == 2 and n[6] == JUDGED | CUE for n in judged(score))
+        # a turn is judged in either lane and sounds when hit; the 咚 at it
+        # and the 叮 before it are cues, which the engine takes as 16 alone
+        assert all(n[2] == 2 and n[6] == JUDGED | ON_HIT for n in judged(score))
+        cues = [n[0] for n in score["notes"] if n[6] == CUE]
+        assert cues == sorted(cues) and set(cues) == {t for turn in turns for t in (turn - 1, turn)}
     for stage in ("starlight", "dunes", "sea", "neon"):
         three = [entry for entry in stages if entry["melody"] == f"line-{stage}"]
         assert [entry["bpm"] for entry in three] == sorted(entry["bpm"] for entry in three)
         assert len({json.dumps(entry["track"]) for entry in three}) == 1, "one track, three speeds"
+
+
+# The real engine, when its sources are in this branch: every score plays through it.
+
+
+ENGINE_SRC = Path(os.environ.get("PENGAME_SRC", UNIFIED / "pengame"))
+STATE_KEYS = {
+    "seq",
+    "t",
+    "w",
+    "phase",
+    "notes",
+    "combo",
+    "max_combo",
+    "score",
+    "mult",
+    "perfect",
+    "good",
+    "miss",
+    "early",
+    "late",
+    "last",
+    "hits",
+    "x",
+    "ended",
+    "total",
+    "acc",
+    "grade",
+}
+
+
+@pytest.fixture(scope="module")
+def pengame(tmp_path_factory) -> str:
+    """pengame built for this Mac as its own tests build it (the flag rules of
+    pg_score.c are the ones a score must keep)."""
+    out = tmp_path_factory.mktemp("pengame") / "pengame-host"
+    subprocess.run(
+        [
+            "cc",
+            "-DPT_HOST",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-o",
+            str(out),
+            *sorted(ENGINE_SRC.glob("pg_*.c")),
+            *(
+                UNIFIED / "pentools" / f"pt_{part}.c"
+                for part in ("libc", "math", "sys", "io", "start")
+            ),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return str(out)
+
+
+def play(host: str, score: Path, events: str, state: Path) -> tuple[int, dict]:
+    if state.exists():
+        state.unlink()
+    events_file = state.with_suffix(".txt")
+    events_file.write_text(events)
+    done = subprocess.run(
+        [
+            host,
+            "run",
+            f"score={score}",
+            "fast=1",
+            f"events={events_file}",
+            f"o={state}",
+            "latency=0",
+            "pace=0",
+        ],
+        capture_output=True,
+        timeout=120,
+    )
+    return done.returncode, json.loads(state.read_text())
+
+
+@pytest.mark.skipif(
+    not (ENGINE_SRC / "pg_score.c").is_file(), reason="the engine's sources are not in this branch"
+)
+def test_every_score_plays_through_the_real_engine(index, pengame, tmp_path):
+    """Without a press a round ends (the line's crashes); with a press on every
+    judged note, at its time, every one is perfect and the round is S. The
+    first run of this found the line scores refused: the engine takes a cue as
+    16 alone, and the turns were 17."""
+    checked = 0
+    for path in sorted(SCORES.glob("*.json")):
+        score = json.loads(path.read_text())
+        beat_ms = 60000 / score["bpm"]
+        code = {0: 114, 1: 115, 2: 115}
+        presses = sorted(
+            ((score["countin"] + n[0]) * beat_ms, code[n[2]]) for n in score["notes"] if n[6] & 1
+        )
+        on_time = "".join(f"{ms:.1f} {c} 1\n{ms + 20:.1f} {c} 0\n" for ms, c in presses)
+        total = len(presses)
+
+        rc, alone = play(pengame, path, "", tmp_path / "alone.json")
+        rc2, hit = play(pengame, path, on_time, tmp_path / "hit.json")
+
+        assert (rc, rc2) == (0, 0), (path.name, alone, hit)
+        assert alone["ended"] == ("crash" if score["kind"] == "line" else "ok"), path.name
+        assert (hit["ended"], hit["perfect"], hit["miss"], hit["grade"]) == ("ok", total, 0, "S"), (
+            path.name,
+            hit,
+        )
+        assert hit["max_combo"] == total and hit["acc"] == 1.0, path.name
+        assert STATE_KEYS <= set(hit), path.name
+        if score["kind"] == "line":
+            assert hit["x"] == score["len"], path.name
+        checked += 1
+    assert checked == len(index) and checked >= 138
