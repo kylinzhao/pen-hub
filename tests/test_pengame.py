@@ -699,6 +699,47 @@ def test_a_reader_that_went_away_ends_the_round_as_quit_with_its_last_state(host
     assert json.loads(state.read_text())["ended"] == "quit"
 
 
+# ---- the calibration ----
+
+
+def calib(host, tmp_path, presses, *args):
+    state = tmp_path / "calib.json"
+    rc, raw = run(
+        host,
+        "calib",
+        "bpm=120",
+        "seconds=2",
+        "fast=1",
+        f"events={write_events(tmp_path, taps(*presses), 'calib-events.txt')}",
+        f"o={state}",
+        *args,
+    )
+    return rc, pcm(raw), json.loads(state.read_text())
+
+
+def test_the_calibration_measures_how_far_the_presses_are_from_the_beats(host, tmp_path):
+    """Four beats at 120 bpm: the presses at 25, 35, 28 and 32 ms after them."""
+    rc, x, last = calib(
+        host,
+        tmp_path,
+        [(i * BEAT + d, DOWN) for i, d in enumerate((25, 35, 28, 32))],
+        "latency=0",
+        "pace=0",
+    )
+    assert rc == 0 and last == {"ok": True, "done": True, "n": 4, "mean": 30.0, "sd": 3.8}
+    starts, loud = clicks(x)
+    assert len(starts) == 4 and list(starts) == [k * BEAT * FS // 1000 + 1 for k in range(4)]
+    assert loud[0] > 1.3 * loud[1:].max(), "a bar accent on the first"
+    assert len(x) == 2 * FS
+    # with the defaults the engine is 200 ms ahead and the ear 150 ms behind:
+    # a press 20 ms after a click heard at T comes at T + 150 - 200 + 20
+    rc, _, last = calib(host, tmp_path, [(i * BEAT + 150 - 200 + 20, DOWN) for i in range(4)])
+    assert rc == 0 and last["n"] == 4 and last["mean"] == pytest.approx(20, abs=0.1), last
+    assert last["sd"] < 0.1
+    rc, _, last = calib(host, tmp_path, [], "latency=0", "pace=0")
+    assert rc == 0 and last == {"ok": True, "done": True, "n": 0, "mean": 0.0, "sd": 0.0}
+
+
 # ---- the keys from the ADC: three samples in a row, and the bands ----
 
 

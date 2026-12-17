@@ -224,6 +224,32 @@ static void round_state(double at)
     g.written = at;
 }
 
+/* The state file of a calibration: how many presses there were and how far
+ * they were from the beats, while it runs and done at the end. */
+static void calib_state(double at)
+{
+    static char json[160];
+    sb_t b;
+    double mean = g.presses > 0 ? g.sum / (double)g.presses : 0.0,
+           var = g.presses > 0 ? g.sumsq / (double)g.presses - mean * mean : 0.0;
+
+    b.p = json;
+    b.n = 0;
+    b.cap = (u64)sizeof(json);
+    b.p[0] = 0;
+    sb_lit(&b, "{\"ok\":true,\"done\":");
+    sb_lit(&b, g.ended ? "true" : "false");
+    sb_lit(&b, ",\"n\":");
+    sb_i(&b, g.presses);
+    sb_lit(&b, ",\"mean\":");
+    sb_f(&b, tidy(mean, 0.05), 1);
+    sb_lit(&b, ",\"sd\":");
+    sb_f(&b, var > 0.0 ? pt_sqrt(var) : 0.0, 1);
+    sb_ch(&b, '}');
+    pt_state_write(g_state, json);
+    g.written = at;
+}
+
 static void start(int note, double amp)
 {
     const pg_note_t *e = &g.sc->ev[note];
@@ -597,7 +623,39 @@ int game_run(void)
     return round_loop();
 }
 
+/* A press of the calibration: how far it is from the nearest beat, in ms. */
+static void calib_press(int lane, double k, double at)
+{
+    double b = heard(k) / g.beat_len, d = (b - pt_floor(b + 0.5)) * g.beat_len * 1000.0;
+
+    (void)lane;
+    g.presses++;
+    g.sum += d;
+    g.sumsq += d * d;
+    g.state(at);
+}
+
 int calib_run(void)
 {
-    return 2;
+    static pg_score_t no_score; /* only the clicks */
+    double bpm = arg_num("bpm", 100.0), seconds = arg_num("seconds", 10.0);
+
+    g_state = arg_str("o", "");
+    if (pg_keys_open() != 0)
+        return 2;
+    setup();
+    begin(&no_score, calib_press, calib_state);
+    if (bpm < 20.0)
+        bpm = 20.0;
+    if (bpm > 400.0)
+        bpm = 400.0;
+    if (seconds < 1.0)
+        seconds = 1.0;
+    if (seconds > 120.0)
+        seconds = 120.0;
+    g.beat_len = 60.0 / bpm;
+    g.clicks = (int)(seconds / g.beat_len + 1e-6);
+    g.bpb = 4;
+    g.total = (u64)(seconds * (double)g.fs + 0.5);
+    return round_loop();
 }
