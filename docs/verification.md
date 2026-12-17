@@ -1354,3 +1354,25 @@ own voice); the screen kept lit through a round; the home's four pages under a f
 open on the pen until a real English word is scanned** (or a word book comes from the hub: 203 still runs
 the old release, without the 词书 pages). The volumes: read `Volume=` in `dictpen-Cf.ini` and
 `amixer sget MasterP` before blaming a sound path.
+
+## The games, the first evening (2026-12-17 21:00 to 22:40): the keys measured from RAM, two pages of the home drawn by the pen; nothing on flash, no hand yet
+
+The owner asked for games from the FoloToy AI Passport library (`docs/research/plays/games.md` §0), chose 节奏闯关 and 节奏大师, asked for more songs, and then set the rule that a game is played with the pen's keys and ears, not its small screen. At 22:08: “你先开发，具体的测试数据明天我上班了跟你一起测试”.
+
+**On the real pen, over the USB cable, from RAM only, at volume 0 (the volume was `MasterP` 0 % and `Volume=0` in `dictpen-Cf.ini` before and after).**
+
+| What | State | Evidence |
+| --- | --- | --- |
+| The pen's key devices | READ | `/dev/input/event2` `adc-keys`: `KEY_VOLUMEDOWN` (114), `KEY_VOLUMEUP` (115), `KEY_ESC` (1), `KEY_NEXT` (407), `KEY_PREVIOUS` (412); in the device tree the last two are labelled `trans:ch->for` and `trans:for->ch`; `event3` `gpio-keys`: `KEY_CAMERA` (212), the tip. Whether the body has more than the two volume keys: **not known, a finger is needed** |
+| The side keys are an ADC the kernel polls every 100 ms | MEASURED | `poll-interval` is 100 in the device tree; a press written into event2 by `tools/keyprobe` (through the probe's own handle, which is the only one the kernel serves while the probe holds the grab) was handed to the reader only at the next tick of a 100 ms grid: fifteen presses in as many runs, each stamped at one phase of the second (`.300`, then `.055`, then `.970`), 5 to 87 ms after the write |
+| A reader that polls sees an event soon after its stamp | MEASURED | the same runs: read 0.12 to 4.2 ms after the event's time, 8 of 10 under 2 ms |
+| The keys' channel can be read directly | MEASURED | `/sys/bus/iio/devices/iio:device0/in_voltage2_raw`: 52 µs a read (36 to 56; one in some thousands at 3 to 5 ms), 1015 to 1023 at rest, scale 1.7578125 mV a count; a loop that reads and sleeps 500 µs turns 1412 times a second (1434 in a second run) |
+| The event's own time | MEASURED | the wall clock: 1797515971.63 s, while the monotonic clock read 87003 s; the pen's wall clock was stepped by about a minute between 21:01 and 21:55 |
+| `EVIOCGRAB` beside the factory app | MEASURED | granted (ioctl 0) four times while `/oem/bin/dicpen` ran with the hook; with it held the app's log grew only by its `wifiportal` lines every two seconds: no `Key Press`, no `setvolumn` |
+| A press written by another process while the grab holds | MEASURED | dropped: neither the grabbing reader nor the factory app saw it (three runs with `evtest --grab`, one with `keyprobe g`). The kernel's `input_inject_event` serves the handle that holds the grab or nobody |
+| `evtest` on the pen as a logger | FOUND | it buffers what it prints and loses it when it is ended, by SIGTERM or SIGINT: two runs with no event in the file. `tools/keyprobe` writes each line with a system call instead |
+| The home's pages 5 and 6 | RENDERED OFF SCREEN BY THE PEN'S QT, NOT TOUCHED | `tools/ui_preview/render_pen.sh 4` and `5` from RAM: `docs/evidence/2026-12-17T2210-home-games.png` (游戏: 节奏闯关, 节奏大师, 跳舞的线, 听算口算) and `docs/evidence/2026-12-17T2212-home-recite.png` (背一背: 单词卡, 古诗接句, 成语接龙), six diamonds in the pager; the pages they open are being built |
+
+**What this changes.** A rhythm game cannot take the keys from the input layer: a real press would reach it between 0 and 100 ms late. `pengame` reads the channel itself, every 500 µs, and holds event2 with the grab so that the factory app steps no volume (`games.md` §4). The channel's value while each key is held, a press's bounce, and how late the input layer reports a real finger are for the next day: `tools/pen_key_watch.sh 90 /tmp/keywatch.log` while the owner presses every key, then `scripts/analyze_keywatch.py /tmp/keywatch.log`.
+
+**Not measured that evening:** how far a page's estimate of a beat is from the heard click (the pen sat at volume 0); the tip as a key on one of our pages; a clap on the microphone; anything by a hand.
