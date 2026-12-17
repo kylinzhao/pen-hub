@@ -11,6 +11,12 @@
  * that reports at once may be named in keys= instead and is read through poll,
  * at the engine's own CLOCK_MONOTONIC.
  *
+ * Open, until probe P1 of games.md §13 has run with a finger: how long a
+ * press takes to reach the channel, and what the two volume keys read when
+ * they are pressed together (a ladder usually gives a third voltage, and
+ * "both keys down" needs both to be told apart). The bands are the device
+ * tree's press thresholds; a reading in no volume key's band changes nothing.
+ *
  * For the tests events=FILE replaces all of that with lines `<ms from the
  * start> <code> <value>`, and adc=FILE with lines `<ms> <counts>`.
  *
