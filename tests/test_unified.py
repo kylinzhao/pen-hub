@@ -44,7 +44,6 @@ TILES = [
     "识图朗读",
     "AI 聊天",
     "语音速记",
-    "朗读",
     "生词本",
     "历史记录",
     "设置",
@@ -75,7 +74,6 @@ def c_string_define(source: str, name: str) -> str:
         "CapturePage.qml",
         "ChatPage.qml",
         "MemoPage.qml",
-        "ReadaloudPage.qml",
         "RecorderPage.qml",
         "VoicesPage.qml",
         "SettingsVoiceRow.qml",
@@ -125,7 +123,6 @@ PAGES_TO_THE_RULE = [
     "CapturePage.qml",
     "ChatPage.qml",
     "MemoPage.qml",
-    "ReadaloudPage.qml",
     "RecorderPage.qml",
     "TranslatePage.qml",
     "VoicesPage.qml",
@@ -233,7 +230,7 @@ def test_the_home_has_four_pages_with_room_round_every_card():
     the screen and clear of the frame's corner scrolls, and over no other card of
     its page."""
     cards = cards_of(home_tables())
-    assert len(cards) == 15
+    assert len(cards) == 14
     by_page: dict = {}
     for key, name, page, x, y, w, h, *_ in cards:
         page, x, y, w, h = (int(value) for value in (page, x, y, w, h))
@@ -244,7 +241,8 @@ def test_the_home_has_four_pages_with_room_round_every_card():
         assert name, key
         by_page.setdefault(page, []).append((x, y, w, h))
     assert sorted(by_page) == [0, 1, 2, 3]
-    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 4, 4, 4]
+    # 说与听 would hold four until 朗读 left (2026-12-17): three tall cards, like 常用.
+    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 3, 4, 4]
     for boxes in by_page.values():
         for a in boxes:
             for b in boxes:
@@ -321,27 +319,26 @@ same([home.page, home.dragging, home.dragX, opened.length], [1, false, 0, 3],
 // A drag too short to turn springs back.
 home.press(80, 50); home.move(50, 50); home.release(52, 50)
 same(home.page, 1, "28 pixels back does not turn")
-// 说与听: four wide cards.
-home.press(80, 50); home.release(80, 50)
+// 说与听: three tall cards, the pages that talk and read.
+home.press(58, 80); home.release(58, 80)
 same(opened.slice(3), ["TranslatePage.qml"], "a tap on 对话翻译")
-home.press(240, 50); home.release(240, 50)
+home.press(160, 80); home.release(160, 80)
 same(opened.slice(4), ["MemoPage.qml"], "a tap on 语音速记")
-home.press(80, 116); home.release(80, 116)
+home.press(262, 80); home.release(262, 80)
 same(opened.slice(5), ["CapturePage.qml"], "a tap on 识图朗读")
-home.press(240, 116); home.release(240, 116)
-same(opened.slice(6), ["ReadaloudPage.qml"], "a tap on 朗读")
-same([home.tileAt(158, 50), home.tileAt(80, 86)], ["", ""], "the gaps between four cards")
+same([home.tileAt(109, 80), home.tileAt(211, 80)], ["", ""], "the gaps between three cards")
+same(home.tileAt(5, 80), "", "and the edge of the page")
 // A drag turns to 记录与设置: the book of new words beside its 听写.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
 same(home.page, 2, "a drag of 50 pixels turns")
 home.press(80, 50); home.release(80, 50)
-same(opened.slice(7), ["page_new_words_book"], "a tap on 生词本")
+same(opened.slice(6), ["page_new_words_book"], "a tap on 生词本")
 home.press(240, 50); home.release(240, 50)
-same(opened.slice(8), ["DictationPage.qml"], "a tap on 听写, our own page")
+same(opened.slice(7), ["DictationPage.qml"], "a tap on 听写, our own page")
 home.press(80, 116); home.release(80, 116)
-same(opened.slice(9), ["page_history"], "a tap on 历史记录")
+same(opened.slice(8), ["page_history"], "a tap on 历史记录")
 home.press(240, 116); home.release(240, 116)
-same(opened.slice(10), ["page_sys_settings"], "a tap on 设置")
+same(opened.slice(9), ["page_sys_settings"], "a tap on 设置")
 // On to 音乐: one card for each play.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
 same(home.page, 3, "the fourth page")
@@ -349,7 +346,7 @@ home.press(80, 50); home.release(80, 50)
 home.press(240, 50); home.release(240, 50)
 home.press(80, 116); home.release(80, 116)
 home.press(240, 116); home.release(240, 116)
-same(opened.slice(11), ["TunerPage.qml", "OctaveHome.qml", "VoiceFxPage.qml", "RadioPage.qml"],
+same(opened.slice(10), ["TunerPage.qml", "OctaveHome.qml", "VoiceFxPage.qml", "RadioPage.qml"],
     "the four plays")
 // Past the last page a drag meets resistance: a third of its way.
 home.press(200, 100); home.move(140, 100)
@@ -434,15 +431,15 @@ def test_the_root_is_the_stock_main_with_the_castle_first():
 def test_the_home_opens_with_the_three_the_owner_named_and_groups_the_rest():
     """“首页 3 个，查词典、AI 聊天、录音。其他页面都是 4 个卡片，归归类排就可以了”
     (the owner, 2026-12-17): the first page is those three, in that order; every
-    other page holds four, each page's cards of one kind, and the nine functions
-    of the brief are all still on the home."""
+    other page holds four where 朗读 has not left it, each page's cards of one
+    kind, and the functions of the brief are all still on the home."""
     home = read("CastleHome.qml")
     pages: dict = {}
     for _, name, page, *_ in cards_of(home_tables()):
         pages.setdefault(int(page), []).append(name)
     assert pages == {
         0: ["查词典", "AI 聊天", "录音"],
-        1: ["对话翻译", "语音速记", "识图朗读", "朗读"],
+        1: ["对话翻译", "语音速记", "识图朗读"],
         2: ["生词本", "听写", "历史记录", "设置"],
         3: ["调音器", "音乐工具箱", "变声魔法", "城市电台"],
     }
@@ -468,7 +465,6 @@ def test_each_card_opens_the_stock_page_or_our_own_page():
     assert actions["capture"] == ("page", '"CapturePage.qml"')
     assert actions["chat"] == ("page", '"ChatPage.qml"')
     assert actions["memo"] == ("page", '"MemoPage.qml"')
-    assert actions["read"] == ("page", '"ReadaloudPage.qml"')
     assert actions["record"] == ("page", '"RecorderPage.qml"')
     assert actions["tuner"] == ("page", '"TunerPage.qml"')
     assert actions["octave"] == ("page", '"OctaveHome.qml"')
@@ -779,7 +775,6 @@ def test_every_own_page_puts_the_pen_s_side_keys_first():
         ("MemoPage.qml", "memo", {"press", "release"}),
         ("RecorderPage.qml", "recorder", {"press", "tap"}),
         ("CapturePage.qml", "capPage", {"press", "tap"}),
-        ("ReadaloudPage.qml", "read", {"release", "tap"}),
     ]:
         page = read(name)
         assert f"VolumeKeys {{\n        page: {root}\n" in page, name
@@ -1122,8 +1117,6 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
         "ask)",
         "voice-start|voice-ask|voice-memo",
         "voices|voices-pick",
-        "readaloud)",
-        "readaloud-read)",
         "stop-tts",
     ]:
         assert verb in dispatcher, verb
@@ -1160,7 +1153,6 @@ def test_stopping_speech_is_one_script_every_helper_calls():
         "pen_cmd.sh",
         "voice_once.sh",
         "capture_once.sh",
-        "readaloud_once.sh",
         "ask_once.sh",
         "voices_once.sh",
     ]:
@@ -1225,7 +1217,6 @@ def test_every_fixed_json_line_the_helpers_print_is_well_formed():
         "voice_once.sh",
         "ask_once.sh",
         "capture_once.sh",
-        "readaloud_once.sh",
         "voices_once.sh",
     ]:
         helper = read(name)
@@ -1302,7 +1293,6 @@ def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
     for name in [
         "ChatPage.qml",
         "MemoPage.qml",
-        "ReadaloudPage.qml",
         "RecorderPage.qml",
         "VoicesPage.qml",
     ]:
@@ -1313,9 +1303,6 @@ def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
         assert "hideStockStatusBar: true" in page, name
     assert '"voice-start"' in read("ChatPage.qml") and '"voice-ask"' in read("ChatPage.qml")
     assert '"voice-start"' in read("MemoPage.qml") and '"voice-memo"' in read("MemoPage.qml")
-    assert '"readaloud"' in read("ReadaloudPage.qml") and '"readaloud-read"' in read(
-        "ReadaloudPage.qml"
-    )
 
 
 def test_the_home_wifi_icon_lights_up_on_any_connected_ssid_not_just_home_portal():
@@ -1408,5 +1395,51 @@ def test_home_1_is_the_home_alone_with_its_pictures_and_its_melody():
     assert listed["HomeTile.qml"][0] == "/userdata/vibewand/unified/HomeTile.qml"
     assert listed["home/frame.png"][0] == "/userdata/vibewand/assets/home/frame.png"
     assert listed["boot-chime.mp3"][0] == "/userdata/vibewand/assets/boot-chime.mp3"
+    everything = {str(f.relative_to(batch)) for f in batch.rglob("*") if f.is_file()}
+    assert everything == own | set(listed), everything ^ (own | set(listed))
+
+
+def test_dictation_1_is_the_feature_whole_with_its_card_and_the_pictures_that_changed():
+    """`dictation-1` carries 听写 whole: the helper, its two pages, their button,
+    the hand-over file, the dispatcher and housekeeping with their lines, the
+    home with its card, and the fourteen pictures that differ from the trunk
+    before it (the three of 听写, the nine of the three cards that became wide
+    cards, the first page's name), each the same bytes as its source, and
+    nothing else. One apply puts the card and the pages it opens on the pen
+    together, and `rollback dictation-1` takes both off."""
+    batch = ROOT / "pen-batches" / "dictation-1"
+    own = {"make.sh", "check.sh", "post.sh", "after-rollback.sh", "manifest"}
+    sources = {
+        name: UNIFIED / name
+        for name in (
+            "dict_once.sh",
+            "DictationPage.qml",
+            "DictationRunPage.qml",
+            "DictButton.qml",
+            "Dictation.js",
+            "pen_cmd.sh",
+            "CastleHome.qml",
+        )
+    }
+    sources["housekeeping.sh"] = ROOT / "pen-scripts" / "housekeeping.sh"
+    changed = ("dictation", "words", "history", "settings")
+    for key in changed:
+        for what in ("glow", "label", "sig"):
+            sources[f"home/{what}-{key}.png"] = HOME_ART / f"{what}-{key}.png"
+    sources["home/title-0.png"] = HOME_ART / "title-0.png"
+    listed = {}
+    for line in (batch / "manifest").read_text().splitlines():
+        if line.startswith("#"):
+            continue
+        local, remote, mode = (part.strip() for part in line.split("|"))
+        listed[local] = (remote, mode)
+        assert (batch / local).read_bytes() == sources[local].read_bytes(), local
+    assert set(listed) == set(sources), set(listed) ^ set(sources)
+    assert listed["DictationPage.qml"][0] == "/userdata/vibewand/unified/DictationPage.qml"
+    assert listed["dict_once.sh"][1] == "755"
+    assert listed["CastleHome.qml"][0] == "/userdata/vibewand/unified/CastleHome.qml"
+    assert listed["home/sig-dictation.png"][0] == "/userdata/vibewand/assets/home/sig-dictation.png"
+    # The home of the batch carries the card that opens the pages of the batch.
+    assert '"DictationPage.qml"' in (batch / "CastleHome.qml").read_text(encoding="utf-8")
     everything = {str(f.relative_to(batch)) for f in batch.rglob("*") if f.is_file()}
     assert everything == own | set(listed), everything ^ (own | set(listed))

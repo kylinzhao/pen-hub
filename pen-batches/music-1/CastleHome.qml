@@ -3,11 +3,12 @@
 // 2026-12-15: not a screenful of buttons, and nothing cut off). The first page,
 // 常用, holds three tall cards: the three the child reaches for most (the owner,
 // 2026-12-17: “首页 3 个，查词典、AI 聊天、录音”, and every other page four cards,
-// grouped). Each of the others has four wide cards, grouped by what they are
-// for: 说与听 the pages that talk, read and listen; 记录与设置 the book of new
-// words beside its 听写, the history and 设置; 音乐 the four plays of
-// docs/research/plays/. Stock functions open on PenSettings.pageStack with no
-// mode switch; our own pages (对话翻译 and 听写 among them) on the same stack.
+// grouped). 说与听 would hold four wide cards but for 朗读, which the owner
+// dropped that day (“这个功能没什么用，删掉”): it holds three tall cards, the pages
+// that talk and read. 记录与设置 has four wide cards, the book of new words beside
+// its 听写, the history and 设置; 音乐 the four plays of docs/research/plays/.
+// Stock functions open on PenSettings.pageStack with no mode switch; our own
+// pages (对话翻译 and 听写 among them) on the same stack.
 // A finger dragged along the cards turns the page, and so does the pager at the
 // foot; a tap on a card opens it. Every card is at least 95 by 44.
 //
@@ -55,11 +56,11 @@ Item {
         ["dict",   "查词典",   0, 10,  24, 96, 124, "dict",   "stock", PenSettings.page_dictionary_main],
         ["chat",   "AI 聊天", 0, 112, 24, 96, 124, "chat",   "page",  "ChatPage.qml"],
         ["record", "录音",   0, 214, 24, 96, 124, "record", "page",  "RecorderPage.qml"],
-        // 说与听: four wide cards, the pages that talk, read and listen.
-        ["translate", "对话翻译", 1, 8,   24, 148, 58, "translate", "page",  "TranslatePage.qml"],
-        ["memo",      "语音速记", 1, 160, 24, 148, 58, "memo",      "page",  "MemoPage.qml"],
-        ["capture",   "识图朗读", 1, 8,   88, 148, 58, "capture",   "page",  "CapturePage.qml"],
-        ["read",      "朗读", 1, 160, 88, 148, 58, "read",      "page",  "ReadaloudPage.qml"],
+        // 说与听: three tall cards, the pages that talk and read. (朗读, the texts
+        // the owner pushed, left on 2026-12-17: the owner found it of no use.)
+        ["translate", "对话翻译", 1, 10,  24, 96, 124, "translate", "page",  "TranslatePage.qml"],
+        ["memo",      "语音速记", 1, 112, 24, 96, 124, "memo",      "page",  "MemoPage.qml"],
+        ["capture",   "识图朗读", 1, 214, 24, 96, 124, "capture",   "page",  "CapturePage.qml"],
         // 记录与设置: four wide cards, the book of new words beside its 听写.
         ["words",     "生词本",   2, 8,   24, 148, 58, "words",     "stock", PenSettings.page_new_words_book],
         ["dictation", "听写",  2, 160, 24, 148, 58, "dictation", "page",  "DictationPage.qml"],

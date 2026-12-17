@@ -35,7 +35,7 @@ from tests.browser import (
 )
 from tests.http import call
 
-PAGES = ("/words", "/history", "/memos", "/readaloud", "/status", "/wordbooks", "/dictation")
+PAGES = ("/words", "/history", "/memos", "/status", "/wordbooks", "/dictation")
 A_BOOK = "wb-0123456789ab"
 AT = "2026-12-16T13:41:12+00:00"
 SESSION = "20261216T214005-431-a7f3"

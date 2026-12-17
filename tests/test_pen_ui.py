@@ -26,14 +26,14 @@ PEN_DIR = "/userdata/vibewand"
 ASSET_BUDGET = 80 * 1024
 
 # The hit boxes of the V2 prototype, docs/design/launcher/magic/README.md: the gate 130x82,
-# two windows 95x82, six 130x44 or 95x44, in the order the owner listed the nine items.
+# two windows 95x82, five 130x44 or 95x44, in the order the owner listed them (朗读,
+# which stood at 225, 82, left on 2026-12-17).
 HOME_ITEMS = [
     ("dict", "查词典", 0, 0, 130, 82),
     ("translate", "对话翻译", 130, 0, 95, 82),
     ("capture", "识图朗读", 225, 0, 95, 82),
     ("chat", "AI 聊天", 0, 82, 130, 44),
     ("memo", "语音速记", 130, 82, 95, 44),
-    ("read", "朗读", 225, 82, 95, 44),
     ("words", "生词本", 0, 126, 130, 44),
     ("history", "历史记录", 130, 126, 95, 44),
     ("settings", "设置", 225, 126, 95, 44),

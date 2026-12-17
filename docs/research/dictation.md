@@ -652,13 +652,16 @@ out the whole home again: “我觉得可以是首页 3 个，查词典、AI 聊
 页面都是 4 个卡片，归归类排就可以了”.
 
 So the home stays at four pages, and no page is opened. The first page, named
-常用, holds three tall cards: 查词典, AI 聊天 and 录音. Every other page holds
-four wide cards (148 by 58), grouped by what they are for:
+常用, holds three tall cards: 查词典, AI 聊天 and 录音. 说与听 would hold four
+wide cards, but another session dropped 朗读 that morning on the owner's word
+(“这个功能没什么用，删掉”, `08f6db1`), so it holds three tall cards. Each of
+the other two pages holds four wide cards (148 by 58), grouped by what they are
+for:
 
 | page | cards |
 | --- | --- |
 | 常用 | 查词典, AI 聊天, 录音 (tall, 96 by 124) |
-| 说与听 | 对话翻译, 语音速记, 识图朗读, 朗读 |
+| 说与听 | 对话翻译, 语音速记, 识图朗读 (tall) |
 | 记录与设置 | 生词本, **听写**, 历史记录, 设置 |
 | 音乐 | 调音器, 音乐工具箱, 变声魔法, 城市电台 |
 
@@ -671,8 +674,9 @@ on the stock page stack like every other card of ours. Its art is drawn by
 light `#8fe6ff`, the name in sixteen pixels like every wide card. The grouping
 is mine, for the owner left it to me (“归归类排就可以了”); the pages are pinned
 in `tests/test_unified.py`, so a regrouping is one edit of the table and of
-that test. AI 聊天 and 录音 are tall cards now and are drawn in the tall sizes;
-对话翻译, 识图朗读, 生词本, 历史记录 and 设置 in the wide ones.
+that test. The six cards of the two pages of three (查词典, AI 聊天, 录音,
+对话翻译, 语音速记, 识图朗读) are drawn in the tall sizes; the eight of the two
+pages of four in the wide ones.
 
 The unmerged `poteto/music-library` branch reshapes the home too (its pick E of
 2026-12-16: 我的音乐 takes a wide slot on 说与听 and 记录与设置 becomes four
@@ -724,7 +728,9 @@ the page:
   merged into the file that goes on, never replaced):
   - `pen-unified/pen_cmd.sh`: `dict-*) exec "$UNIFIED/dict_once.sh" "$verb" ;;`
   - `pen-unified/CastleHome.qml`: the card `dictation` and the pages laid out
-    again (section 8); batch `home-1` carries the home and its pictures
+    again (section 8); batch `dictation-1` carries the home and the fourteen
+    pictures that differ from the trunk before it, so that one apply puts the
+    card and the pages it opens on the pen together
   - `pen-scripts/housekeeping.sh`: one line beside the one that starts
     `sync_lookups.sh`:
     `[ -x "$VW_DIR/unified/dict_once.sh" ] && "$VW_DIR/unified/dict_once.sh" dict-sync >/dev/null 2>&1 &`
@@ -753,9 +759,13 @@ the page:
   two pages, the longest word and meaning, in the test that holds the others.
 - The batch `pen-batches/dictation-1/`: a `manifest` in the form
   `pen_batch.sh` reads (`local | remote | mode`), naming the helper, the two
-  pages, the button, the hand-over file, the shared dispatcher and housekeeping; its `make.sh` reads the
-  three shared files from the trunk, and refuses when the pen's copy of one of
-  them is not the trunk's. `tools/pen_batch.sh plan|check|apply` as for every
+  pages, the button, the hand-over file, the shared dispatcher and housekeeping,
+  the home with its card and the fourteen pictures that differ from the trunk
+  before it (twenty-one files; `tests/test_unified.py` holds the list). Its
+  `make.sh` copies them from the trunk's sources. Right before the write the
+  pen's dispatcher is read again: what goes on is the trunk's with the lines
+  another session has on the pen and not yet in the trunk (the music library's
+  `lib-*`), so nobody's verb is taken off the pen. `tools/pen_batch.sh plan|check|apply` as for every
   batch: checked in RAM first; the backup is `pen-hub-bak/dictation-1/` on the
   pen and `sogou-wand/pen-backups/dictation-1/` on the Mac; the rollback is
   `tools/pen_batch.sh rollback dictation-1`. Before the stock app is restarted

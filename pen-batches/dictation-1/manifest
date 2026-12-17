@@ -1,7 +1,8 @@
-# 听写 on the pen: the helper, its two pages, their button, the hand-over file,
-# and the dispatcher's and housekeeping's lines. The home's card is batch home-1.
+# 听写 on the pen: the helper, its two pages, their button, the hand-over file, the
+# dispatcher's and housekeeping's lines, and the home with its card and the fourteen
+# pictures that differ from the trunk before it.
 # file in this directory | path on the pen | mode
-# Written by make.sh from pen-unified/ and pen-scripts/: do not edit by hand.
+# Written by make.sh from pen-unified/, pen-ui/assets/home/ and pen-scripts/: do not edit by hand.
 dict_once.sh | /userdata/vibewand/unified/dict_once.sh | 755
 DictationPage.qml | /userdata/vibewand/unified/DictationPage.qml | 644
 DictationRunPage.qml | /userdata/vibewand/unified/DictationRunPage.qml | 644
@@ -9,3 +10,17 @@ DictButton.qml | /userdata/vibewand/unified/DictButton.qml | 644
 Dictation.js | /userdata/vibewand/unified/Dictation.js | 644
 pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
 housekeeping.sh | /userdata/vibewand/housekeeping.sh | 755
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
+home/glow-dictation.png | /userdata/vibewand/assets/home/glow-dictation.png | 644
+home/label-dictation.png | /userdata/vibewand/assets/home/label-dictation.png | 644
+home/sig-dictation.png | /userdata/vibewand/assets/home/sig-dictation.png | 644
+home/title-0.png | /userdata/vibewand/assets/home/title-0.png | 644
+home/glow-words.png | /userdata/vibewand/assets/home/glow-words.png | 644
+home/label-words.png | /userdata/vibewand/assets/home/label-words.png | 644
+home/sig-words.png | /userdata/vibewand/assets/home/sig-words.png | 644
+home/glow-history.png | /userdata/vibewand/assets/home/glow-history.png | 644
+home/label-history.png | /userdata/vibewand/assets/home/label-history.png | 644
+home/sig-history.png | /userdata/vibewand/assets/home/sig-history.png | 644
+home/glow-settings.png | /userdata/vibewand/assets/home/glow-settings.png | 644
+home/label-settings.png | /userdata/vibewand/assets/home/label-settings.png | 644
+home/sig-settings.png | /userdata/vibewand/assets/home/sig-settings.png | 644

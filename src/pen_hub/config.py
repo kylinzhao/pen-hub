@@ -73,8 +73,6 @@ class Settings:
     memos_path: str = "data/memos.jsonl"
     # The lookups the pen's stock app reports: the word book and the history.
     lookups_path: str = "data/lookups.jsonl"
-    # Every text pushed through /api/speak: the pen's 朗读 page.
-    readaloud_path: str = "data/readaloud.jsonl"
     # The word books the parent imports for 听写, and the marks of every round.
     wordbooks_path: str = "data/wordbooks.jsonl"
     dictation_path: str = "data/dictation.jsonl"

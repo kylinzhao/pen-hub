@@ -15,7 +15,7 @@ and the wrapper restarts it when it exits. It imports `QtQuick 2.7` and `QtWebSo
 | AI 聊天 | A headline, the answer in a stone card, and a full-width hold button. While the hub thinks, the night sky (`assets/thinking-bg.png`) with twinkling stars, `思考中` and its dots, 猫头鹰送信中, and an owl carrying a letter along a star trail in 8 seconds. | Press sends `ptt_down` with mode `agent_chat`. Release or cancel sends `ptt_up`. |
 | 语音速记 | The same page with its own title and prompt. | The same, with mode `code_input`. |
 | 识图朗读 | One instruction, status line, read-text card, and one golden button. | The button sends `switch_conversation` with id `launcher:capture`. |
-| 朗读, 生词本, 历史记录 | Four stone-framed rows of title and sub, the pager line, 上一页 and 下一页. | `switch_conversation` for a page, and for a tapped row. |
+| 生词本, 历史记录 | Four stone-framed rows of title and sub, the pager line, 上一页 and 下一页. | `switch_conversation` for a page, and for a tapped row. |
 | 设置 | 亮度 and 音量 steppers, the Wi-Fi name and address, 电量, and the way back from the factory screen. | `set_brightness` and `set_volume`. |
 
 The factory app takes no launch argument, so 对话翻译 opens the factory home page, the
@@ -48,12 +48,13 @@ The UI talks to `vibewandd` on `ws://127.0.0.1:18765`, as the upstream HUD does.
 
 | Request | Answer |
 | --- | --- |
-| `switch_conversation` with `launcher:read`, `launcher:words:<page>` or `launcher:history:<page>` | A `state` with `focus`, `conversations` (up to four of `id`, `title`, `sub`) and `last_text` of the form `第 a/b 页`. |
+| `switch_conversation` with `launcher:words:<page>` or `launcher:history:<page>` | A `state` with `focus`, `conversations` (up to four of `id`, `title`, `sub`) and `last_text` of the form `第 a/b 页`. |
 | `switch_conversation` with the `id` and `title` of a row | The pen speaks the item. |
 | `switch_conversation` with `launcher:capture` and title `识图朗读` | A `state` with `focus` `正在看，请拿稳`, then a `state` with `focus` `我读到的是` and `last_text`, or `focus` `没有看清，再拍一次`. |
 
-The second page of 朗读 and later ones are requested as `launcher:read:<page>`. Only the
-first page is named in the protocol, so the hub has to accept that form.
+The second page of a list and later ones are requested as `<list>:<page>`, for example
+`launcher:words:2`. Only the first page is named in the protocol, so the hub has to accept
+that form.
 
 The capture page ignores presses from one press until one of the two end states has
 arrived. It shows `last_text` only while `focus` is `我读到的是`.
@@ -84,7 +85,7 @@ uv run --with PySide6 scripts/qml_render.py /tmp/pen-ui-shots
   being absent. `setDemoState(state, owlMs)` in `Main.qml` is what puts the page in each
   state and stops its clocks. It is Qt 6 and the fonts of macOS, so it shows layout and
   run-time errors, not the pen's pixels.
-- `tests/test_pen_ui.py` holds the rest: the two imports, the nine home hit boxes, that no
+- `tests/test_pen_ui.py` holds the rest: the two imports, the eight home hit boxes, that no
   label is baked into the art, the shape and the size of every PNG, that `Main.qml` loads
   exactly the pictures in `assets/`, that the batch holds exactly what `pen-ui/` holds, and
   that the rollback names every picture the batch installs and none of the upstream ones.
@@ -126,7 +127,7 @@ is rendered from. To change the art, edit the SVG and run `python3 scripts/build
 | `owl-up.png`, `owl-dn.png` | 28×28, alpha | The owl with its letter, wings up and wings down. The centre of its body is the point (14, 12). |
 | `wifi.png` | 15×13, alpha | The Wi-Fi mark of the status strip. |
 
-No text is in the art. The nine labels are `Text` with `Text.Outline` in `#0a0d22`, as the
+No text is in the art. The eight labels are `Text` with `Text.Outline` in `#0a0d22`, as the
 prototype draws them. The pressed state of a home item is a translucent gold `Rectangle`
 over its hit box.
 
@@ -138,7 +139,7 @@ Batch launcher-1 runs on the pen and it was checked by its pre-flight. Batch lau
 not run on the pen yet. The upstream HUD does not use these, so the pre-flight and the first
 picture have to confirm each one:
 
-- `Text.style` with `Text.Outline`, on the nine home labels and on 思考中. If the pen's Qt
+- `Text.style` with `Text.Outline`, on the eight home labels and on 思考中. If the pen's Qt
   draws no outline, the labels stay legible: they are gold on dark stone.
 - `Image` in this screen. The upstream HUD shows its pet from PNGs the same way, from
   `assets/` beside the QML file, so the path is known to work. What is new is that they
