@@ -10,7 +10,8 @@ ONE="$HERE/../unified-1"
 bash "$ONE/make.sh" >/dev/null
 for f in $(grep -vE '^(#|$)' "$HERE/manifest" | cut -d'|' -f1 | tr -d ' '); do
   # Keep this batch's original versions of newer features so it still installs on its own.
-  if grep -q "^$f |" "$HERE/../memos-1/manifest" "$HERE/../share-qr-1/manifest" "$HERE/../dictation-1/manifest"; then
+  if grep -q "^$f |" "$HERE/../memos-1/manifest" "$HERE/../share-qr-1/manifest" "$HERE/../dictation-1/manifest" \
+    "$HERE/../games-1/manifest" 2>/dev/null; then
     continue
   fi
   cp "$ONE/$f" "$HERE/$f"

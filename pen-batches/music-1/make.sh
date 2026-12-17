@@ -29,7 +29,10 @@ while IFS='|' read -r local path mode; do
   n="$(echo "$local" | tr -d ' ')"
   case "$n" in \
     memo_once.sh | ShareQr.js | ShareQrPanel.qml | \
-      dict_once.sh | DictationPage.qml | DictationRunPage.qml | DictButton.qml | Dictation.js)
+      dict_once.sh | DictationPage.qml | DictationRunPage.qml | DictButton.qml | Dictation.js | \
+      pengame | games/* | games_once.sh | sums_once.sh | recite_once.sh | KeyMenu.qml | GameKit.js | VoiceKit.js | \
+      CopycatPage.qml | LanesPage.qml | DancingLinePage.qml | MentalSumsPage.qml | WordCardsPage.qml | \
+      PoemChainPage.qml | IdiomChainPage.qml)
     continue ;;
   esac
   mine=0

@@ -23,7 +23,7 @@ if [ -f "$HERE/manifest" ]; then
     rm -f "$HERE/$(echo "$local" | tr -d ' ')"
   done <"$HERE/manifest"
 fi
-rm -rf "$HERE/data"
+rm -rf "$HERE/data" "$HERE/games"
 mkdir -p "$HERE/data"
 
 missing() { echo "missing $1 (run $2)" >&2; exit 1; }
@@ -31,6 +31,7 @@ missing() { echo "missing $1 (run $2)" >&2; exit 1; }
 [ -f "$SRC/arkasr.so" ] || missing pen-unified/arkasr.so pen-unified/build_arkasr.sh
 [ -f "$SRC/pentools/pentools" ] || missing pen-unified/pentools/pentools pen-unified/pentools/build.sh
 [ -f "$SRC/sharehttpd" ] || missing pen-unified/sharehttpd pen-unified/share_build.sh
+[ -f "$SRC/pengame/pengame" ] || missing pen-unified/pengame/pengame pen-unified/pengame/build.sh
 [ -f "$ROOT/src/pen_hub/share/index.html" ] || missing src/pen_hub/share/index.html "git checkout of it"
 
 line() { echo "$1 | $2 | $3"; }
@@ -48,6 +49,8 @@ line() { echo "$1 | $2 | $3"; }
   cp "$SRC/pentools/pentools" "$HERE/pentools"
   line sharehttpd "$U/sharehttpd" 755
   cp "$SRC/sharehttpd" "$HERE/sharehttpd"
+  line pengame "$U/pengame" 755
+  cp "$SRC/pengame/pengame" "$HERE/pengame"
   # The page both servers serve: the pen's copy is this batch's share-index.html.
   line share-index.html "$U/share-index.html" 644
   cp "$ROOT/src/pen_hub/share/index.html" "$HERE/share-index.html"
@@ -72,11 +75,22 @@ line() { echo "$1 | $2 | $3"; }
       cp "$f" "$HERE/$n"
     done
   fi
+  # The games' data: their index, the poems and the idioms, and the scores.
+  for d in games games/scores; do
+    [ -d "$SRC/$d" ] || continue
+    mkdir -p "$HERE/$d"
+    for f in "$SRC"/$d/*.json; do
+      [ -f "$f" ] || continue
+      n="$d/$(basename "$f")"
+      line "$n" "$U/$n" 644
+      cp "$f" "$HERE/$n"
+    done
+  done
   line dicpen /userdata/system/dicpen 755
   line dicpen /userdata/vibewand/dicpen 755
   cp "$ROOT/pen-scripts/dicpen" "$HERE/dicpen"
 } >"$HERE/manifest"
-chmod 755 "$HERE"/*.sh "$HERE"/*.so "$HERE/pentools" "$HERE/sharehttpd" "$HERE/dicpen"
+chmod 755 "$HERE"/*.sh "$HERE"/*.so "$HERE/pentools" "$HERE/pengame" "$HERE/sharehttpd" "$HERE/dicpen"
 chmod 644 "$HERE"/*.qml "$HERE"/*.js "$HERE"/*.json "$HERE"/*.cfg "$HERE/share-index.html" 2>/dev/null || true
-find "$HERE/data" -type f -exec chmod 644 {} +
+find "$HERE/data" "$HERE/games" -type f -exec chmod 644 {} + 2>/dev/null || true
 echo "unified-1 filled: $(grep -cvE '^(#|$)' "$HERE/manifest") manifest lines"
