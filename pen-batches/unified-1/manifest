@@ -7,6 +7,7 @@ sharehttpd | /userdata/vibewand/unified/sharehttpd | 755
 share-index.html | /userdata/vibewand/unified/share-index.html | 644
 ask_once.sh | /userdata/vibewand/unified/ask_once.sh | 755
 capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755
+dict_once.sh | /userdata/vibewand/unified/dict_once.sh | 755
 hear_once.sh | /userdata/vibewand/unified/hear_once.sh | 755
 lib_once.sh | /userdata/vibewand/unified/lib_once.sh | 755
 lib_play.sh | /userdata/vibewand/unified/lib_play.sh | 755
@@ -33,6 +34,9 @@ CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
 ChatPage.qml | /userdata/vibewand/unified/ChatPage.qml | 644
 ChordPage.qml | /userdata/vibewand/unified/ChordPage.qml | 644
+DictationPage.qml | /userdata/vibewand/unified/DictationPage.qml | 644
+DictationRunPage.qml | /userdata/vibewand/unified/DictationRunPage.qml | 644
+DictButton.qml | /userdata/vibewand/unified/DictButton.qml | 644
 HomeTile.qml | /userdata/vibewand/unified/HomeTile.qml | 644
 MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
 OctaveBeatPage.qml | /userdata/vibewand/unified/OctaveBeatPage.qml | 644
@@ -57,6 +61,7 @@ TunerPage.qml | /userdata/vibewand/unified/TunerPage.qml | 644
 VoiceFxPage.qml | /userdata/vibewand/unified/VoiceFxPage.qml | 644
 VoicesPage.qml | /userdata/vibewand/unified/VoicesPage.qml | 644
 VolumeKeys.qml | /userdata/vibewand/unified/VolumeKeys.qml | 644
+Dictation.js | /userdata/vibewand/unified/Dictation.js | 644
 PenKit.js | /userdata/vibewand/unified/PenKit.js | 644
 ShareQr.js | /userdata/vibewand/unified/ShareQr.js | 644
 SpellLook.js | /userdata/vibewand/unified/SpellLook.js | 644

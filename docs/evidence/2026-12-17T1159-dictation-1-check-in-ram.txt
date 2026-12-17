@@ -1,0 +1,10 @@
+# tools/pen_batch.sh check dictation-1, TRANSPORT=usb, 2026-12-17 11:59: the pre-flight in the pen's RAM, nothing written
+# The pen was on Wi-Fi test1 (192.168.118.137), this Mac on another network: USB alone. dict_once.sh is 60,410 bytes, over
+# what one adb push carries (49,152), and went in pieces of at most 40,000 bytes (two: 40,000 and 20,410), joined on the pen; every file's sha256 was checked in its RAM.
+# The tool printed only check.sh's lines; exit status 0.
+
+the helper answers from RAM: {"ok":true,"mode":"en","gap":10,"sync":"never","running":false,"words":{"today":0,"3d":0,"7d":0,"r50":0,"r100":0,"all":0},"wrong":0,"books":[],"frame":null}
+staged dict_once.sh: 19e83ed105e41490; on flash: 
+staged pen_cmd.sh: 900b440759b0ee42; on flash: 16596c947c0b76da
+staged housekeeping.sh: a35291608dd79f3b; on flash: 736a9301111078cf
+PEN-BATCH-DONE
