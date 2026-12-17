@@ -166,7 +166,7 @@ end_recording() {
 # ---- the sums
 
 # roll <max>: the next random byte, under max. The bytes were read once from
-# /dev/urandom, into R1, R2, … (a function sees its own positional parameters).
+# /dev/urandom into R1, R2, … (a function sees its own positional parameters).
 roll() {
     eval "r=\${R$i}"
     i=$((i + 1))
@@ -243,11 +243,13 @@ case "$kind" in
     sums-open)
         g=$("$SQLITE3" :memory: "select coalesce(json_extract(cast(readfile('$WORK/sums-open.in') as text), '\$.grade'), '')" 2>/dev/null)
         case "$g" in 1|2|3|4) ;; *) printf '{"ok":false,"error":"bad_grade"}\n'; exit 0 ;; esac
-        bytes=$("$OD" -An -N200 -tu1 "$URANDOM" 2>/dev/null | tr -s ' \n' ' ')
+        # Hexadecimal bytes, as dict_once.sh reads /dev/urandom on the pen; a shell's
+        # arithmetic reads a 0x number.
+        bytes=$("$OD" -An -N200 -tx1 "$URANDOM" 2>/dev/null | tr -s ' \n' ' ')
         have=0
         for b in $bytes; do
             have=$((have + 1))
-            eval "R$have=$b"
+            eval "R$have=\$((0x$b))"
         done
         [ "$have" -ge 190 ] || { printf '{"ok":false,"error":"no_random"}\n'; exit 0; }
         i=1
