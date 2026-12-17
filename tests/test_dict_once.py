@@ -681,6 +681,25 @@ def test_the_helper_is_posix_sh_for_the_pens_busybox_ash():
     assert HELPER.stat().st_mode & 0o111, "housekeeping.sh starts it from flash by its name"
 
 
+def test_housekeeping_starts_the_sync_once_a_minute():
+    """docs/research/dictation.md, section 9: the sync runs once a minute from
+    housekeeping.sh, so that a round made away from home is in the backend within
+    a minute of coming home (RD6). dict-sync answers at once and leaves the work
+    to a worker, as the lookup sync does."""
+    script = UNIFIED.parent / "pen-scripts" / "housekeeping.sh"
+    subprocess.run(["sh", "-n", str(script)], check=True)
+    text = script.read_text(encoding="utf-8")
+    assert (
+        '[ -x "$VW_DIR/unified/dict_once.sh" ] && "$VW_DIR/unified/dict_once.sh" dict-sync '
+        ">/dev/null 2>&1 &\n"
+    ) in text
+    assert "[ $((now - last)) -ge 60 ] || exit 0" in text, "at most once a minute"
+    assert "dict_once.sh" in HELPER.read_text(encoding="utf-8")
+    assert "( trap '' HUP; exec \"$0\" sync ) >/dev/null 2>&1 </dev/null &" in HELPER.read_text(
+        encoding="utf-8"
+    ), "dict-sync returns at once"
+
+
 def test_the_dispatcher_hands_dict_to_the_helper(tmp_path, pen):
     dispatcher = DISPATCHER.read_text(encoding="utf-8")
     subprocess.run(["sh", "-n", str(DISPATCHER)], check=True)

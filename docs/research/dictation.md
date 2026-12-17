@@ -753,7 +753,7 @@ the page:
   two pages, the longest word and meaning, in the test that holds the others.
 - The batch `pen-batches/dictation-1/`: a `manifest` in the form
   `pen_batch.sh` reads (`local | remote | mode`), naming the helper, the two
-  pages, the button, the hand-over file and the shared dispatcher; its `make.sh` reads the
+  pages, the button, the hand-over file, the shared dispatcher and housekeeping; its `make.sh` reads the
   three shared files from the trunk, and refuses when the pen's copy of one of
   them is not the trunk's. `tools/pen_batch.sh plan|check|apply` as for every
   batch: checked in RAM first; the backup is `pen-hub-bak/dictation-1/` on the

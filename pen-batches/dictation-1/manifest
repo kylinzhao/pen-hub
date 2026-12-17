@@ -1,0 +1,11 @@
+# 听写 on the pen: the helper, its two pages, their button, the hand-over file,
+# and the dispatcher's and housekeeping's lines. The home's card is batch home-1.
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/ and pen-scripts/: do not edit by hand.
+dict_once.sh | /userdata/vibewand/unified/dict_once.sh | 755
+DictationPage.qml | /userdata/vibewand/unified/DictationPage.qml | 644
+DictationRunPage.qml | /userdata/vibewand/unified/DictationRunPage.qml | 644
+DictButton.qml | /userdata/vibewand/unified/DictButton.qml | 644
+Dictation.js | /userdata/vibewand/unified/Dictation.js | 644
+pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
+housekeeping.sh | /userdata/vibewand/housekeeping.sh | 755

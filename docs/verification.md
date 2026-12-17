@@ -1226,3 +1226,38 @@ the README's picture, is these four.
 The home on the pen's flash: still the four pages of 2026-12-15; batch `home-1` is not applied. One reading
 of the render tool: it pushed the same 73 files at each of the five renders, so its “already staged” check
 did not spare them.
+
+## 听写's batch, checked in the pen's RAM (2026-12-17 11:52 to 12:05): `dictation-1` passes, `home-1` waits for it; nothing on flash
+
+**The whole suite: 1423 passed, 1 skipped** (`uv run --offline pytest -q`, 10 min 25 s), the batch test among them.
+
+**Batch `pen-batches/dictation-1/`**, seven files by its `make.sh`: `dict_once.sh`, `DictationPage.qml`,
+`DictationRunPage.qml`, `DictButton.qml`, `Dictation.js`, and two files shared with other sessions,
+`pen_cmd.sh` (the trunk's with the `dict-*` line) and `housekeeping.sh` (the trunk's with the line that
+starts `dict-sync` once a minute, RD6). `unified-1`, `music-1` and `recorder-1` are refilled by their
+makers; `music-1` and `recorder-1` leave 听写's five files to this batch, and `recorder-1` keeps the
+dispatcher of before 听写.
+
+**The tool carries a big file over USB now.** `dict_once.sh` is 60,410 bytes, over the 49,152 that one
+adb push carries (everything shipped before was under 44.9 KB), and the pen was on Wi-Fi `test1`
+(192.168.118.137) while this Mac was on another network, so Wi-Fi was no road. `tools/pen_batch.sh` takes
+a file over the limit in pieces of 40 KB, in the order `split` names them, joins them on the pen, and
+checks the sha256 of the whole as every file's. A backup pulled from the pen must still be under the limit.
+
+**Pre-flight in the pen's RAM, 11:59:** `TRANSPORT=usb tools/pen_batch.sh check dictation-1` passed
+(`docs/evidence/2026-12-17T1159-dictation-1-check-in-ram.txt`): the three shell files parse under the pen's
+ash, and the helper answers `dict-sources` with its directory in RAM: `{"ok":true,"mode":"en","gap":10,
+"sync":"never","running":false,"words":{"today":0,…},"wrong":0,"books":[],"frame":null}`. **12:00:**
+`check home-1` brought its 66 files into the RAM with their hashes, and its `check.sh` stopped at
+`DictationPage.qml` missing on flash, as it should: a home with a 听写 card must not go to a pen without
+the pages the card opens. So the order at the apply is `dictation-1`, then `home-1`.
+
+**Read on the pen, never written:** `pen_cmd.sh` on flash is `16596c94…`, not the trunk's `28479287…`:
+another session's lines are in it (`lib-*` handed to `lib_once.sh`, and `lib_stop.sh` before a
+`voice-start`, `tr-start` or `rec-start`: the music library's work, on the pen and not in the trunk).
+`housekeeping.sh` on flash is the trunk's (`736a9301…`). **At the apply the dispatcher that goes on is
+the pen's copy plus the `dict-*` line**, read again right before the write; the trunk's alone would take
+the other session's lines off the pen.
+
+**Not verified.** The apply itself. The pages inside the app on the pen: sound, the screen kept lit, a
+finger on the card and on every page. The sync against the hub at home (203 still runs the old release).

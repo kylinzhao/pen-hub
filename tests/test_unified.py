@@ -924,7 +924,20 @@ def test_the_music_room_is_a_batch_of_its_own_with_the_castle_before_it_as_its_b
 
     shared = {"CastleHome.qml", "pen_cmd.sh", "libqthook.so"}
     system_files = {line.split("|")[0].strip() for line in lines(system)}
-    other_files = system_files | shared | {"memo_once.sh", "ShareQr.js", "ShareQrPanel.qml"}
+    other_files = (
+        system_files
+        | shared
+        | {
+            "memo_once.sh",
+            "ShareQr.js",
+            "ShareQrPanel.qml",
+            "dict_once.sh",
+            "DictationPage.qml",
+            "DictationRunPage.qml",
+            "DictButton.qml",
+            "Dictation.js",
+        }
+    )
     expected = [line for line in lines(one) if line.split("|")[0].strip() not in other_files] + [
         line for line in lines(one) if line.split("|")[0].strip() in shared
     ]

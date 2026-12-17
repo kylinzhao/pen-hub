@@ -9,6 +9,8 @@
 #    down to its last 256 KB. The copy is written back into the same file, so
 #    the app keeps writing to it.
 #  - sync_lookups.sh is started in the background.
+#  - dict_once.sh's sync is started in the background too (听写: the marks
+#    and the words, docs/research/dictation.md, section 9).
 set -u
 
 LOG_DIR=/userdata/vibewand/logs
@@ -34,4 +36,5 @@ for f in "$LOG_DIR"/*.log; do
 done
 
 [ -x "$VW_DIR/sync_lookups.sh" ] && "$VW_DIR/sync_lookups.sh" >"$LOG_DIR/sync_lookups.log" 2>&1 &
+[ -x "$VW_DIR/unified/dict_once.sh" ] && "$VW_DIR/unified/dict_once.sh" dict-sync >/dev/null 2>&1 &
 exit 0
