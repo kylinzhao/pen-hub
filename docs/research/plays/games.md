@@ -71,7 +71,8 @@ Every game page uses the same words for the same things.
 | The child | The engine |
 | --- | --- |
 | presses a key down | a hit in that key's lane at once (音量减 = lane 0, 音量加 = lane 1) |
-| holds both keys for one second | the round ends as `quit` |
+| holds either key for a second and a half | the round ends as `quit`: the way out a hand can always take, for the two keys sit on one resistive ladder and both down may read as a third voltage |
+| holds both keys for one second, when the channel reads them as two | the same |
 | taps 返回 on the page | the page sends the stop verb; the engine ends as `quit` |
 
 Nothing is read from the screen while a round runs. If probe P3 shows the tip
@@ -97,8 +98,10 @@ by hand. Compact on purpose: one line, no spaces.
   the scored part in beats.
 - `l`: the lane. 0 is 音量减, 1 is 音量加, 2 is either key.
 - `m`: the MIDI note; a percussion event names its pitch too (the block at
-  three pitches). `v`: velocity 0 to 1. `w`: the wave of `pentools` (0 sine,
-  1 organ, 2 string, 3 piano, 4 pluck, 5 guitar, 6 wood, 7 tanpura).
+  three pitches). `v`: velocity 0 to 1. `w`: the wave (0 sine, 1 organ,
+  2 string, 3 piano, 4 pluck, 5 guitar, 6 wood, 7 tanpura: the numbers of this
+  table, which the bake and the engine share; `pt.h` numbers tanpura 6 and
+  wood 7 for `pentools synth seq`, so a score is never fed to that).
 - `f`, bits that add: 1 the player must hit it (a **judged note**); 2 a **demo**
   (it sounds in a `listen` phase and is never judged); 4 it sounds only when
   hit (the player's answer is the music); 8 with 4: a missed one sounds at a
@@ -121,7 +124,7 @@ what it is**: the four plays and the other sessions' tests depend on it.
 
 ```
 pengame run score=FILE [keys=/dev/input/event2] [grab=1] [latency=150] [o=STATE]
-                [r=16000] [pace=0.2] [pw=60] [gw=140] [quit_ms=1000] [events=FILE] [fast=1]
+                [r=16000] [pace=0.2] [pw=60] [gw=140] [quit_ms=1000] [hold_ms=1500] [events=FILE] [fast=1]
 pengame calib [bpm=100] [seconds=10] [latency=150] [keys=…] [grab=1] [o=STATE] [events=FILE] [fast=1]
 pengame health                                            {"ok":true,"pengame":"0.1"}
 ```
@@ -168,8 +171,9 @@ pengame health                                            {"ok":true,"pengame":"
   the run (`ended:"crash"`) when the score says so: the bake gives a line score
   `"crash":1`.
 - **The end.** At the `done` phase and half a second of tail the engine writes
-  the last state with `ended:"ok"` and exits 0. SIGTERM, or both keys down for
-  `quit_ms`, fades out in 60 ms, writes `ended:"quit"`, exits 0.
+  the last state with `ended:"ok"` and exits 0. SIGTERM, both keys down for
+  `quit_ms`, either key down for `hold_ms` (1500; `hold_ms=0` turns it off), or
+  `aplay` gone, fades out in 60 ms, writes `ended:"quit"`, exits 0.
 - **`events=FILE`** replaces the key device for the tests: lines of
   `<ms from the start> <code> <value>`. With `fast=1` the clock is the file's
   time: the engine writes every block at once and judges as it goes, and what

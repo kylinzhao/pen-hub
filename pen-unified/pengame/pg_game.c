@@ -17,9 +17,11 @@
  * at once. The verdicts are those of a run in real time.
  *
  * The end. The done phase and half a second of tail: ended "ok". SIGTERM, both
- * keys down for quit_ms, or a reader of the sound that went away: 60 ms of
- * fade and ended "quit". A miss in a score that says crash:1: the same fade
- * and ended "crash".
+ * keys down for quit_ms, either key down for hold_ms (the two keys of this pen
+ * sit on one resistive ladder, so two of them down may read as a third
+ * voltage: one key held long is the way out a hand can always take), or a
+ * reader of the sound that went away: 60 ms of fade and ended "quit". A miss
+ * in a score that says crash:1: the same fade and ended "crash".
  */
 
 #include "pg.h"
@@ -60,6 +62,8 @@ typedef struct {
     int npend;
     int down[2]; /* 音量减 and 音量加: 1 while down */
     double both_since; /* when both went down, -1 while not both */
+    double hold_ms; /* a key held this long ends the round; 0: never */
+    double held_since[2]; /* when each key went down, -1 while up */
     int seq, combo, max_combo, perfect, good, miss, early, late;
     i64 score;
     int last_i, last_j; /* among the judged notes: the one judged last, and how */
@@ -381,17 +385,32 @@ static void on_key(double k, int code, int value)
         if (g.down[lane])
             return;
         g.down[lane] = 1;
+        g.held_since[lane] = k;
         if (g.down[0] && g.down[1])
             g.both_since = k;
         g.press(lane, k, pg_fast ? k : now_ms());
     } else if (g.down[lane]) {
         g.down[lane] = 0;
+        g.held_since[lane] = -1.0;
         g.both_since = -1.0;
     }
 }
 
+/* When the round is to end because a key is held: the nearest of the two. */
+static double held_until(void)
+{
+    double until = 1e18;
+
+    if (g.hold_ms <= 0.0)
+        return until;
+    for (int lane = 0; lane < 2; lane++)
+        if (g.held_since[lane] >= 0.0 && g.held_since[lane] + g.hold_ms < until)
+            until = g.held_since[lane] + g.hold_ms;
+    return until;
+}
+
 /* Every key event read so far, in its turn; 1 once both keys have been down
- * for quit_ms. */
+ * for quit_ms, or one key for hold_ms. */
 static int drain(double now)
 {
     double k;
@@ -399,7 +418,9 @@ static int drain(double now)
 
     while (pg_keys_next(&k, &code, &value))
         on_key(k, code, value);
-    return g.both_since >= 0.0 && now - g.both_since >= g.quit_ms - 1e-6;
+    if (g.both_since >= 0.0 && now - g.both_since >= g.quit_ms - 1e-6)
+        return 1;
+    return held_until() <= now + 1e-6;
 }
 
 /* Real time until the block from n0 is due: the keys are read as they come,
@@ -418,6 +439,8 @@ static void wait_for(u64 n0)
         }
         if (g.both_since >= 0.0 && g.both_since + g.quit_ms < until)
             until = g.both_since + g.quit_ms;
+        if (held_until() < until)
+            until = held_until();
         if (now >= until)
             return;
         pg_keys_wait(now, until);
@@ -549,6 +572,10 @@ static void begin(pg_score_t *sc, void (*press)(int, double, double), void (*sta
         g.gw = 5.0;
     if (g.quit_ms < 100.0)
         g.quit_ms = 100.0;
+    g.hold_ms = arg_num("hold_ms", 1500.0);
+    if (g.hold_ms < 0.0)
+        g.hold_ms = 0.0;
+    g.held_since[0] = g.held_since[1] = -1.0;
     g.end_fade = (u64)(PG_END_FADE * (double)g.fs);
     g.both_since = -1.0;
     g_stop = 0;

@@ -511,9 +511,33 @@ def test_both_keys_held_for_quit_ms_end_the_round_as_quit(host, tmp_path):
 
 def test_a_key_let_go_before_quit_ms_does_not_end_the_round(host, tmp_path):
     rc, x, last = play(
-        host, tmp_path, FIX / "lanes.json", lines((100, DOWN, 1), (110, UP, 1), (500, DOWN, 0))
+        host,
+        tmp_path,
+        FIX / "lanes.json",
+        lines((100, DOWN, 1), (110, UP, 1), (500, DOWN, 0), (520, UP, 0)),
     )
     assert rc == 0 and last["ended"] == "ok" and len(x) == 5 * FS
+
+
+def test_a_key_held_for_hold_ms_ends_the_round_as_quit(host, tmp_path):
+    """One key held long is the way out of a round for a hand on this pen: its two
+    keys sit on one resistive ladder, and both down may read as a third voltage."""
+    held = lines((100, DOWN, 1))
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held)
+    assert rc == 0 and last["ended"] == "quit" and last["notes"] == "3300000", last
+    # held from 100 ms, a second and a half of that, a fade of 60 ms, and the
+    # pace of 200 ms that a fast run writes ahead
+    assert 1.80 < len(x) / FS < 1.95, len(x) / FS
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "hold_ms=800")
+    assert rc == 0 and last["ended"] == "quit" and 1.10 < len(x) / FS < 1.25, len(x) / FS
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "hold_ms=0")
+    assert rc == 0 and last["ended"] == "ok" and len(x) == 5 * FS, last
+
+
+def test_a_key_held_under_hold_ms_is_one_press_and_no_exit(host, tmp_path):
+    """A press of 900 ms from 20 ms before its note: that note's press, and the round goes on."""
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", lines((480, DOWN, 1), (1380, DOWN, 0)))
+    assert rc == 0 and last["ended"] == "ok" and last["notes"][0] == "1" and len(x) == 5 * FS, last
 
 
 def test_a_quit_says_which_phase_the_round_was_in(host, tmp_path):
@@ -521,7 +545,12 @@ def test_a_quit_says_which_phase_the_round_was_in(host, tmp_path):
     2.2 s after its start, which the ear has heard 0.46 beats into the song: the
     listen phase, the only one that is neither count-in nor done."""
     rc, _, last = play(
-        host, tmp_path, FIX / "echo.json", lines((100, DOWN, 1), (110, UP, 1)), "quit_ms=2000"
+        host,
+        tmp_path,
+        FIX / "echo.json",
+        lines((100, DOWN, 1), (110, UP, 1)),
+        "quit_ms=2000",
+        "hold_ms=0",
     )
     assert rc == 0 and last["ended"] == "quit" and last["phase"] == "listen", last
     assert 0 < last["t"] < 1, last["t"]
@@ -576,7 +605,12 @@ def test_a_hit_sounds_from_the_press_a_soft_miss_at_a_third_and_the_rest_at_thei
     a cue at 2.0 s, and a note at 2.5 s that nobody presses: it sounds at a third
     of its velocity once the ear is 140 ms past it."""
     rc, x, last = play(
-        host, tmp_path, FIX / "sounds.json", lines((1000, DOWN, 1)), "latency=0", "pace=0"
+        host,
+        tmp_path,
+        FIX / "sounds.json",
+        taps((1000, DOWN)),
+        "latency=0",
+        "pace=0",
     )
     assert rc == 0 and last["notes"] == "13"
     assert np.abs(x[FS // 20 : 950 * FS // 1000]).max() == 0, "silence from the click to the note"
