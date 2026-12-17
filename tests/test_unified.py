@@ -222,15 +222,16 @@ def cards_of(text: str) -> list:
     return CARD.findall(text)
 
 
-def test_the_home_has_four_pages_with_room_round_every_card():
+def test_the_home_has_six_pages_with_room_round_every_card():
     """“这版本可以，但是很多文字截断了，允许排列宽松点，不一定一个界面一大堆按钮”
     (the owner, 2026-12-15), and “首页 3 个，查词典、AI 聊天、录音。其他页面都是
-    4 个卡片，归归类排就可以了” (2026-12-17): four pages, three cards on the
-    first and four on each of the others. Every card is at least 95 by 44, inside
+    4 个卡片，归归类排就可以了” (2026-12-17), and the games of 2026-12-17: six
+    pages, three cards on the first, four on each of the next four and three on
+    the last. Every card is at least 95 by 44, inside
     the screen and clear of the frame's corner scrolls, and over no other card of
     its page."""
     cards = cards_of(home_tables())
-    assert len(cards) == 14
+    assert len(cards) == 21
     by_page: dict = {}
     for key, name, page, x, y, w, h, *_ in cards:
         page, x, y, w, h = (int(value) for value in (page, x, y, w, h))
@@ -240,9 +241,10 @@ def test_the_home_has_four_pages_with_room_round_every_card():
         assert 8 <= x and x + w <= 312 and 21 < y and y + h <= 148, (key, x, y, w, h)
         assert name, key
         by_page.setdefault(page, []).append((x, y, w, h))
-    assert sorted(by_page) == [0, 1, 2, 3]
+    assert sorted(by_page) == [0, 1, 2, 3, 4, 5]
     # 说与听 would hold four until 朗读 left (2026-12-17): three tall cards, like 常用.
-    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 3, 4, 4]
+    # 背一背, the three learnt by ear (games.md §10), stands three tall cards too.
+    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 3, 4, 4, 4, 3]
     for boxes in by_page.values():
         for a in boxes:
             for b in boxes:
@@ -254,7 +256,7 @@ def test_the_home_has_four_pages_with_room_round_every_card():
                         or b[1] + b[3] <= a[1]
                     ), (a, b)
     home = read("CastleHome.qml")
-    assert "readonly property int pageCount: 4" in home
+    assert "readonly property int pageCount: 6" in home
     # A card of a later page stands that many screens to the right of the first.
     assert "x: home.width * tile[2] + tile[3]" in home
     assert "x: -home.page * home.width + home.dragX" in home
@@ -283,7 +285,7 @@ var PenSettings = {
     page_dictionary_main: "page_dictionary_main", page_dialogue_trans: "page_dialogue_trans",
     page_new_words_book: "page_new_words_book", page_history: "page_history",
     page_sys_settings: "page_sys_settings" }
-var home = { pageCount: 4, page: 0, pressX: 0, dragX: 0, dragging: false, lit: "" }
+var home = { pageCount: 6, page: 0, pressX: 0, dragX: 0, dragging: false, lit: "" }
 // The home's melody: whatever opens from the home silences it.
 var chime = { stops: 0, stop: function() { chime.stops++ } }
 home.tiles = %s
@@ -348,21 +350,38 @@ home.press(80, 116); home.release(80, 116)
 home.press(240, 116); home.release(240, 116)
 same(opened.slice(10), ["TunerPage.qml", "OctaveHome.qml", "VoiceFxPage.qml", "RadioPage.qml"],
     "the four plays")
+// On to 游戏: the three rhythm games and the sums heard, four wide cards.
+home.press(80, 50); home.move(30, 50); home.release(30, 50)
+same(home.page, 4, "the fifth page")
+home.press(80, 50); home.release(80, 50)
+home.press(240, 50); home.release(240, 50)
+home.press(80, 116); home.release(80, 116)
+home.press(240, 116); home.release(240, 116)
+same(opened.slice(14), ["CopycatPage.qml", "LanesPage.qml", "DancingLinePage.qml",
+    "MentalSumsPage.qml"], "the games")
+// 背一背: three tall cards, the ones learnt by ear.
+home.press(80, 50); home.move(30, 50); home.release(30, 50)
+same(home.page, 5, "the sixth page")
+home.press(58, 80); home.release(58, 80)
+home.press(160, 80); home.release(160, 80)
+home.press(262, 80); home.release(262, 80)
+same(opened.slice(18), ["WordCardsPage.qml", "PoemChainPage.qml", "IdiomChainPage.qml"],
+    "the three learnt by ear")
 // Past the last page a drag meets resistance: a third of its way.
 home.press(200, 100); home.move(140, 100)
 same([home.dragging, Math.round(home.dragX)], [true, -20], "resistance at the end")
 home.release(100, 100)
-same(home.page, 3, "nothing past the last page")
+same(home.page, 5, "nothing past the last page")
 // A drag to the right turns back, and before the first page it meets resistance.
 home.press(80, 50); home.move(110, 50); home.release(150, 50)
-same(home.page, 2, "a drag to the right turns back")
+same(home.page, 4, "a drag to the right turns back")
 home.goTo(0)
 home.press(100, 100); home.move(130, 100)
 same(Math.round(home.dragX), 10, "resistance before the first page")
 home.cancel()
 same([home.dragging, home.dragX, home.lit], [false, 0, ""], "a cancelled touch leaves nothing")
 // A diamond can only name a page there is.
-same([home.goTo(9), home.page], [undefined, 3], "the ninth page is the fourth")
+same([home.goTo(9), home.page], [undefined, 5], "the ninth page is the sixth")
 same([home.goTo(-1), home.page], [undefined, 0], "before the first page is the first")
 // No card of another page lies under a finger: the foot of 查词典's card, where
 // on the fourth page there is nothing.
@@ -442,11 +461,13 @@ def test_the_home_opens_with_the_three_the_owner_named_and_groups_the_rest():
         1: ["对话翻译", "语音速记", "识图朗读"],
         2: ["生词本", "听写", "历史记录", "设置"],
         3: ["调音器", "音乐工具箱", "变声魔法", "城市电台"],
+        4: ["节奏闯关", "节奏大师", "跳舞的线", "听算口算"],
+        5: ["单词卡", "古诗接句", "成语接龙"],
     }
     assert set(TILES) <= {name for names in pages.values() for name in names}
-    # 常用, 说与听, 记录与设置, 音乐: the name of each page is what its cards are.
+    # 常用, 说与听, 记录与设置, 音乐, 游戏, 背一背: the name of each page is what its cards are.
     art = (ROOT / "scripts" / "build_home_art.py").read_text(encoding="utf-8")
-    assert 'TITLES = ("常用", "说与听", "记录与设置", "音乐")' in art
+    assert 'TITLES = ("常用", "说与听", "记录与设置", "音乐", "游戏", "背一背")' in art
     assert "property bool slidePopEnabled: false" in home
     assert "Timer" not in home, "nothing runs on its own at rest"
 
@@ -1331,7 +1352,7 @@ def test_every_card_has_its_art_and_no_picture_is_too_big_for_one_push():
     names |= {f"{what}{lit}" for what in ("med-46", "med-36") for lit in ("", "-lit")}
     names |= {f"{what}{lit}" for what in ("plate-tall", "plate-wide") for lit in ("", "-lit")}
     names |= {"halo-54", "halo-44"}
-    names |= {f"title-{page}" for page in range(4)}
+    names |= {f"title-{page}" for page in range(6)}
     for key, *_ in cards:
         names |= {f"sig-{key}", f"glow-{key}", f"label-{key}"}
     missing = sorted(name for name in names if not (HOME_ART / f"{name}.png").is_file())

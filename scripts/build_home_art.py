@@ -78,10 +78,30 @@ HUES = {
     "voicefx": "#ffe08a",
     "radio": "#ff9fb8",
     "dictation": "#8fe6ff",
+    "copycat": "#ff9f6e",
+    "lanes": "#7cf2cf",
+    "line": "#9fb8ff",
+    "sums": "#ffd76e",
+    "cards": "#ff9ccf",
+    "poem": "#b6f07a",
+    "idiom": "#c9a6ff",
 }
-# The first page and 说与听 stand three tall cards each; every card of a page of four is wide.
-TALL = ("dict", "chat", "record", "translate", "memo", "capture")
-WIDE = ("words", "dictation", "history", "settings", "tuner", "octave", "voicefx", "radio")
+# 常用, 说与听 and 背一背 stand three tall cards each; every card of a page of four is wide.
+TALL = ("dict", "chat", "record", "translate", "memo", "capture", "cards", "poem", "idiom")
+WIDE = (
+    "words",
+    "dictation",
+    "history",
+    "settings",
+    "tuner",
+    "octave",
+    "voicefx",
+    "radio",
+    "copycat",
+    "lanes",
+    "line",
+    "sums",
+)
 NAMES = {
     "dict": "查词典",
     "translate": "对话翻译",
@@ -97,8 +117,15 @@ NAMES = {
     "voicefx": "变声魔法",
     "radio": "城市电台",
     "dictation": "听写",
+    "copycat": "节奏闯关",
+    "lanes": "节奏大师",
+    "line": "跳舞的线",
+    "sums": "听算口算",
+    "cards": "单词卡",
+    "poem": "古诗接句",
+    "idiom": "成语接龙",
 }
-TITLES = ("常用", "说与听", "记录与设置", "音乐")
+TITLES = ("常用", "说与听", "记录与设置", "音乐", "游戏", "背一背")
 
 
 def f(value: float) -> str:
@@ -345,6 +372,75 @@ def _(s: Sigil) -> None:
     s.line("M5 17.5H11.5")
     s.line("M5 22.5H17")
     s.spark(5.5, 5.5, 2.4)
+
+
+@sigil("copycat")
+def _(s: Sigil) -> None:
+    # A call that goes out from the left, and the answer that comes back from the right.
+    s.line(arc(5.5, 16, 9, -62, 62))
+    s.line(arc(5.5, 16, 5, -62, 62))
+    s.dot(5.5, 16, 1.6)
+    s.line(arc(26.5, 16, 6.5, 118, 242))
+    s.dot(26.5, 16, 1.6)
+    s.spark(16, 16, 2.6)
+
+
+@sigil("lanes")
+def _(s: Sigil) -> None:
+    # Two lanes, a bar falling in each, and the line they land on.
+    s.line("M10.5 4V24")
+    s.line("M21.5 4V24")
+    s.line("M7.5 10.5H13.5")
+    s.line("M18.5 17.5H24.5")
+    s.line("M4.5 27.5H27.5")
+    s.spark(16, 20.5, 2.4)
+
+
+@sigil("line")
+def _(s: Sigil) -> None:
+    # The line that turns at each corner of its track.
+    s.line("M4.5 25L12.5 17H19.5L26.5 10")
+    s.dot(4.5, 25, 1.8)
+    s.dot(12.5, 17, 1.2)
+    s.dot(19.5, 17, 1.2)
+    s.spark(26.5, 10, 2.8)
+
+
+@sigil("sums")
+def _(s: Sigil) -> None:
+    # A sum heard, not read: a ring round a plus, and the answer as a jewel.
+    s.line(circle(16, 17, 10.5))
+    s.line("M16 11.5V22.5")
+    s.line("M10.5 17H21.5")
+    s.spark(25.5, 6.5, 2.6)
+
+
+@sigil("cards")
+def _(s: Sigil) -> None:
+    # Two word cards, one behind the other, and what is remembered as a jewel.
+    s.line(round_rect(5, 10, 14, 16, 2.5))
+    s.line(round_rect(13, 6, 14, 16, 2.5))
+    s.line("M16.5 11.5H23.5")
+    s.line("M16.5 15H21.5")
+    s.spark(25.5, 26.5, 2.4)
+
+
+@sigil("poem")
+def _(s: Sigil) -> None:
+    # A scroll with its lines, and the moon over it.
+    s.line(round_rect(6.5, 8.5, 19, 17, 2))
+    s.line("M10.5 13.5H21.5")
+    s.line("M10.5 17.5H18.5")
+    s.line("M10.5 21.5H16")
+    s.spark(26, 5.5, 2.6)
+
+
+@sigil("idiom")
+def _(s: Sigil) -> None:
+    # Four links of a chain, one a character of the idiom.
+    for cx in (6, 12.7, 19.4, 26.1):
+        s.line(circle(cx, 17, 3.6))
+    s.spark(16, 6.5, 2.6)
 
 
 @sigil("wifi")
