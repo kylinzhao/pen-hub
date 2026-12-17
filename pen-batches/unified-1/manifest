@@ -38,6 +38,7 @@ DictationPage.qml | /userdata/vibewand/unified/DictationPage.qml | 644
 DictationRunPage.qml | /userdata/vibewand/unified/DictationRunPage.qml | 644
 DictButton.qml | /userdata/vibewand/unified/DictButton.qml | 644
 HomeTile.qml | /userdata/vibewand/unified/HomeTile.qml | 644
+LibraryPage.qml | /userdata/vibewand/unified/LibraryPage.qml | 644
 MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
 OctaveBeatPage.qml | /userdata/vibewand/unified/OctaveBeatPage.qml | 644
 OctaveChordPage.qml | /userdata/vibewand/unified/OctaveChordPage.qml | 644
@@ -56,6 +57,7 @@ RadioPage.qml | /userdata/vibewand/unified/RadioPage.qml | 644
 RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
 SettingsVoiceRow.qml | /userdata/vibewand/unified/SettingsVoiceRow.qml | 644
 ShareQrPanel.qml | /userdata/vibewand/unified/ShareQrPanel.qml | 644
+TrackListPage.qml | /userdata/vibewand/unified/TrackListPage.qml | 644
 TranslatePage.qml | /userdata/vibewand/unified/TranslatePage.qml | 644
 TunerPage.qml | /userdata/vibewand/unified/TunerPage.qml | 644
 VoiceFxPage.qml | /userdata/vibewand/unified/VoiceFxPage.qml | 644

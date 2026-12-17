@@ -56,11 +56,13 @@ Item {
         ["dict",   "查词典",   0, 10,  24, 96, 124, "dict",   "stock", PenSettings.page_dictionary_main],
         ["chat",   "AI 聊天", 0, 112, 24, 96, 124, "chat",   "page",  "ChatPage.qml"],
         ["record", "录音",   0, 214, 24, 96, 124, "record", "page",  "RecorderPage.qml"],
-        // 说与听: three tall cards, the pages that talk and read. (朗读, the texts
-        // the owner pushed, left on 2026-12-17: the owner found it of no use.)
-        ["translate", "对话翻译", 1, 10,  24, 96, 124, "translate", "page",  "TranslatePage.qml"],
-        ["memo",      "语音速记", 1, 112, 24, 96, 124, "memo",      "page",  "MemoPage.qml"],
-        ["capture",   "识图朗读", 1, 214, 24, 96, 124, "capture",   "page",  "CapturePage.qml"],
+        // 说与听: four wide cards, the last one the music library (the owner,
+        // 2026-12-16: “音乐播放放到第二页最后一个”; 朗读, the texts the owner pushed,
+        // left on 2026-12-17). Nothing moves to another page.
+        ["translate", "对话翻译", 1, 8,   24, 148, 58, "translate", "page",  "TranslatePage.qml"],
+        ["memo",      "语音速记", 1, 160, 24, 148, 58, "memo",      "page",  "MemoPage.qml"],
+        ["capture",   "识图朗读", 1, 8,   88, 148, 58, "capture",   "page",  "CapturePage.qml"],
+        ["library",   "我的音乐", 1, 160, 88, 148, 58, "library",   "page",  "LibraryPage.qml"],
         // 记录与设置: four wide cards, the book of new words beside its 听写.
         ["words",     "生词本",   2, 8,   24, 148, 58, "words",     "stock", PenSettings.page_new_words_book],
         ["dictation", "听写",  2, 160, 24, 148, 58, "dictation", "page",  "DictationPage.qml"],

@@ -28,6 +28,10 @@ FONT_DIR = Path(os.environ.get("FONT_DIR", Path.home() / ".cache" / "pen-hub" / 
 
 build, page, out = Path(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3])
 lit = f"; loader.item.lit = '{sys.argv[4]}'" if len(sys.argv) > 4 else ""
+which = sys.argv[5] if len(sys.argv) > 5 else "CastleHome.qml"
+setup = f"loader.item.page = {page}{lit}"
+if which != "CastleHome.qml":
+    setup = ""  # another page has no page to turn and no tile to light
 out = out.resolve()
 
 app = QGuiApplication(sys.argv)
@@ -36,8 +40,8 @@ for font in sorted(FONT_DIR.glob("*.otf")):
 
 go = build / "go.qml"
 go.write_text(
-    "import QtQuick 2.7\n\nShot { page: \"unified/CastleHome.qml\"; "
-    f'setup: "loader.item.page = {page}{lit}"; '
+    'import QtQuick 2.7\n\nShot { page: "unified/' + which + '"; '
+    f'setup: "{setup}"; '
     f'saveTo: "{out}" }}\n',
     "utf-8",
 )

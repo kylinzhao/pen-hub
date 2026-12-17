@@ -527,3 +527,183 @@ def test_the_hook_file_carries_the_body(pen: Pen, songs: dict[str, bytes]):
 
 def test_nothing_is_left_running_after_each_test(pen: Pen):
     assert pen.count("mpg123") == 0 and pen.count("bin/aplay") == 0
+
+
+# ---- the pages ----
+PAGES = ["LibraryPage.qml", "TrackListPage.qml"]
+# The same expression as tests/test_radio.py: anything newer than JavaScript 5.
+ES6 = re.compile(r"\b(?:let|const)\s+\w|\)\s*=>|\b=>\s*\{|`[^`]*`")
+GLYPHS = r"[\u2300-\u23ff\u25a0-\u27bf\u2b00-\u2bff\U0001f000-\U0001faff]"
+SKELETON = [
+    "import QtQuick 2.9",
+    'import "qrc:/sogou/qmls/AppUI"',
+    'import "qrc:/sogou/qmls/settings"',
+    'import "PenKit.js" as Kit',
+    "width: AppTheme.currentTheme.var_screen_width",
+    "height: AppTheme.currentTheme.var_screen_height",
+    "property bool hideStockStatusBar: true",
+    "PenSettings.pageStack.pop()",
+]
+# The hit boxes of docs/research/music.md section 7 on the player page, as the
+# page names them (x, y, width, height); every one is 44 high.
+PLAYER_BOXES = {
+    "back": (0, 0, 56, 44),
+    "before": (0, 24, 44, 44),
+    "after": (276, 24, 44, 44),
+    "play": (28, 68, 64, 44),
+    "stop": (108, 68, 44, 44),
+    "back10": (172, 68, 44, 44),
+    "on10": (248, 68, 44, 44),
+}
+WORDS = [("歌单", 8), ("顺序", 69), ("单曲", 130), ("随机", 191), ("传歌", 252)]
+
+
+def read_page(name: str) -> str:
+    return (UNIFIED / name).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_the_pages_are_javascript_5_and_pages_of_the_stock_stack(name):
+    page = read_page(name)
+    assert not ES6.search(page), name
+    assert (UNIFIED / name).stat().st_size < USB_LIMIT, name
+    for skeleton in SKELETON:
+        assert skeleton in page, (name, skeleton)
+    assert "http://" not in page and "ttsManager" not in page, name
+    # The pen's font is not known to have the player's glyphs: the marks are drawn.
+    assert not re.search(GLYPHS, page), name
+
+
+def test_the_pages_talk_to_the_pen_through_the_library_verbs_the_dispatcher_knows():
+    known = set(re.findall(r"\n    (lib-[a-z]+)\)", read_page("lib_once.sh"))) | {
+        "lib-share-on",
+        "lib-share-off",
+        "lib-remember",
+    }
+    assert "lib-play" in known and "lib-list" in known
+    for name in PAGES:
+        called = set(re.findall(r'Kit\.post\("([a-z0-9-]+)"', read_page(name)))
+        assert called, name
+        assert called <= known, (name, called - known)
+        reads = set(re.findall(r'Kit\.readState\("([a-z0-9-]+)"', read_page(name)))
+        assert reads <= {"player-state"}, (name, reads)
+    player = read_page("LibraryPage.qml")
+    for verb in (
+        "lib-play",
+        "lib-pause",
+        "lib-resume",
+        "lib-stop",
+        "lib-seek",
+        "lib-step",
+        "lib-mode",
+    ):
+        assert verb in player, verb
+    assert "lib-delete" in read_page("TrackListPage.qml")
+
+
+def test_the_player_page_leaves_the_music_on_when_it_is_left():
+    """The song goes on under the home and every other page (the design, section
+    4): only the stop key stops it, by the child's hand. A page that stopped the
+    music on its way out would cut every song at the first 返回."""
+    for name in PAGES:
+        page = read_page(name)
+        assert "onDestruction" not in page, name
+        assert "Component.onDestruction" not in page, name
+    player = read_page("LibraryPage.qml")
+    # the only lib-stop is the stop key's branch
+    stops = [m.start() for m in re.finditer(r'"lib-stop"', player)]
+    assert len(stops) == 1, stops
+    assert (
+        "else if (kind === 3)" in player
+        and "lib-stop" in player[player.index("else if (kind === 3)") :][:120]
+    )
+
+
+def test_the_player_page_reads_the_state_once_a_second_and_only_while_it_shows():
+    page = read_page("LibraryPage.qml")
+    polls = 0
+    for timer in re.findall(r"Timer\s*\{(.*?)\n    \}", page, re.S):
+        if "page.refresh()" in timer:
+            assert "running: page.visible" in timer, timer
+            polls += 1000 // int(re.search(r"interval:\s*(\d+)", timer)[1])
+    assert polls == 1, polls
+
+
+def _boxes_of(page: str) -> dict:
+    """The hit boxes as the page declares them: the two tables and the back key."""
+    out = {}
+    controls = re.search(r"readonly property var controls: \[(.*?)\n    \]", page, re.S)[1]
+    rows = re.findall(r'\["([^"]*)",\s+(\d+),\s+(\d+),\s+(\d+)\]', controls)
+    assert len(rows) == 6, rows
+    kinds = {int(k): (int(x), 0, int(w)) for _, x, w, k in rows}
+    out["before"], out["after"] = (0, *kinds[0][::2]), (0, *kinds[1][::2])
+    out["before"] = (kinds[0][0], 24, kinds[0][2], 44)
+    out["after"] = (kinds[1][0], 24, kinds[1][2], 44)
+    out["play"] = (kinds[2][0], 68, kinds[2][2], 44)
+    out["stop"] = (kinds[3][0], 68, kinds[3][2], 44)
+    out["back10"] = (kinds[4][0], 68, kinds[4][2], 44)
+    out["on10"] = (kinds[5][0], 68, kinds[5][2], 44)
+    # the two rows' y, as the page places them
+    assert "y: 24" in page and "y: 68" in page
+    back = re.search(r"id: backArea\s+ x: (\d+)\s+ y: (\d+)\s+ width: (\d+)\s+ height: (\d+)", page)
+    assert back, "the back key's target"
+    out["back"] = tuple(int(v) for v in back.groups())
+    return out
+
+
+def test_the_player_page_hit_boxes_are_the_design_s():
+    """The rule of the product (AGENTS.md): everything a child taps is 44 high or
+    more, and the boxes are stated in a test. docs/research/music.md section 7."""
+    page = read_page("LibraryPage.qml")
+    boxes = _boxes_of(page)
+    assert boxes == PLAYER_BOXES, boxes
+    words = re.search(r"readonly property var words: \[(.*?)\n    \]", page, re.S)[1]
+    got = [(w, int(x)) for w, x in re.findall(r'\["([^"]+)",\s+(\d+),', words)]
+    assert got == WORDS, got
+    # every word is a strip 58 wide and 44 high at y 126, and the five fill the row 8..310
+    assert "y: 126" in page and "width: 58" in page and "height: 44" in page
+    xs = [x for _, x in WORDS]
+    assert all(b - a == 61 for a, b in zip(xs, xs[1:], strict=False)) and xs[-1] + 58 == 310
+    for x, y, w, h in boxes.values():
+        assert h >= 44 and w >= 44 and 0 <= x and x + w <= 320 and 0 <= y and y + h <= 170, (
+            x,
+            y,
+            w,
+            h,
+        )
+    # nothing a child taps is under 14; the 12s are the artist, the time and the state
+    sizes = sorted(set(int(s) for s in re.findall(r"font\.pixelSize: (\d+)", page)))
+    assert min(sizes) >= 12, sizes
+
+
+def test_the_player_page_shows_what_the_design_shows():
+    page = read_page("LibraryPage.qml")
+    for shown in ["我的音乐", "返回", "还没有歌", "停了", "歌单", "顺序", "单曲", "随机", "传歌"]:
+        assert shown in page, shown
+    # the big key is gold when it starts something and dark when it pauses
+    assert 'page.phase !== "playing"' in page
+    # the QR panel the recorder uses, for 传歌
+    assert "ShareQrPanel {" in page and "lib-share-on" in page and "lib-share-off" in page
+    # a song silenced before its end is told from one that ended
+    assert 'page.phase === "stopped"' in page
+
+
+def test_the_list_page_shows_one_track_a_row_44_high_and_opens_from_the_player():
+    page = read_page("TrackListPage.qml")
+    for shown in ["歌单", "返回", "正在读歌单", "笔里还没有歌", "删掉这首歌吗", "删掉", "不删"]:
+        assert shown in page, shown
+    assert "height: 44" in page and "font.pixelSize: 14" in page
+    assert "TrackListPage.qml" in read_page("LibraryPage.qml"), "歌单 opens the list"
+    assert "LibraryPage.qml" in read_page("CastleHome.qml"), "the home opens the player"
+    assert "Push" not in page and "onPressAndHold" in page, "a long press asks; a tap plays"
+
+
+def test_the_art_of_the_library_card_is_what_the_pipeline_draws():
+    art = (ROOT / "scripts" / "build_home_art.py").read_text(encoding="utf-8")
+    assert '@sigil("library")' in art and '"library": "我的音乐"' in art
+    assert (
+        '"library" in WIDE' in art
+        or '"library",' in art[art.index("WIDE = (") : art.index("NAMES = {")]
+    )
+    for picture in ("sig-library.png", "glow-library.png", "label-library.png"):
+        assert (ROOT / "pen-ui" / "assets" / "home" / picture).is_file(), picture

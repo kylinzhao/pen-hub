@@ -78,16 +78,28 @@ HUES = {
     "voicefx": "#ffe08a",
     "radio": "#ff9fb8",
     "dictation": "#8fe6ff",
+    "library": "#ffc35a",
 }
-# The first page and 说与听 stand three tall cards each; every card of a page of four is wide.
+# The first page stands tall cards; every card of a page of four is wide.
 TALL = ("dict", "chat", "record", "translate", "memo", "capture")
-WIDE = ("words", "dictation", "history", "settings", "tuner", "octave", "voicefx", "radio")
+WIDE = (
+    "library",
+    "words",
+    "dictation",
+    "history",
+    "settings",
+    "tuner",
+    "octave",
+    "voicefx",
+    "radio",
+)
 NAMES = {
     "dict": "查词典",
     "translate": "对话翻译",
     "capture": "识图朗读",
     "chat": "AI 聊天",
     "memo": "语音速记",
+    "library": "我的音乐",
     "words": "生词本",
     "history": "历史记录",
     "settings": "设置",
@@ -259,8 +271,21 @@ def _(s: Sigil) -> None:
     s.jewels.append("M12.6 26H19.4L16 21.6Z")
     s.dot(16, 18.6, 0.55, True)
     s.dot(16, 20.2, 0.55, True)
-    s.spark(26.5, 9, 2.4)
-    s.spark(5.5, 23.5, 1.6)
+
+
+@sigil("library")
+def _(s: Sigil) -> None:
+    # A lyre: two arms rising from one foot to a yoke, and the strings between.
+    # A wide card's sigil is drawn at 26 px, so everything stays within 8..24.
+    s.line("M11.5 25.5H20.5")
+    s.line("M12.5 25.5C10 23.5 9 20 9.5 16.5C10 13.5 11 10.5 12.5 8.5")
+    s.line("M19.5 25.5C22 23.5 23 20 22.5 16.5C22 13.5 21 10.5 19.5 8.5")
+    s.line("M11.5 8.5H20.5")
+    s.line("M13.5 8.5V21.5")
+    s.line("M16 8.5V21.5")
+    s.line("M18.5 8.5V21.5")
+    s.line("M13.5 21.5H18.5")
+    s.spark(16, 15, 2.2)
 
 
 @sigil("settings")

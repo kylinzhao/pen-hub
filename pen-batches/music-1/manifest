@@ -16,6 +16,7 @@ voicefx_once.sh | /userdata/vibewand/unified/voicefx_once.sh | 755
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 ChordPage.qml | /userdata/vibewand/unified/ChordPage.qml | 644
 HomeTile.qml | /userdata/vibewand/unified/HomeTile.qml | 644
+LibraryPage.qml | /userdata/vibewand/unified/LibraryPage.qml | 644
 OctaveBeatPage.qml | /userdata/vibewand/unified/OctaveBeatPage.qml | 644
 OctaveChordPage.qml | /userdata/vibewand/unified/OctaveChordPage.qml | 644
 OctaveDronePage.qml | /userdata/vibewand/unified/OctaveDronePage.qml | 644
@@ -30,6 +31,7 @@ OctaveSettingsPage.qml | /userdata/vibewand/unified/OctaveSettingsPage.qml | 644
 OctaveTapPage.qml | /userdata/vibewand/unified/OctaveTapPage.qml | 644
 RadioCityPage.qml | /userdata/vibewand/unified/RadioCityPage.qml | 644
 RadioPage.qml | /userdata/vibewand/unified/RadioPage.qml | 644
+TrackListPage.qml | /userdata/vibewand/unified/TrackListPage.qml | 644
 TunerPage.qml | /userdata/vibewand/unified/TunerPage.qml | 644
 VoiceFxPage.qml | /userdata/vibewand/unified/VoiceFxPage.qml | 644
 PenKit.js | /userdata/vibewand/unified/PenKit.js | 644
