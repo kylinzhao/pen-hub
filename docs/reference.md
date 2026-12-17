@@ -299,12 +299,15 @@ The hook also serves `127.0.0.1:18791` for our pages: `POST /<verb>` runs
 body (a question, or a WAV from the pen's microphone) is written to a file first,
 so no child's words pass through a shell.
 
-**The home is a gilded object on four pages** (the owner's choice, 2026-12-15). The castle of
+**The home is a gilded object on four pages** (the owner's choice, 2026-12-15; its cards were
+laid out again by the owner's word of 2026-12-17, “首页 3 个，查词典、AI 聊天、录音。其他页面都是
+4 个卡片，归归类排”). The castle of
 brick and windows gave way to antique gold on midnight blue: a double rule with a scroll at each
 corner, cards of dark glass in a double rule, a beaded medallion with the function's sigil in gold,
-and the name baked in gold, and nothing else on a card. There are four pages, three or four cards
-on each, so that no name comes near a rule: 学习 (查词典, 对话翻译, 识图朗读), 说与听 (AI 聊天, 语音速记,
-朗读, 录音), 记录与设置 (生词本, 历史记录, 设置) and 音乐 (the four plays). A drag along the cards
+and the name baked in gold, and nothing else on a card. There are four pages, so that no name
+comes near a rule: three tall cards on the first, 常用 (查词典, AI 聊天, 录音), and four wide cards
+on each of the others, grouped by what they are for: 说与听 (对话翻译, 语音速记, 识图朗读, 朗读),
+记录与设置 (生词本, 听写, 历史记录, 设置) and 音乐 (the four plays). A drag along the cards
 turns the page, and so does a diamond of the pager at the foot; the name of the page stands at the
 left of the header. Every picture is drawn by `scripts/build_home_art.py` into `pen-ui/assets/home/`
 (`--check` says whether the PNGs are what it draws); `tools/ui_preview/render_pen.sh` draws a page

@@ -1196,3 +1196,33 @@ if any of it fails. `stage`, `backup`, `verify` and the refusals ran on 203 (`20
 - 问百科 and AI 聊天 share `pen-hub:main` and never start over (answer 4: the owner's word before it changes).
 - The gateway's 对话翻译 answered a reply once in sixteen, stateless as it is.
 - No frame of printed text from the real pen is in the repository.
+
+## 听写's card on the home, the home laid out again (2026-12-17 11:05 to 11:40): drawn by the pen's own Qt from RAM; nothing on flash
+
+**The owner's words.** About 11:00, to the question of 听写's entry (A, a row in the factory's 生词本 page, or
+B, a card on the home): “B”. Three layouts of a fifth page were drawn for a pick (`docs/design/home-dictation/`,
+by Qt 6 on the Mac). 11:23, instead of a pick: “我觉得可以是首页 3 个，查词典、AI 聊天、录音。其他页面都是
+4 个卡片，归归类排就可以了”.
+
+**What stands** (branch `poteto/dictation`): the home keeps four pages. 常用 holds three tall cards, 查词典,
+AI 聊天 and 录音 (96×124 at x 10, 112, 214); each other page four wide cards (148×58): 说与听 (对话翻译,
+语音速记, 识图朗读, 朗读), 记录与设置 (生词本, 听写, 历史记录, 设置) and 音乐 (the four plays, as they were).
+听写's card is at x 160, y 24 of 记录与设置, beside 生词本; a tap opens `DictationPage.qml`. **The grouping of
+the twelve is mine**, for the owner left it to me; the four pages are pinned in `tests/test_unified.py`
+(`test_the_home_opens_with_the_three_the_owner_named_and_groups_the_rest`), with the fifteen hit boxes, and
+the taps and drags of all four pages under Node. `scripts/build_home_art.py`: `--check` said “up to date”
+before the change (the committed pictures redraw byte for byte on the Mac); after it there are 62 pictures:
+three new for 听写 (a pencil over three ruled lines, the light `#8fe6ff`, the name in sixteen pixels), and the
+seven cards that changed between tall and wide redrawn in their new sizes, `title-0` as 常用. Batch `home-1`
+refilled by its `make.sh`: 66 files; its `check.sh` now refuses a pen without the four files of 听写's pages.
+
+**Drawn by the pen's own Qt from RAM** (`tools/ui_preview/render_pen.sh`, 11:33 to 11:34, no QML error, 73
+files pushed to `/tmp/ui-preview` and nothing under `/userdata` touched):
+`docs/evidence/2026-12-17T1133-pen-home-p1.png` to `-p4.png`, and `2026-12-17T1134-pen-home-p3-pressed.png`
+(a finger on 听写: its plate lights and a breath of gold rounds the medallion). `docs/images/home-pages.png`,
+the README's picture, is these four.
+
+**Not verified.** The owner's eye on the grouping. A tap by a finger on any page, 听写's card first of all.
+The home on the pen's flash: still the four pages of 2026-12-15; batch `home-1` is not applied. One reading
+of the render tool: it pushed the same 73 files at each of the five renders, so its “already staged” check
+did not spare them.

@@ -2,8 +2,9 @@
 # Written by make.sh from pen-unified/ and pen-ui/assets/: do not edit by hand.
 # The home alone, for a pen that carries other sessions' batches: a whole
 # unified-1 from this branch would put their pages back. The home has four
-# pages, three or four cards on each, and no card says more than its name
-# (the owner, 2026-12-15): the pictures of the home go with it, and the
+# pages, three cards on the first and four on each of the others (the owner,
+# 2026-12-15 and 2026-12-17), and no card says more than its name: the
+# pictures of the home go with it, and the
 # melody it plays when it first stands (pen-ui/assets/boot-chime.mp3).
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 HomeTile.qml | /userdata/vibewand/unified/HomeTile.qml | 644
@@ -13,6 +14,7 @@ home/frame.png | /userdata/vibewand/assets/home/frame.png | 644
 home/glow-capture.png | /userdata/vibewand/assets/home/glow-capture.png | 644
 home/glow-chat.png | /userdata/vibewand/assets/home/glow-chat.png | 644
 home/glow-dict.png | /userdata/vibewand/assets/home/glow-dict.png | 644
+home/glow-dictation.png | /userdata/vibewand/assets/home/glow-dictation.png | 644
 home/glow-history.png | /userdata/vibewand/assets/home/glow-history.png | 644
 home/glow-memo.png | /userdata/vibewand/assets/home/glow-memo.png | 644
 home/glow-octave.png | /userdata/vibewand/assets/home/glow-octave.png | 644
@@ -29,6 +31,7 @@ home/halo-54.png | /userdata/vibewand/assets/home/halo-54.png | 644
 home/label-capture.png | /userdata/vibewand/assets/home/label-capture.png | 644
 home/label-chat.png | /userdata/vibewand/assets/home/label-chat.png | 644
 home/label-dict.png | /userdata/vibewand/assets/home/label-dict.png | 644
+home/label-dictation.png | /userdata/vibewand/assets/home/label-dictation.png | 644
 home/label-history.png | /userdata/vibewand/assets/home/label-history.png | 644
 home/label-memo.png | /userdata/vibewand/assets/home/label-memo.png | 644
 home/label-octave.png | /userdata/vibewand/assets/home/label-octave.png | 644
@@ -52,6 +55,7 @@ home/plate-wide.png | /userdata/vibewand/assets/home/plate-wide.png | 644
 home/sig-capture.png | /userdata/vibewand/assets/home/sig-capture.png | 644
 home/sig-chat.png | /userdata/vibewand/assets/home/sig-chat.png | 644
 home/sig-dict.png | /userdata/vibewand/assets/home/sig-dict.png | 644
+home/sig-dictation.png | /userdata/vibewand/assets/home/sig-dictation.png | 644
 home/sig-history.png | /userdata/vibewand/assets/home/sig-history.png | 644
 home/sig-memo.png | /userdata/vibewand/assets/home/sig-memo.png | 644
 home/sig-octave.png | /userdata/vibewand/assets/home/sig-octave.png | 644

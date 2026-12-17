@@ -15,9 +15,8 @@ the pen.
   adb (read-only; five probe scripts lived in its RAM under `/tmp` and were
   removed), from the trunk, and from the factory QML carved into a scratch
   directory by `scripts/extract_official.py`.
-- **One thing waits for the owner's word**: where 听写 is opened (section 8).
-  The repository's rule is a tile on the home; my recommendation is a row in
-  the factory's 生词本 page, which is an exception the owner has to allow.
+- Where 听写 is opened was the owner's word (section 8): a card on the home,
+  beside 生词本, in a home laid out again as the owner asked on 2026-12-17.
 
 Where each of the owner's answers is written:
 
@@ -643,25 +642,43 @@ it calls `dict-resume`, and a session in its reading comes back **paused**, with
 
 The repository's rule (`AGENTS.md`, Product rules) is that a new function
 enters the home as a tile the size of the others, and that the home gets a
-page where the grid is full. The home is full (fourteen cards) and the music
-design uses all four pages. Two ways:
+page where the grid is full. Two ways were put to the owner: **A**, a row 听写
+in the factory's 生词本 page (an exception to the rule, and my recommendation),
+and **B**, a tile on the home, which needed a fifth page. The owner answered
+“B” on 2026-12-17, and three layouts of a fifth page were drawn for a pick
+(`docs/design/home-dictation/`: 听写 alone on the last page, alone as the
+second page, or beside 生词本 on a second page named 生词). Then the owner laid
+out the whole home again: “我觉得可以是首页 3 个，查词典、AI 聊天、录音。其他
+页面都是 4 个卡片，归归类排就可以了”.
 
-- **A. A row 听写 in the factory's 生词本 page**, as 设置 got its 音色 cell by
-  the owner's own word: an exception to the rule. Nothing on the home changes.
-- **B. A tile on the home**, which needs a fifth page (or a card moved off the
-  home). The child's road is one tap shorter, and the rule holds.
+So the home stays at four pages, and no page is opened. The first page, named
+常用, holds three tall cards: 查词典, AI 聊天 and 录音. Every other page holds
+four wide cards (148 by 58), grouped by what they are for:
 
-My recommendation is A: the function belongs to 生词本, and the home stays as
-the owner approved it. **Nothing of section 8 is built until the owner picks.**
+| page | cards |
+| --- | --- |
+| 常用 | 查词典, AI 聊天, 录音 (tall, 96 by 124) |
+| 说与听 | 对话翻译, 语音速记, 识图朗读, 朗读 |
+| 记录与设置 | 生词本, **听写**, 历史记录, 设置 |
+| 音乐 | 调音器, 音乐工具箱, 变声魔法, 城市电台 |
 
-If A: `DictationRow.qml`, beside `SettingsVoiceRow` in `CastleRoot.qml`. It
-watches the factory page stack for a page whose `isNewWordsBookPage` is true,
-and once for each such page object finds its `Column` (the child that is a
-positioner with `SimpleRow` children whose titles are the factory's), makes one
-`SimpleRow` of the factory's own component as its last child, with 听写 for its
-title and `onClicked` pushing `DictationPage.qml`, and adds 52 (48 and the
-spacing) to `flickable.contentHeight`. Whether the row can be put third by
-`stackBefore` is measured on the pen; until then it is the last.
+听写 stands beside 生词本, the book it dictates from: two drags from the home
+(or one tap on the pager's third diamond) and a tap. Its card is
+`["dictation", "听写", 2, 160, 24, 148, 58, "dictation", "page",
+"DictationPage.qml"]` in `CastleHome.qml`; the tap opens `DictationPage.qml`
+on the stock page stack like every other card of ours. Its art is drawn by
+`scripts/build_home_art.py`: a pencil over three ruled lines with a star, the
+light `#8fe6ff`, the name in sixteen pixels like every wide card. The grouping
+is mine, for the owner left it to me (“归归类排就可以了”); the pages are pinned
+in `tests/test_unified.py`, so a regrouping is one edit of the table and of
+that test. AI 聊天 and 录音 are tall cards now and are drawn in the tall sizes;
+对话翻译, 识图朗读, 生词本, 历史记录 and 设置 in the wide ones.
+
+The unmerged `poteto/music-library` branch reshapes the home too (its pick E of
+2026-12-16: 我的音乐 takes a wide slot on 说与听 and 记录与设置 becomes four
+wide cards). At the merge the owner's word of 2026-12-17 is the later one, and
+我的音乐 needs a place of its own: a seventeenth card makes five on a page,
+which the rule does not allow, so the music session and the owner decide.
 
 ## 9. Keeping the pen and the hub in step
 
@@ -706,8 +723,8 @@ the page:
   the write and compared with the trunk (another session's change on the pen is
   merged into the file that goes on, never replaced):
   - `pen-unified/pen_cmd.sh`: `dict-*) exec "$UNIFIED/dict_once.sh" "$verb" ;;`
-  - `pen-unified/CastleRoot.qml`: `DictationRow { … }` beside `SettingsVoiceRow`
-    (only if the owner picks A)
+  - `pen-unified/CastleHome.qml`: the card `dictation` and the pages laid out
+    again (section 8); batch `home-1` carries the home and its pictures
   - `pen-scripts/housekeeping.sh`: one line beside the one that starts
     `sync_lookups.sh`:
     `[ -x "$VW_DIR/unified/dict_once.sh" ] && "$VW_DIR/unified/dict_once.sh" dict-sync >/dev/null 2>&1 &`
@@ -736,7 +753,7 @@ the page:
   two pages, the longest word and meaning, in the test that holds the others.
 - The batch `pen-batches/dictation-1/`: a `manifest` in the form
   `pen_batch.sh` reads (`local | remote | mode`), naming the helper, the two
-  pages, the row (if A) and the three shared files; its `make.sh` reads the
+  pages, the button, the hand-over file and the shared dispatcher; its `make.sh` reads the
   three shared files from the trunk, and refuses when the pen's copy of one of
   them is not the trunk's. `tools/pen_batch.sh plan|check|apply` as for every
   batch: checked in RAM first; the backup is `pen-hub-bak/dictation-1/` on the
@@ -750,7 +767,7 @@ the page:
   the page was left; the sound stopped by a scan's pronunciation and by the
   next word; a mark taken back before the publish and right in the backend; a
   round made away from home in the backend within a minute of coming home; the
-  row among its neighbours, tapped by a finger; every page tapped by a finger.
+  card among its neighbours on 记录与设置, tapped by a finger; every page tapped by a finger.
 
 ## 11. Build order
 
@@ -758,7 +775,7 @@ the page:
 2. `dict_once.sh` with `tests/test_dict_once.py`.
 3. The probes of section 12 on the real pen, in RAM.
 4. The two pages and the lines in the shared files, a picture of every page
-   from the pen's own Qt; the row once the owner has picked (section 8).
+   from the pen's own Qt; the home's card (section 8).
 5. The batch, the docs, the brief's section 11, and the pen.
 
 ## 12. What only the real pen can tell
@@ -773,9 +790,10 @@ the page:
    takes to start; that a plan that says nothing is given up in three seconds
    and the pen's own voice follows; that the next word's reading cuts the one
    before; the owner's ears for the voices, the volume above zero.
-3. **The row** (if A): that a `SimpleRow` can be made a child of the column,
-   where `stackBefore` puts it, that the page scrolls to it and that its
-   neighbours still take their taps: in RAM, a picture, then a finger.
+3. **The card** (section 8): that a finger's tap on 听写, a wide card of 记录与设置
+   laid out again, opens `DictationPage.qml` on the stock page stack and that its
+   neighbours still take their taps; the four pages as drawn by the pen's own Qt,
+   then a finger.
 4. **The dictionary with a thousand asked words**: the scan took a second for
    five hundred (22:35); a whole first sync's worth is to be timed, the stock
    app running.

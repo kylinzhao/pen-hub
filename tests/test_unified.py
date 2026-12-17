@@ -227,11 +227,13 @@ def cards_of(text: str) -> list:
 
 def test_the_home_has_four_pages_with_room_round_every_card():
     """“这版本可以，但是很多文字截断了，允许排列宽松点，不一定一个界面一大堆按钮”
-    (the owner, 2026-12-15): four pages, three or four cards on each. Every card is
-    at least 95 by 44, inside the screen and clear of the frame's corner scrolls,
-    and over no other card of its page."""
+    (the owner, 2026-12-15), and “首页 3 个，查词典、AI 聊天、录音。其他页面都是
+    4 个卡片，归归类排就可以了” (2026-12-17): four pages, three cards on the
+    first and four on each of the others. Every card is at least 95 by 44, inside
+    the screen and clear of the frame's corner scrolls, and over no other card of
+    its page."""
     cards = cards_of(home_tables())
-    assert len(cards) == 14
+    assert len(cards) == 15
     by_page: dict = {}
     for key, name, page, x, y, w, h, *_ in cards:
         page, x, y, w, h = (int(value) for value in (page, x, y, w, h))
@@ -242,7 +244,7 @@ def test_the_home_has_four_pages_with_room_round_every_card():
         assert name, key
         by_page.setdefault(page, []).append((x, y, w, h))
     assert sorted(by_page) == [0, 1, 2, 3]
-    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 4, 3, 4]
+    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 4, 4, 4]
     for boxes in by_page.values():
         for a in boxes:
             for b in boxes:
@@ -294,14 +296,14 @@ function same(got, want, what) {
     if (JSON.stringify(got) !== JSON.stringify(want))
         throw new Error(what + ": " + JSON.stringify(got) + " is not " + JSON.stringify(want))
 }
-// 学习: three tall cards, a finger put in the middle of each.
+// 常用: three tall cards, a finger put in the middle of each.
 home.press(56, 60); home.release(56, 60)
 same(opened, ["page_dictionary_main"], "a tap on 查词典")
 same(chime.stops, 1, "opening a card silences the melody")
 home.press(160, 60); home.release(160, 60)
-same(opened.slice(1), ["TranslatePage.qml"], "a tap on 对话翻译, our own page")
+same(opened.slice(1), ["ChatPage.qml"], "a tap on AI 聊天, our own page")
 home.press(264, 60); home.release(264, 60)
-same(opened.slice(2), ["CapturePage.qml"], "a tap on 识图朗读")
+same(opened.slice(2), ["RecorderPage.qml"], "a tap on 录音")
 // Between two cards, above them and in the corner of the frame there is nothing.
 same([home.tileAt(108, 60), home.tileAt(56, 20), home.tileAt(2, 2)], ["", "", ""], "the gaps")
 home.press(108, 60); home.release(108, 60)
@@ -309,7 +311,7 @@ same([opened.length, chime.stops], [3, 3],
     "a tap on nothing opens nothing and stops nothing")
 // A finger that moves less than 12 pixels is still a tap; one that moves more is a drag.
 home.press(160, 60); home.move(166, 60)
-same([home.dragging, home.lit], [false, "translate"], "6 pixels along: still a tap on 对话翻译")
+same([home.dragging, home.lit], [false, "chat"], "6 pixels along: still a tap on AI 聊天")
 home.move(140, 60)
 same([home.dragging, home.dragX, home.lit], [true, -20, ""],
     "20 pixels along: a drag, and no card lit")
@@ -321,23 +323,25 @@ home.press(80, 50); home.move(50, 50); home.release(52, 50)
 same(home.page, 1, "28 pixels back does not turn")
 // 说与听: four wide cards.
 home.press(80, 50); home.release(80, 50)
-same(opened.slice(3), ["ChatPage.qml"], "a tap on AI 聊天")
+same(opened.slice(3), ["TranslatePage.qml"], "a tap on 对话翻译")
 home.press(240, 50); home.release(240, 50)
 same(opened.slice(4), ["MemoPage.qml"], "a tap on 语音速记")
 home.press(80, 116); home.release(80, 116)
-same(opened.slice(5), ["ReadaloudPage.qml"], "a tap on 朗读")
+same(opened.slice(5), ["CapturePage.qml"], "a tap on 识图朗读")
 home.press(240, 116); home.release(240, 116)
-same(opened.slice(6), ["RecorderPage.qml"], "a tap on 录音")
+same(opened.slice(6), ["ReadaloudPage.qml"], "a tap on 朗读")
 same([home.tileAt(158, 50), home.tileAt(80, 86)], ["", ""], "the gaps between four cards")
-// A drag turns to 记录与设置.
+// A drag turns to 记录与设置: the book of new words beside its 听写.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
 same(home.page, 2, "a drag of 50 pixels turns")
-home.press(56, 60); home.release(56, 60)
+home.press(80, 50); home.release(80, 50)
 same(opened.slice(7), ["page_new_words_book"], "a tap on 生词本")
-home.press(160, 60); home.release(160, 60)
-same(opened.slice(8), ["page_history"], "a tap on 历史记录")
-home.press(264, 60); home.release(264, 60)
-same(opened.slice(9), ["page_sys_settings"], "a tap on 设置")
+home.press(240, 50); home.release(240, 50)
+same(opened.slice(8), ["DictationPage.qml"], "a tap on 听写, our own page")
+home.press(80, 116); home.release(80, 116)
+same(opened.slice(9), ["page_history"], "a tap on 历史记录")
+home.press(240, 116); home.release(240, 116)
+same(opened.slice(10), ["page_sys_settings"], "a tap on 设置")
 // On to 音乐: one card for each play.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
 same(home.page, 3, "the fourth page")
@@ -345,7 +349,7 @@ home.press(80, 50); home.release(80, 50)
 home.press(240, 50); home.release(240, 50)
 home.press(80, 116); home.release(80, 116)
 home.press(240, 116); home.release(240, 116)
-same(opened.slice(10), ["TunerPage.qml", "OctaveHome.qml", "VoiceFxPage.qml", "RadioPage.qml"],
+same(opened.slice(11), ["TunerPage.qml", "OctaveHome.qml", "VoiceFxPage.qml", "RadioPage.qml"],
     "the four plays")
 // Past the last page a drag meets resistance: a third of its way.
 home.press(200, 100); home.move(140, 100)
@@ -427,19 +431,25 @@ def test_the_root_is_the_stock_main_with_the_castle_first():
         assert kept in root, kept
 
 
-def test_the_nine_functions_of_the_brief_come_first_in_order():
+def test_the_home_opens_with_the_three_the_owner_named_and_groups_the_rest():
+    """“首页 3 个，查词典、AI 聊天、录音。其他页面都是 4 个卡片，归归类排就可以了”
+    (the owner, 2026-12-17): the first page is those three, in that order; every
+    other page holds four, each page's cards of one kind, and the nine functions
+    of the brief are all still on the home."""
     home = read("CastleHome.qml")
-    # The pages group the cards by what they are for, so the recorder stands between
-    # 朗读 and 生词本; among themselves the nine keep the brief's order.
-    names = [name for _, name, *_ in cards_of(home_tables())]
-    assert [name for name in names if name in TILES] == TILES
-    assert [name for name in names if name not in TILES] == [
-        "录音",
-        "调音器",
-        "音乐工具箱",
-        "变声魔法",
-        "城市电台",
-    ]
+    pages: dict = {}
+    for _, name, page, *_ in cards_of(home_tables()):
+        pages.setdefault(int(page), []).append(name)
+    assert pages == {
+        0: ["查词典", "AI 聊天", "录音"],
+        1: ["对话翻译", "语音速记", "识图朗读", "朗读"],
+        2: ["生词本", "听写", "历史记录", "设置"],
+        3: ["调音器", "音乐工具箱", "变声魔法", "城市电台"],
+    }
+    assert set(TILES) <= {name for names in pages.values() for name in names}
+    # 常用, 说与听, 记录与设置, 音乐: the name of each page is what its cards are.
+    art = (ROOT / "scripts" / "build_home_art.py").read_text(encoding="utf-8")
+    assert 'TITLES = ("常用", "说与听", "记录与设置", "音乐")' in art
     assert "property bool slidePopEnabled: false" in home
     assert "Timer" not in home, "nothing runs on its own at rest"
 
@@ -451,6 +461,7 @@ def test_each_card_opens_the_stock_page_or_our_own_page():
     }
     assert actions["dict"] == ("stock", "PenSettings.page_dictionary_main")
     assert actions["translate"] == ("page", '"TranslatePage.qml"')
+    assert actions["dictation"] == ("page", '"DictationPage.qml"')
     assert actions["words"] == ("stock", "PenSettings.page_new_words_book")
     assert actions["history"] == ("stock", "PenSettings.page_history")
     assert actions["settings"] == ("stock", "PenSettings.page_sys_settings")
