@@ -22,17 +22,23 @@ grep -q "z: 1" "$b/CastleHome.qml" && echo "the pager is lifted above the area o
 for p in HomeTile.qml SpellLook.js; do
   [ -s "/userdata/vibewand/unified/$p" ] || { echo "MISSING on flash: /userdata/vibewand/unified/$p, a part of the home (apply home-1 first)"; exit 1; }
 done
-for f in sig-dictation.png label-dictation.png glow-dictation.png title-0.png sig-words.png label-history.png glow-settings.png \
-         frame.png light.png med-46.png med-36.png plate-tall.png plate-wide.png boot-chime.mp3; do
+staged=0
+for f in sig-dictation.png label-dictation.png glow-dictation.png title-0.png \
+         sig-words.png label-words.png glow-words.png sig-history.png label-history.png glow-history.png \
+         sig-settings.png label-settings.png glow-settings.png; do
   [ -s "$b/$f" ] || { echo "MISSING in the batch: $f, a picture of the home"; exit 1; }
+  staged=$((staged + 1))
 done
 missing=0
-for f in frame.png light.png med-46.png med-36-lit.png plate-tall.png plate-wide-lit.png halo-44.png halo-54.png sig-wifi.png \
-         sig-dict.png sig-chat.png sig-record.png sig-translate.png sig-memo.png sig-capture.png sig-tuner.png title-1.png title-2.png title-3.png; do
+for f in frame.png light.png med-46.png med-36.png med-46-lit.png med-36-lit.png plate-tall.png plate-wide.png \
+         plate-tall-lit.png plate-wide-lit.png halo-44.png halo-54.png sig-wifi.png \
+         sig-dict.png sig-chat.png sig-record.png sig-translate.png sig-memo.png sig-capture.png sig-tuner.png sig-octave.png \
+         sig-voicefx.png sig-radio.png title-1.png title-2.png title-3.png; do
   [ -s "/userdata/vibewand/assets/home/$f" ] || { echo "MISSING on flash: /userdata/vibewand/assets/home/$f, a picture of the home"; missing=1; }
 done
 [ "$missing" = 0 ] || exit 1
-echo "the home's other pictures are on flash; $(ls "$b" | grep -c '\.png$') pictures are staged"
+[ -s /userdata/vibewand/assets/boot-chime.mp3 ] || { echo "MISSING on flash: /userdata/vibewand/assets/boot-chime.mp3, the melody"; exit 1; }
+echo "the home's other pictures and its melody are on flash; $staged pictures are staged"
 p=$(mktemp -d /tmp/dict-check.XXXXXX)
 answer=$(DICT_DIR="$p/dictation" WORK="$p/work" "$b/dict_once.sh" dict-sources 2>"$p/err"); rc=$?
 err=$(head -3 "$p/err" 2>/dev/null)

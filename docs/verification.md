@@ -1312,3 +1312,45 @@ three of 听写 are missing, and nine differ (生词本, 历史记录 and 设置
 and the first page's name). **The dispatcher that goes on the pen is built for it: the trunk's merged
 dispatcher with the music library's lines and without the dead 朗读 ones (`68810245…`)**: the trunk's
 alone would take the music feature's verbs off the pen.
+
+## 听写 and the home laid out again, ON THE PEN'S FLASH (2026-12-17 19:25): batch `dictation-1`, the app restarted through its wrapper
+
+**The owner's word, about 18:50: “可以，合主干，合完了推笔”.** The trunk took the branch
+(fast-forward to `e5fd343`, pushed to `kylinzhao/pen-hub` after the secret scan), then the batch.
+
+**Looked at the pen first (19:24).** No other adb client; the newest backup `drop-readaloud-1` (11:53),
+nobody had written since; staged in RAM by other sessions: `drop-readaloud-1`, `hotspot-1`. The wrapper
+(pid 882) in state `S`, the app its child.
+
+**The dispatcher that went on is the one built for the pen, `68810245…`:** the trunk's merged
+dispatcher, with the music library's lines (its batch `music-2` is on the pen, its branch not in the
+trunk) and without the dead `readaloud-*` ones. The trunk's own copy would have taken the music
+feature's verbs off the pen. In the batch directory it stood for the write only; the committed copy is
+the trunk's.
+
+**`tools/pen_batch.sh check dictation-1 && apply dictation-1` over USB, 19:25:50: 21 files verified on
+the pen** (`docs/evidence/2026-12-17T1925-dictation-1-apply.txt`): the helper, its two pages, their
+button, the hand-over file, the dispatcher, housekeeping with its tick, the home and the fourteen
+pictures. The pre-flight's first two runs stopped on its own lists (it asked for pictures that are on
+flash, not in the batch) and wrote nothing. Backups: 13 files under `/userdata/vibewand/pen-hub-bak/
+dictation-1` and in `pen-backups/dictation-1` on the Mac. **Rollback: `tools/pen_batch.sh rollback
+dictation-1`** (the home of `drop-readaloud-1`, the dispatcher of `music-2`, the old housekeeping and the
+ten pictures back; the helper, the pages and the three pictures of 听写 away).
+
+**Restarted through the wrapper, 19:26** (`tools/pen_restart.sh`: 8 s, “qml problems: 0”, panel
+`bl_power=0 dpms=On enabled vop ACTIVE`).
+
+**Through the pen's own hook, curl on the pen** (`docs/evidence/2026-12-17T1928-dictation-on-the-pen.txt`):
+`dict-sources`, `dict-state` and `dict-sync` answer; `dict-prefs` keeps what it is given;
+`dict-open` of the 生词本 answers `no_words`, for the pen's own lookups are seven failed scans
+(`ove`, `wenocont天`, `J4`, `Tbarley`, `xiaomi`, `GHe`, `2`) and not one word; an unknown verb answers
+`unknown_verb`; the music library's `lib-list` still answers. **The tick works:** housekeeping started the
+sync at 19:26:40 and again at 19:27:38, and each said `away` (the pen is on Wi-Fi `test1`, the hub at home
+out of reach). The stock log since the restart has nothing of ours.
+
+**Not verified, and it needs a person at the pen.** A finger on the 听写 card and on the pages; the
+pages drawn in the app; a word heard (English through `ttsManager`, Chinese through the plan or the pen's
+own voice); the screen kept lit through a round; the home's four pages under a finger. **No round can
+open on the pen until a real English word is scanned** (or a word book comes from the hub: 203 still runs
+the old release, without the 词书 pages). The volumes: read `Volume=` in `dictpen-Cf.ini` and
+`amixer sget MasterP` before blaming a sound path.

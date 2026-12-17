@@ -1,0 +1,42 @@
+# Read on the pen after batch dictation-1 (applied 19:25:50) and the restart through its wrapper (19:26), 2026-12-17 19:28
+# sha256, first 16, of what the batch wrote; then the answers of the hook 127.0.0.1:18791, curl from the pen itself.
+# mode zh and gap 15 here are what the check before had set through dict-prefs; set back to en and 10 at 19:29.
+
+19e83ed105e41490  unified/dict_once.sh
+68810245e768ba08  unified/pen_cmd.sh
+c7aaee26aaa1c291  unified/CastleHome.qml
+251ac7ab12388119  unified/DictationPage.qml
+b5f373cde20535db  unified/DictationRunPage.qml
+1b0dfe752224594a  unified/DictButton.qml
+4fa63a4db94f0a72  unified/Dictation.js
+a35291608dd79f3b  housekeeping.sh
+bb48e2cad9d0fe98  assets/home/sig-dictation.png
+c57f782e6de8902a  assets/home/label-dictation.png
+524e951fac0ca749  assets/home/glow-dictation.png
+149dc2a8ca43c889  assets/home/title-0.png
+ac53998c546662bf  assets/home/sig-words.png
+3be882cfd39d33bd  assets/home/sig-history.png
+881c760bc45f8ecb  assets/home/sig-settings.png
+backups on the pen: 13 files under /userdata/vibewand/pen-hub-bak/dictation-1
+cache files under unified after the restart: 5 (the app's own, made anew: CastleHome.qmlc, CastleRoot.qmlc, HomeTile.qmlc, SettingsVoiceRow.qmlc, SpellLook.jsc)
+19:28:14
+POST /dict-sources
+{"ok":true,"mode":"zh","gap":15,"sync":"away","running":false,"words":{"today":0,"3d":0,"7d":0,"r50":0,"r100":0,"all":0},"wrong":0,"books":[],"frame":null}
+
+POST /dict-state
+{"ok":true,"sync":"away","at":"2026-12-17T19:27:38","last":"","step":1,"sent":0,"words":0,"books":0,"bad":0,"running":false,"frame":null}
+
+POST /dict-sync
+{"ok":true,"frame":null}
+
+POST /dict-open {source:words, scope:today, mode:en, gap:10}
+{"ok":false,"error":"no_words","frame":null}
+
+POST /dict-nothing
+{"ok":false,"error":"unknown_verb","frame":null}
+
+POST /lib-list (the music library, another session: still answered)
+{"ok":true,"count":0,"free":498195,"total_bytes":0,"mode":"list","tracks":[]}
+
+the sync the tick started: {"sync":"away","at":"2026-12-17T19:27:38","last":"","step":1,"sent":0,"words":0,"books":0,"bad":0}
+the words the pen has: ove wenocont天 J4 Tbarley xiaomi GHe 2 ove wenocont天 J4 Tbarley xiaomi GHe 2 ove wenocont天 J4 Tbarley xiaomi GHe 2 
