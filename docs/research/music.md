@@ -350,31 +350,22 @@ hook answered. **There is no `lib-commit`**: the draft's second name for
   unfiles a recording, was not taken: it would write the rules twice and
   need the ID3 parse, UTF-16 to UTF-8 included, in C with no `iconv` to lean
   on.
-## 6. Where the card goes: the owner's pick, E
+## 6. Where the card goes: as built
 
 The owner's word (2026-12-16, about 18:00): "开第五页，但是音乐播放放到第二页
-最后一个，其他的顺排." The rule of 2026-12-15 (three or four cards a page, none
-shrunk, 44 pixels for a finger) lets a page hold three tall cards (96×124) or
-four wide ones (148×58, two rows of two). Five fit no page, so "last on the
-second page" beside the four cards there could not be drawn as said. Four
-readings that could be drawn were put to the owner one by one, and at about
-19:00 the owner picked **E**:
+最后一个，其他的顺排." Five cards fit no page under the rule of 2026-12-15, so four
+readings that could be drawn were put to the owner one at a time, and **E** was
+taken: the player the fourth card of 说与听, 录音 to move on.
 
-- **E. The player is the fourth card of 说与听, and 录音 moves on.** Four pages,
-  3/4/4/4. 说与听: AI 聊天, 语音速记, 朗读, 我的音乐 (wide cards, two rows of two,
-  the geometry the page has now; 我的音乐 takes 录音's place at x 160, y 88).
-  记录与设置: 录音, 生词本, 历史记录, 设置 (wide cards, two rows of two, where it
-  had three tall ones). 学习 and 音乐 as they are. No page is opened, so the
-  word's "第五页" is not met; every page's name still fits what is on it.
-- D (everything after the player shifts one place, five pages of three), A
-  (a fifth page with the player alone) and B (five cards on 说与听, which needs
-  the 44-pixel line lifted) were not taken. An earlier copy of this section
-  offered a fifth page holding the four plays and the player; that is five
-  cards on a page and was withdrawn before it was put.
-
-The home has fourteen cards after this as before: the player takes a place
-and 录音 takes another. `tests/test_unified.py`'s `[3, 4, 3, 4]` becomes
-`[3, 4, 4, 4]`; its count of fourteen and `pageCount: 4` stay.
+The home changed under it twice before the card was drawn: 朗读 left (2026-12-17
+morning, 说与听 three tall cards), then 听写 came and the home was laid out again
+on the owner's word “首页 3 个，查词典、AI 聊天、录音。其他页面都是 4 个卡片” (常用 =
+查词典, AI 聊天, 录音; 记录与设置 = 生词本, 听写, 历史记录, 设置). With 录音 on 常用
+and 记录与设置 full, "录音 moves on" had no page to move to; and 说与听 at three
+tall cards had room for a fourth only by becoming four wide ones. **So as built
+(batch `music-3`, 2026-12-17 22:07): 说与听 is four wide cards, 对话翻译, 语音速记，
+识图朗读 and 我的音乐, the music last** — the owner's "最后一个" kept, nothing moved,
+and "其他页面都是 4 个卡片" met. Fifteen cards, [3, 4, 4, 4].
 
 ## 7. What the pages show
 

@@ -1050,6 +1050,48 @@ the hook runs `pen_cmd.sh` afresh for every request and the share server is star
 the pen: `curl` on the pen stood for the phone), a song heard on the speaker (the volume), and the
 pen's own pages (step 3: `LibraryPage.qml`, `TrackListPage.qml`, the home's card).
 
+## 我的音乐's pages on the pen's flash (2026-12-17 22:07): the card, the player and 歌单
+
+Batch `music-3` (eight files) applied at 22:07:27 from `poteto/music-library` (`551b4cf`, the trunk
+merged in at `e3517d1`): `CastleHome.qml` and `PenKit.js` replaced, `LibraryPage.qml` and
+`TrackListPage.qml` new, and four pictures under `/userdata/vibewand/assets/home/` (`sig-library`,
+`glow-library`, `label-library` new; `sig-history` redrawn). The three replaced files were, before
+the write, the same bytes on the pen and on the trunk (`c7aaee26…`, `79cbc7dd…`, `3be882cf…`,
+read at 22:05), so nothing of another session's was overwritten. Backups of the three are in
+`/userdata/vibewand/pen-hub-bak/music-3/` and `pen-backups/music-3/`; rollback is
+`tools/pen_batch.sh rollback music-3`, then `tools/pen_restart.sh`.
+
+**The card.** 说与听 is four wide cards again: 对话翻译, 语音速记, 识图朗读, 我的音乐, the music
+last. This is the owner's “音乐播放放到第二页最后一个” (2026-12-16) on the home as it stood
+after 听写 came and 朗读 left, and it meets “其他页面都是 4 个卡片” (2026-12-17). The earlier
+reading of that word (the music third and 录音 moved to 记录与设置) no longer applied: 录音 is on
+常用 and 记录与设置 holds four.
+
+- 21:58, the pen's own Qt 5.9.4 drew the 说与听 page, the player and the list from RAM
+  (`tools/ui_preview/render_pen.sh`, which now takes a page's name): the card with the lyre in
+  amber, the player with its marks drawn (no glyph of the font), the list reading the real hook
+  and saying 笔里还没有歌. The pictures are in `docs/evidence/` as `2026-12-17T2158-pen-*.png`.
+- 22:06, the pre-flight in the pen's RAM (`pen_batch.sh check music-3`): every page of the stock
+  stack, the two under it with a way back, the home naming the card and opening the player, the
+  player opening the list and reading the state, `PenKit` with its `onerror`, four PNGs under the
+  limit.
+- 22:07, applied: eight sha256 read back as sent; the `.qmlc` caches cleared.
+- 22:07, `tools/pen_restart.sh`: restarted through the wrapper in 8 s, the hook `{"ok":true}`, the
+  home loaded from `CastleRoot.qml`, **0 QML problems**, the panel on (`bl_power=0`, `dpms On`,
+  `vop=ACTIVE`).
+- 22:09, through the live hook after the restart: `lib-add` files a song into the library on
+  `/mnt/sdcard` (`{"ok":true,"id":"m20261217T220922",…}`), `lib-list` shows it,
+  `GET /state/player-state` answers, `lib-delete` removes it. The app ran on (pid 4629, state S).
+
+**Not done by a person:** a tap on the card (the pages inside the app are known by the hook's
+answers and the pen's own draws from RAM, not by a frame of them in the app: there is no
+screenshot on the pen), a song heard on the speaker (the volume), a upload from a phone.
+
+**A finding, not this feature's:** `lame --tt "小星星"` on the pen writes a `TIT2` frame of three
+bytes, the encoding byte and a BOM and no text, so a song made that way is filed under its file's
+name. The helper reads that empty title and falls back, as it should. An MP3 from a phone carries
+its own tag and is not touched by this.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x
