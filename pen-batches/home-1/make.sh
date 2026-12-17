@@ -30,8 +30,9 @@ line() { echo "$1 | $2 | $3"; }
     echo "# Written by make.sh from pen-unified/ and pen-ui/assets/: do not edit by hand."
     echo "# The home alone, for a pen that carries other sessions' batches: a whole"
     echo "# unified-1 from this branch would put their pages back. The home has four"
-    echo "# pages, three or four cards on each, and no card says more than its name"
-    echo "# (the owner, 2026-12-15): the pictures of the home go with it, and the"
+    echo "# pages, three cards on the first and four on each of the others (the owner,"
+    echo "# 2026-12-15 and 2026-12-17), and no card says more than its name: the"
+    echo "# pictures of the home go with it, and the"
     echo "# melody it plays when it first stands (pen-ui/assets/boot-chime.mp3)."
     for f in CastleHome.qml HomeTile.qml SpellLook.js; do
         line "$f" "$U/$f" 644

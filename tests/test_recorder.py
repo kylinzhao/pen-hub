@@ -612,7 +612,7 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
     }
     later = {
         line.split("|")[0].strip()
-        for batch_name in ("memos-1", "share-qr-1")
+        for batch_name in ("memos-1", "share-qr-1", "dictation-1")
         for line in (batches / batch_name / "manifest").read_text().splitlines()
         if line and not line.startswith("#")
     }

@@ -1252,3 +1252,143 @@ if any of it fails. `stage`, `backup`, `verify` and the refusals ran on 203 (`20
 - 问百科 and AI 聊天 share `pen-hub:main` and never start over (answer 4: the owner's word before it changes).
 - The gateway's 对话翻译 answered a reply once in sixteen, stateless as it is.
 - No frame of printed text from the real pen is in the repository.
+
+## 听写's card on the home, the home laid out again (2026-12-17 11:05 to 11:40): drawn by the pen's own Qt from RAM; nothing on flash
+
+**The owner's words.** About 11:00, to the question of 听写's entry (A, a row in the factory's 生词本 page, or
+B, a card on the home): “B”. Three layouts of a fifth page were drawn for a pick (`docs/design/home-dictation/`,
+by Qt 6 on the Mac). 11:23, instead of a pick: “我觉得可以是首页 3 个，查词典、AI 聊天、录音。其他页面都是
+4 个卡片，归归类排就可以了”.
+
+**What stands** (branch `poteto/dictation`): the home keeps four pages. 常用 holds three tall cards, 查词典,
+AI 聊天 and 录音 (96×124 at x 10, 112, 214); each other page four wide cards (148×58): 说与听 (对话翻译,
+语音速记, 识图朗读, 朗读), 记录与设置 (生词本, 听写, 历史记录, 设置) and 音乐 (the four plays, as they were).
+听写's card is at x 160, y 24 of 记录与设置, beside 生词本; a tap opens `DictationPage.qml`. **The grouping of
+the twelve is mine**, for the owner left it to me; the four pages are pinned in `tests/test_unified.py`
+(`test_the_home_opens_with_the_three_the_owner_named_and_groups_the_rest`), with the fifteen hit boxes, and
+the taps and drags of all four pages under Node. `scripts/build_home_art.py`: `--check` said “up to date”
+before the change (the committed pictures redraw byte for byte on the Mac); after it there are 62 pictures:
+three new for 听写 (a pencil over three ruled lines, the light `#8fe6ff`, the name in sixteen pixels), and the
+seven cards that changed between tall and wide redrawn in their new sizes, `title-0` as 常用. Batch `home-1`
+refilled by its `make.sh`: 66 files; its `check.sh` now refuses a pen without the four files of 听写's pages.
+
+**Drawn by the pen's own Qt from RAM** (`tools/ui_preview/render_pen.sh`, 11:33 to 11:34, no QML error, 73
+files pushed to `/tmp/ui-preview` and nothing under `/userdata` touched):
+`docs/evidence/2026-12-17T1133-pen-home-p1.png` to `-p4.png`, and `2026-12-17T1134-pen-home-p3-pressed.png`
+(a finger on 听写: its plate lights and a breath of gold rounds the medallion). `docs/images/home-pages.png`,
+the README's picture, is these four.
+
+**Not verified.** The owner's eye on the grouping. A tap by a finger on any page, 听写's card first of all.
+The home on the pen's flash: still the four pages of 2026-12-15; batch `home-1` is not applied. One reading
+of the render tool: it pushed the same 73 files at each of the five renders, so its “already staged” check
+did not spare them.
+
+## 听写's batch, checked in the pen's RAM (2026-12-17 11:52 to 12:05): `dictation-1` passes, `home-1` waits for it; nothing on flash
+
+**The whole suite: 1423 passed, 1 skipped** (`uv run --offline pytest -q`, 10 min 25 s), the batch test among them.
+
+**Batch `pen-batches/dictation-1/`**, seven files by its `make.sh`: `dict_once.sh`, `DictationPage.qml`,
+`DictationRunPage.qml`, `DictButton.qml`, `Dictation.js`, and two files shared with other sessions,
+`pen_cmd.sh` (the trunk's with the `dict-*` line) and `housekeeping.sh` (the trunk's with the line that
+starts `dict-sync` once a minute, RD6). `unified-1`, `music-1` and `recorder-1` are refilled by their
+makers; `music-1` and `recorder-1` leave 听写's five files to this batch, and `recorder-1` keeps the
+dispatcher of before 听写.
+
+**The tool carries a big file over USB now.** `dict_once.sh` is 60,410 bytes, over the 49,152 that one
+adb push carries (everything shipped before was under 44.9 KB), and the pen was on Wi-Fi `test1`
+(192.168.118.137) while this Mac was on another network, so Wi-Fi was no road. `tools/pen_batch.sh` takes
+a file over the limit in pieces of 40 KB, in the order `split` names them, joins them on the pen, and
+checks the sha256 of the whole as every file's. A backup pulled from the pen must still be under the limit.
+
+**Pre-flight in the pen's RAM, 11:59:** `TRANSPORT=usb tools/pen_batch.sh check dictation-1` passed
+(`docs/evidence/2026-12-17T1159-dictation-1-check-in-ram.txt`): the three shell files parse under the pen's
+ash, and the helper answers `dict-sources` with its directory in RAM: `{"ok":true,"mode":"en","gap":10,
+"sync":"never","running":false,"words":{"today":0,…},"wrong":0,"books":[],"frame":null}`. **12:00:**
+`check home-1` brought its 66 files into the RAM with their hashes, and its `check.sh` stopped at
+`DictationPage.qml` missing on flash, as it should: a home with a 听写 card must not go to a pen without
+the pages the card opens. So the order at the apply is `dictation-1`, then `home-1`.
+
+**Read on the pen, never written:** `pen_cmd.sh` on flash is `16596c94…`, not the trunk's `28479287…`:
+another session's lines are in it (`lib-*` handed to `lib_once.sh`, and `lib_stop.sh` before a
+`voice-start`, `tr-start` or `rec-start`: the music library's work, on the pen and not in the trunk).
+`housekeeping.sh` on flash is the trunk's (`736a9301…`). **At the apply the dispatcher that goes on is
+the pen's copy plus the `dict-*` line**, read again right before the write; the trunk's alone would take
+the other session's lines off the pen.
+
+**Not verified.** The apply itself. The pages inside the app on the pen: sound, the screen kept lit, a
+finger on the card and on every page. The sync against the hub at home (203 still runs the old release).
+
+## The trunk's 朗读 removal merged into 听写 (2026-12-17, 18:55 to 19:25): the home without 朗读, `dictation-1` carries the home; nothing on flash yet
+
+**What met.** While the home was being laid out (11:23 to 12:10), another session dropped 朗读 on the
+owner's word and put `drop-readaloud-1` on the pen (11:53); the trunk went to `08f6db1`. The owner, at
+about 18:50: “可以，合主干，合完了推笔”.
+
+**The merge** (`poteto/next` into `poteto/dictation`; twelve files conflicted). `CastleHome.qml`: 常用
+keeps its three tall cards; 说与听, which was to hold four wide cards with 朗读, holds three tall cards
+(对话翻译, 语音速记, 识图朗读), like the first page; 记录与设置 and 音乐 as laid out. `build_home_art.py`:
+six tall cards, eight wide, no picture of 朗读. The hub keeps 听写's stores, routes and pages and has
+none of 推送朗读's. The tests state fourteen cards, `[3, 3, 4, 4]` and the taps of every page. The art is
+redrawn (59 pictures, `--check` “up to date”) and the batches refilled in order: `home-1` 63 files,
+`unified-1` 70 lines, `music-1` 37, `recorder-1` 27, and **`dictation-1` now 21**: the helper, the pages,
+the dispatcher and housekeeping, the home with its card and the fourteen pictures that differ from the
+trunk before it (the three of 听写, the nine of the three cards that became wide, the first page's name),
+so that one apply puts the card and the pages it opens on the pen together and one rollback takes both off.
+
+**The suite on the merged tree:** first run 1368 passed and 2 failed (my nav test still named the page
+`/readaloud`: fixed; a tuner timing test), second run **1371 passed and 1 failed**: the radio scope's
+frame timing, which passes and fails by turns alone on the untouched trunk too.
+
+**Drawn by the pen's own Qt from RAM, 19:00:** `docs/evidence/2026-12-17T1900-pen-home-p1.png` to
+`-p4.png` and `-p3-pressed.png`; `docs/images/home-pages.png`, the README's, is made of them. The
+README has a row and a section for 生词听写.
+
+**Read on the pen at 19:01, never written.** Its home is `drop-readaloud-1`'s (`bf6d4529…`), its
+dispatcher music-2's (`16596c94…`: the music library's `lib-*` lines and the dead `readaloud-*` ones), its
+housekeeping the old trunk's (`736a9301…`). Of the home's pictures the pen has 56 of the trunk's 59: the
+three of 听写 are missing, and nine differ (生词本, 历史记录 and 设置 tall where the trunk has them wide,
+and the first page's name). **The dispatcher that goes on the pen is built for it: the trunk's merged
+dispatcher with the music library's lines and without the dead 朗读 ones (`68810245…`)**: the trunk's
+alone would take the music feature's verbs off the pen.
+
+## 听写 and the home laid out again, ON THE PEN'S FLASH (2026-12-17 19:25): batch `dictation-1`, the app restarted through its wrapper
+
+**The owner's word, about 18:50: “可以，合主干，合完了推笔”.** The trunk took the branch
+(fast-forward to `e5fd343`, pushed to `kylinzhao/pen-hub` after the secret scan), then the batch.
+
+**Looked at the pen first (19:24).** No other adb client; the newest backup `drop-readaloud-1` (11:53),
+nobody had written since; staged in RAM by other sessions: `drop-readaloud-1`, `hotspot-1`. The wrapper
+(pid 882) in state `S`, the app its child.
+
+**The dispatcher that went on is the one built for the pen, `68810245…`:** the trunk's merged
+dispatcher, with the music library's lines (its batch `music-2` is on the pen, its branch not in the
+trunk) and without the dead `readaloud-*` ones. The trunk's own copy would have taken the music
+feature's verbs off the pen. In the batch directory it stood for the write only; the committed copy is
+the trunk's.
+
+**`tools/pen_batch.sh check dictation-1 && apply dictation-1` over USB, 19:25:50: 21 files verified on
+the pen** (`docs/evidence/2026-12-17T1925-dictation-1-apply.txt`): the helper, its two pages, their
+button, the hand-over file, the dispatcher, housekeeping with its tick, the home and the fourteen
+pictures. The pre-flight's first two runs stopped on its own lists (it asked for pictures that are on
+flash, not in the batch) and wrote nothing. Backups: 13 files under `/userdata/vibewand/pen-hub-bak/
+dictation-1` and in `pen-backups/dictation-1` on the Mac. **Rollback: `tools/pen_batch.sh rollback
+dictation-1`** (the home of `drop-readaloud-1`, the dispatcher of `music-2`, the old housekeeping and the
+ten pictures back; the helper, the pages and the three pictures of 听写 away).
+
+**Restarted through the wrapper, 19:26** (`tools/pen_restart.sh`: 8 s, “qml problems: 0”, panel
+`bl_power=0 dpms=On enabled vop ACTIVE`).
+
+**Through the pen's own hook, curl on the pen** (`docs/evidence/2026-12-17T1928-dictation-on-the-pen.txt`):
+`dict-sources`, `dict-state` and `dict-sync` answer; `dict-prefs` keeps what it is given;
+`dict-open` of the 生词本 answers `no_words`, for the pen's own lookups are seven failed scans
+(`ove`, `wenocont天`, `J4`, `Tbarley`, `xiaomi`, `GHe`, `2`) and not one word; an unknown verb answers
+`unknown_verb`; the music library's `lib-list` still answers. **The tick works:** housekeeping started the
+sync at 19:26:40 and again at 19:27:38, and each said `away` (the pen is on Wi-Fi `test1`, the hub at home
+out of reach). The stock log since the restart has nothing of ours.
+
+**Not verified, and it needs a person at the pen.** A finger on the 听写 card and on the pages; the
+pages drawn in the app; a word heard (English through `ttsManager`, Chinese through the plan or the pen's
+own voice); the screen kept lit through a round; the home's four pages under a finger. **No round can
+open on the pen until a real English word is scanned** (or a word book comes from the hub: 203 still runs
+the old release, without the 词书 pages). The volumes: read `Volume=` in `dictpen-Cf.ini` and
+`amixer sget MasterP` before blaming a sound path.

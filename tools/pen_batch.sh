@@ -27,6 +27,10 @@
 #   usb   the pen is on the cable alone. adb push and adb pull carry one file at
 #         a time, smallest first, and each must stay under MAX_USB_BYTES
 #         (measured 2026-12-14: 44.7 KB pushed and 28.7 KB pulled, both verified).
+#         A file over that travels in pieces of 40 KB, joined on the pen, and the
+#         sha256 of the whole is checked as every file's is (2026-12-17: the 60 KB
+#         dict_once.sh). A file pulled from the pen for its backup must still be
+#         under it.
 set -u
 
 ADB="${ADB:-$HOME/android-sdk/platform-tools/adb}"
@@ -88,14 +92,10 @@ case "$TRANSPORT" in
       && [ "$(sh_ "ping -c 1 -W 1 $MAC_IP >/dev/null 2>&1 && echo up")" = up ]; then how=wifi; fi ;;
   *) die "TRANSPORT must be auto, wifi or usb" ;;
 esac
-[ "$how" = wifi ] || for i in "${IDX[@]}"; do
-  [ "$(size "${LOCAL[$i]}")" -le "$MAX_USB_BYTES" ] \
-    || die "${LOCAL[$i]#$dir/} is $(size "${LOCAL[$i]}") bytes, over the USB limit of $MAX_USB_BYTES: the pen and this Mac need one network. Nothing was written"
-done
 
 # Bring the batch into the pen's RAM and check every file there.
 stage() {
-  local out="" i n got bad=0 order names=""
+  local out="" i n got bad=0 order names="" piece joined=""
   if [ "$how" = wifi ]; then
     lsof -nP -iTCP:9073 -sTCP:LISTEN >/dev/null 2>&1 || die "nothing serves on 9073: python3 -m http.server 9073 --bind 0.0.0.0 --directory $SERVE"
     rm -rf "${SERVE:?}/${name:?}"; mkdir -p "$SERVE/$name"
@@ -114,9 +114,24 @@ stage() {
     order=$(for i in "${IDX[@]}"; do echo "$(size "${LOCAL[$i]}") $i"; done | sort -n | cut -d' ' -f2)
     for i in $order; do
       n=$(basename "${LOCAL[$i]}")
-      bounded 60 "$ADB" -s "$SERIAL" push "${LOCAL[$i]}" "/tmp/pen-batch/$name/$n" \
-        || die "could not push $n over USB (a wedged adbd needs the cable replugged): nothing was written"
+      if [ "$(size "${LOCAL[$i]}")" -le "$MAX_USB_BYTES" ]; then
+        bounded 60 "$ADB" -s "$SERIAL" push "${LOCAL[$i]}" "/tmp/pen-batch/$name/$n" \
+          || die "could not push $n over USB (a wedged adbd needs the cable replugged): nothing was written"
+        continue
+      fi
+      # Over what one push carries: in pieces of 40 KB, in the order split names
+      # them (aa, ab, ...), joined on the pen and checked with the others below.
+      [ -z "$SCRATCH" ] && { SCRATCH=$(mktemp -d -t pen_batch); trap 'rm -rf "$SCRATCH"' EXIT; }
+      rm -rf "$SCRATCH/$n.part-"*
+      split -b 40000 "${LOCAL[$i]}" "$SCRATCH/$n.part-"
+      for piece in "$SCRATCH/$n.part-"*; do
+        bounded 60 "$ADB" -s "$SERIAL" push "$piece" "/tmp/pen-batch/$name/$(basename "$piece")" \
+          || die "could not push $n in pieces over USB (a wedged adbd needs the cable replugged): nothing was written"
+      done
+      joined="$joined $n"
     done
+    # The pieces of one file become the file again; busybox sh lists a glob in order.
+    [ -z "$joined" ] || sh_ "b=/tmp/pen-batch/$name; for f in$joined; do cat \"\$b/\$f.part-\"* >\"\$b/\$f\" && rm -f \"\$b/\$f.part-\"* || { echo JOIN-FAILED \$f; exit 3; }; done" >/dev/null
     for i in "${IDX[@]}"; do names="$names $(basename "${LOCAL[$i]}")"; done
     out=$(sh_ "b=/tmp/pen-batch/$name; for f in $names; do echo \"\$f \$(sha256sum \"\$b/\$f\" | cut -c1-64)\"; done; echo $DONE")
   fi
@@ -158,7 +173,7 @@ mac_backup() {
 cmd_plan() {
   echo "Batch $name: ${#IDX[@]} file(s). Writing them needs the operator's confirmation."
   [ "$how" = wifi ] && echo "transport: Wi-Fi (the pen reaches this Mac at $MAC_IP)" \
-    || echo "transport: USB (the pen reaches no server of this Mac; every file is under $MAX_USB_BYTES bytes)"
+    || echo "transport: USB (the pen reaches no server of this Mac; every file, or the piece it travels in, is under $MAX_USB_BYTES bytes)"
   local i have
   for i in "${IDX[@]}"; do
     have=$(sh_ "[ -e ${REMOTE[$i]} ] && sha256sum ${REMOTE[$i]} | cut -c1-16 || echo absent" | head -1)

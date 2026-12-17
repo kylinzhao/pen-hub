@@ -1,0 +1,34 @@
+# tools/pen_batch.sh check dictation-1 && tools/pen_batch.sh apply dictation-1, TRANSPORT=usb, 2026-12-17 19:25: the pre-flight in the pen's RAM, then the write
+# The dispatcher in the staged batch was the one built for this pen (68810245...: the trunk's with the music library's lines and without the dead readaloud ones), not the trunk's own copy.
+
+staged CastleHome.qml: c7aaee26aaa1c291, 14764 bytes
+the pager is lifted above the area of the drag
+the home's other pictures and its melody are on flash; 13 pictures are staged
+the helper answers from RAM: {"ok":true,"mode":"en","gap":10,"sync":"never","running":false,"words":{"today":0,"3d":0,"7d":0,"r50":0,"r100":0,"all":0},"wrong":0,"books":[],"frame":null}
+staged dict_once.sh: 19e83ed105e41490; on flash: 
+staged pen_cmd.sh: 68810245e768ba08; on flash: 16596c947c0b76da
+staged housekeeping.sh: a35291608dd79f3b; on flash: 736a9301111078cf
+PEN-BATCH-DONE
+0 19e83ed105e414901352dcf3383e48ce713d3a6bf1a1423a531e22d8baa863fd
+1 251ac7ab1238811915185011eb3ba4c315d189d08773aba33338c56665e4d3f1
+2 b5f373cde20535db9f70b031f4c8fc227c87f5f319b1c6d23cb4c771b5977c14
+3 1b0dfe752224594a88e24fb0db19c85b8284e42dd2e1f4b6489f15d98f57c52f
+4 4fa63a4db94f0a723d934f9dc660a2029d9b1f744210b4adce4b8a79ab7e456a
+5 68810245e768ba08f6c59ffbc7af791a945cdff27914f64d49581260b3e121b4
+6 a35291608dd79f3bdd2493fa8ae795902dc037da05aa8fed309619708147d666
+7 c7aaee26aaa1c2918b534b418283eeacf798a8c12223a88ca8d453a753e6adb1
+8 524e951fac0ca7490b3dc357d7593b97cbc5d3bdb3852552044c6b53d6d0c348
+9 c57f782e6de8902a7a2d8e8eb651d4f7d4114071b5b39eac1ed0fd2d44ca08b8
+10 bb48e2cad9d0fe98e44ebb3bb3c76109c6f6e6c08c6c868fa05024c70195ef88
+11 149dc2a8ca43c8892f974c0a6a2b10b3706dfcbf29aed544364fcf551dba71e2
+12 c51677f219b199e0e517f712a53207cccf33cffd56811ed2ee6963dc7130bace
+13 265a65b972a66b9f62f2debb66d5126be29afc4af67796b738c9bce4069fd45e
+14 ac53998c546662bf0971f2d43d756b9f7e443c0a37b4ba58237b2cecb7998954
+15 5ee4608530afa7f9f11851e0bd3d338d917b5d752cc618cec213048d505fd00f
+16 f243c7e1330d4955f03e07e830d4b586ed5fc3e5151175bfc897391611b104e2
+17 3be882cfd39d33bdb46ae96be258b3f13f646888555c8aa10e10a4b4cbb29ca4
+18 de02e2ba3ca9c2c86641288c3bbffcb3d66358b9938c38a248c73348759769f9
+19 a711b624dda71863ddb895f9b6b33647136bfb959ee56275ed5f20ea29cc7b01
+20 881c760bc45f8ecbd10abdc509e64425b8dfaed78ee0fd5569ff9df7661fc28d
+PEN-BATCH-DONE
+[19:25:50] applied dictation-1: 21 file(s) verified on the pen

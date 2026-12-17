@@ -118,6 +118,7 @@ Ctrl-C or SIGTERM stops it cleanly, no traceback, exit 0.
 | `GET /api/words` | The word book, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/history` | Every lookup, newest first. Takes `q`, `limit` and `offset` |
 | `GET /api/words/export.csv`, `GET /api/words/export.xlsx` | The word book as a file. The same two paths exist under `/api/history/` and `/api/memos/` |
+| `GET /api/pen/wordbooks`, `GET /api/pen/wordbooks/<id>`, `POST /api/pen/dictation/results`, `GET /api/dictation` | 听写. The pen lists the word books and takes one whole (`<id>` is `wb-` and 12 hexadecimal characters, or 404), then posts its marks in batches; a line is named in `taken` or in `rejected`, and no batch is refused as a whole. `GET /api/dictation` lists the marks as `/api/words` does, and the same two exports exist under `/api/dictation/` and `/api/wordbooks/` |
 
 When `PEN_HUB_API_TOKEN` is set, every `/api/*` request needs
 `Authorization: Bearer <token>`. The pen's own ports cannot carry a token;
@@ -175,7 +176,7 @@ reads a word's detail aloud.
 
 ## The owner's backend
 
-The backend is five pages on the hub's HTTP port. A parent opens them in a
+The backend is seven pages on the hub's HTTP port. A parent opens them in a
 browser at home to see the child's word book, history and voice memos, to
 make the pen read, and to see whether the pen and Hermes are working. The
 pages ask for a passphrase, because they show the child's records and can
@@ -218,6 +219,8 @@ form again (2026-12-16, on the home server).
 | Page | What it shows | What you can do there |
 | --- | --- | --- |
 | 生词本, `/words` | Every scanned word once, newest first, with its meaning, when it was last looked up and how many times | Search the word and the meaning. Download the word book as CSV or Excel |
+| 词书, `/wordbooks` | The word books the parent imported: name, words, when updated | Paste a box of words, check and change every Chinese meaning on one page (GLM fills up to 50 at a click), and save. Download the list as CSV or Excel. Delete, with a second tap |
+| 听写, `/dictation` | Each source's rounds and marks, the words marked wrong most, and the latest rounds | Download the marks as CSV or Excel |
 | 历史记录, `/history` | Every lookup, newest first, with its time, what was scanned and what it means | Search. Download the history as CSV or Excel |
 | 速记, `/memos` | Every voice memo, newest first, with its time | Download the memos as CSV or Excel |
 | 推送朗读, `/readaloud` | Whether the pen is connected, and every text pushed to it | Paste a text for the pen to read. Paste a link, read its text in a preview, cut or correct it, then confirm. Read a pushed text again |
@@ -262,6 +265,8 @@ Every field can be overridden with `PEN_HUB_<FIELD>` in the environment.
 | `memos_path` | `data/memos.jsonl` | Where memos are appended |
 | `lookups_path` | `data/lookups.jsonl` | Where lookups are appended |
 | `readaloud_path` | `data/readaloud.jsonl` | Where pushed read-alouds are appended |
+| `wordbooks_path` | `data/wordbooks.jsonl` | Where the word books imported in the backend are written, one line a change; the latest line for a book wins |
+| `dictation_path` | `data/dictation.jsonl` | Where the marks of every round of 听写 are appended as the pen sent them |
 | `api_token` | (empty) | When set, `/api/*` requires it |
 | `revival_http_port` | `80` | The port the stock app's `tr.teemo.cn` and `test01.iot.sogou.com` come to, once `/etc/hosts` on the pen points them at this machine |
 | `revival_https_port` | `443` | The same for `api.zhiyin.sogou.com` |
@@ -295,12 +300,15 @@ The hook also serves `127.0.0.1:18791` for our pages: `POST /<verb>` runs
 body (a question, or a WAV from the pen's microphone) is written to a file first,
 so no child's words pass through a shell.
 
-**The home is a gilded object on four pages** (the owner's choice, 2026-12-15). The castle of
+**The home is a gilded object on four pages** (the owner's choice, 2026-12-15; its cards were
+laid out again by the owner's word of 2026-12-17, “首页 3 个，查词典、AI 聊天、录音。其他页面都是
+4 个卡片，归归类排”, and 朗读 was dropped the same day). The castle of
 brick and windows gave way to antique gold on midnight blue: a double rule with a scroll at each
 corner, cards of dark glass in a double rule, a beaded medallion with the function's sigil in gold,
-and the name baked in gold, and nothing else on a card. There are four pages, three or four cards
-on each, so that no name comes near a rule: 学习 (查词典, 对话翻译, 识图朗读), 说与听 (AI 聊天, 语音速记,
-朗读, 录音), 记录与设置 (生词本, 历史记录, 设置) and 音乐 (the four plays). A drag along the cards
+and the name baked in gold, and nothing else on a card. There are four pages, so that no name
+comes near a rule: three tall cards on each of the first two, 常用 (查词典, AI 聊天, 录音) and 说与听
+(对话翻译, 语音速记, 识图朗读), and four wide cards on each of the others, 记录与设置 (生词本, 听写,
+历史记录, 设置) and 音乐 (the four plays). A drag along the cards
 turns the page, and so does a diamond of the pager at the foot; the name of the page stands at the
 left of the header. Every picture is drawn by `scripts/build_home_art.py` into `pen-ui/assets/home/`
 (`--check` says whether the PNGs are what it draws); `tools/ui_preview/render_pen.sh` draws a page

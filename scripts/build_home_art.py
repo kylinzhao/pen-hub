@@ -77,9 +77,11 @@ HUES = {
     "octave": "#7cc8ff",
     "voicefx": "#ffe08a",
     "radio": "#ff9fb8",
+    "dictation": "#8fe6ff",
 }
-TALL = ("dict", "translate", "capture", "chat", "memo", "record", "words", "history", "settings")
-WIDE = ("tuner", "octave", "voicefx", "radio")
+# The first page and 说与听 stand three tall cards each; every card of a page of four is wide.
+TALL = ("dict", "chat", "record", "translate", "memo", "capture")
+WIDE = ("words", "dictation", "history", "settings", "tuner", "octave", "voicefx", "radio")
 NAMES = {
     "dict": "查词典",
     "translate": "对话翻译",
@@ -94,8 +96,9 @@ NAMES = {
     "octave": "音乐工具箱",
     "voicefx": "变声魔法",
     "radio": "城市电台",
+    "dictation": "听写",
 }
-TITLES = ("学习", "说与听", "记录与设置", "音乐")
+TITLES = ("常用", "说与听", "记录与设置", "音乐")
 
 
 def f(value: float) -> str:
@@ -330,6 +333,18 @@ def _(s: Sigil) -> None:
     s.line(circle(16, 16, 10.5))
     s.line(circle(16, 16, 7.2))
     s.spark(16, 16, 4.2)
+
+
+@sigil("dictation")
+def _(s: Sigil) -> None:
+    # A pencil at work on a ruled sheet: the lines it has written.
+    s.line("M19.5 22.5L22.78 19.71L29.91 6.25L27.09 4.75L19.96 18.21Z")
+    s.line("M22.78 19.71L19.96 18.21")
+    s.line("M28.74 8.46L25.92 6.96")
+    s.line("M5 12.5H14.5")
+    s.line("M5 17.5H11.5")
+    s.line("M5 22.5H17")
+    s.spark(5.5, 5.5, 2.4)
 
 
 @sigil("wifi")
