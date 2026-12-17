@@ -30,7 +30,7 @@ import pytest
 from pen_hub.app import Hub
 from pen_hub.config import Settings
 from sim.fake_asr import FakeASR, wav_for
-from tests.test_unified import ES6, UNIFIED, read
+from tests.test_unified import ES6, UNIFIED, qml_tree, read, tappables
 
 GAMES = UNIFIED / "games"
 TOKEN = "the-token"
@@ -1014,3 +1014,523 @@ def test_a_word_book_that_is_not_one_is_named(dictation, body, error):
 
     assert answer["ok"] is False and answer["error"] == error
     assert answer["frame"] is None, "an error carries the frame of the round in place, or null"
+
+
+# ---- the pages
+
+from tests.test_dictation_pen_pages import box, own  # noqa: E402
+
+PAGES = ["MentalSumsPage.qml", "WordCardsPage.qml", "PoemChainPage.qml", "IdiomChainPage.qml"]
+STOP_OF = {
+    "MentalSumsPage.qml": "sums",
+    "PoemChainPage.qml": "recite",
+    "IdiomChainPage.qml": "recite",
+}
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_the_qml_of_the_pages_is_javascript_5(name):
+    assert not ES6.search(read(name)), name
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_the_back_key_is_56_by_44_and_the_page_is_the_screen(name):
+    source = read(name)
+    assert box(own(source, "MouseArea", "backArea")) == (0, 0, 56, 44)
+    assert "width: AppTheme.currentTheme.var_screen_width" in source
+    assert "property bool hideStockStatusBar: true" in source
+    assert re.search(r'property bool slidePopEnabled: .*page\.view === "menu"', source), (
+        "a finger that drifts must not leave a round"
+    )
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_no_word_is_under_twelve_pixels_and_every_thing_tapped_is_44_high(name):
+    source = read(name)
+    sizes = [int(n) for n in re.findall(r"font\.pixelSize:\s*(\d+)", source)]
+    assert sizes and min(sizes) >= 12, sizes
+    # The one line of 12 is the muted line under a menu row, which nobody taps.
+    assert source.count("font.pixelSize: 12") == 1
+    assert re.search(r"font\.pixelSize: 12\n\s+color: row\.on \? \"#ffe9ad\" : \"#8b94c8\"", source)
+    assert re.search(
+        r"text: row\.entry\.name\n\s+font\.pixelSize: 16\n\s+font\.bold: true", source
+    ), "a row's name is 16 and bold"
+    for head, height in tappables(source, qml_tree(source)[0]):
+        assert height is not None and height >= 44, f"{head}: 44 px or more high"
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_the_menu_has_three_rows_44_high_and_the_framed_one_gold(name):
+    source = read(name)
+    assert "model: 3" in own(source, "Repeater")
+    row = own(source, "delegate: Rectangle")
+    assert box(row)[2:] == (304, 44) and re.search(r"^\s*y:\s*44 \* index\s*$", row, re.M)
+    assert 'border.color: on ? "#ffd35e" : "#3f4882"' in row
+    assert "Voice.menu(page.framed, page.items.length)" in source
+    assert "return page.window.place" in own(source, "function headerRight"), "the place is said"
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_the_screen_stays_lit_for_a_round_and_the_page_cleans_up_when_left(name):
+    source = read(name)
+    assert "devManager.setScrBrightTimeTimerEnabled(!on)" in own(source, "function setLit")
+    destruction = own(source, "Component.onDestruction:")
+    assert "ttsManager.stop()" in destruction and "setLit(false)" in destruction
+    if name in STOP_OF:
+        assert f'Kit.post("{STOP_OF[name]}-stop", "", function()' in destruction, name
+        assert f'Kit.post("{STOP_OF[name]}-stop", "", function()' in own(
+            source, "function leaveRound"
+        )
+    assert not re.search(r"^\s*running:\s*true\s*$", source, re.M), "nothing runs at rest"
+    say = own(source, "function say")
+    assert say.index("ttsManager.stop()") < say.index("ttsManager.play("), (
+        "never over another sound"
+    )
+
+
+def test_the_cards_score_is_made_new_by_every_grade():
+    """A map or a list changed in place tells no binding (seen in a render on 2026-12-17:
+    the score stayed at zero while the round went on). Every grade moves `marked`, and
+    whatever the screen binds to reads it first."""
+    source = read("WordCardsPage.qml")
+    assert "page.marked += 1" in own(source, "function grade")
+    assert "page.marked = 0" in own(source, "function begin")
+    for name in ("headerRight", "missed", "scoreLine", "missedLine"):
+        assert re.match(r"\n\s+(var graded = )?page\.marked\n", own(source, f"function {name}")), (
+            name
+        )
+
+
+def test_every_verb_the_pages_name_is_one_a_helper_answers():
+    answered = {
+        name: set(re.findall(r"^\s{4}(\w+-\w+)\)", read(f"{name}_once.sh"), re.M))
+        for name in ("sums", "recite", "dict")
+    }
+    for name in PAGES:
+        named = set(re.findall(r'Kit\.post\("([a-z-]+)"', read(name)))
+        assert named, name
+        for verb in named:
+            helper = "dict" if verb in ("dict-sources", "cards-book") else verb.split("-")[0]
+            assert verb in answered[helper], (name, verb)
+
+
+# ---- the pages' functions, run outside QML
+
+# The pen as the pages use it: the hook's door (every call is answered by the reply
+# queued for it), the speaker, the screen's switch, a page stack, the files beside the
+# page read as Qt reads them, and VoiceKit itself.
+HARNESS = f"""
+function same(got, want, what) {{
+    if (JSON.stringify(got) !== JSON.stringify(want))
+        throw new Error(what + ': ' + JSON.stringify(got) + ' is not ' + JSON.stringify(want))
+}}
+var posted = []
+var stack = []
+var replies = []
+var PenSettings = {{pageStack: {{
+    push: function(page) {{ stack.push(String(page)) }},
+    pop: function() {{ stack.push('pop') }} }} }}
+var files = {{
+    'games/poems.json': {json.dumps((GAMES / "poems.json").read_text(encoding="utf-8"))},
+    'games/idioms.json': {json.dumps((GAMES / "idioms.json").read_text(encoding="utf-8"))},
+    'games/pinyin.json': {json.dumps((GAMES / "pinyin.json").read_text(encoding="utf-8"))}}}
+var Qt = {{resolvedUrl: function(url) {{ return url }}}}
+function XMLHttpRequest() {{
+    var self = this
+    this.open = function(method, url) {{ self.url = url }}
+    this.send = function() {{
+        self.readyState = 4
+        self.responseText = files[self.url]
+        self.onreadystatechange()
+    }}
+}}
+XMLHttpRequest.DONE = 4
+var Kit = {{
+    post: function(verb, body, onDone) {{
+        posted.push([verb, body])
+        if (replies.length)
+            replies.shift()(verb, body, onDone)
+        else
+            onDone(0, null)
+    }},
+    readState: function(name, onFrame, onMissing) {{
+        posted.push(['state:' + name])
+        if (replies.length)
+            replies.shift()(name, onFrame, onMissing)
+        else
+            onMissing()
+    }} }}
+function clock() {{
+    var c = {{restarts: 0, stops: 0, onTriggered: null}}
+    c.restart = function() {{ c.restarts++ }}
+    c.stop = function() {{ c.stops++ }}
+    c.fire = function() {{ c.onTriggered() }}
+    return c
+}}
+var tts = []
+var ttsManager = {{
+    stop: function() {{ tts.push('stop') }},
+    play: function(text, lang) {{ tts.push([text, lang]) }} }}
+var lit = []
+var devManager = {{setScrBrightTimeTimerEnabled: function(on) {{ lit.push(on) }} }}
+function answered(status, data) {{
+    return function(verb, body, onDone) {{ onDone(status, data) }}
+}}
+function frame(n, heard, error) {{
+    return function(name, onFrame) {{
+        onFrame({{ok: !error, n: n, phase: 'done', heard: heard, error: error || ''}})
+    }}
+}}
+var Voice = new Function(require('fs').readFileSync({str(UNIFIED / "VoiceKit.js")!r}, 'utf8')
+    .replace(/^\\.pragma library\\s*$/m, '')
+    + '\\nreturn {{menu: menu, step: step, number: number, sayNumber: sayNumber, saySum: saySum,'
+    + ' showSum: showSum, lineMatch: lineMatch, idiomSounds: idiomSounds, idiomMatch: idiomMatch,'
+    + ' chain: chain, shuffle: shuffle, sounds: sounds, books: books}}')()
+// A page as QML declares it: its properties, and window as a binding on them.
+function pageOf(state) {{
+    Object.defineProperty(state, 'window', {{
+        get: function() {{ return Voice.menu(state.framed, state.items.length) }} }})
+    return state
+}}
+// heardBy <page> <text> [error]: 音量减 held, the microphone open, let go, the state read.
+function heardBy(page, text, error) {{
+    var n = page.waiting + 1
+    replies.push(answered(200, {{ok: true}}))
+    page.keyHeld('down')
+    same(page.mic, true, 'the microphone is open')
+    replies.push(answered(200, {{ok: true, n: n}}))
+    page.keyReleased('down')
+    replies.push(frame(n, text, error))
+    page.poll()
+}}
+"""
+
+
+def functions(name: str, on: str) -> str:
+    """The functions of a page as JavaScript 5 text, each put on `on`, the page's own
+    object as the harness has it."""
+    found = list(re.finditer(r"\n    function (\w+)\([^)]*\) \{.*?\n    \}\n", read(name), re.S))
+    assert found, name
+    return "".join(f.group(0) for f in found) + "".join(
+        f"\n{on}.{f.group(1)} = {f.group(1)}" for f in found
+    )
+
+
+@needs_node
+def test_sums_a_round_ten_sums_and_the_wrong_ones_again():
+    in_node(
+        HARNESS
+        + """
+var ear = clock(), next = clock(), noticeTimer = clock()
+next.onTriggered = function() { page.goOn() }
+var page = pageOf({view: 'menu', items: [], framed: 0, grade: 0, sums: [], pos: 0, good: 0, bad: 0,
+    again: [], stillWrong: [], second: false, verdict: '', answer: '', notice: '',
+    listening: false, mic: false, waiting: -1, polls: 0, held: {down: false, up: false}, lit: false,
+    grades: [{name: '表内乘除'}, {name: '两位数乘一位数'}, {name: '几百几十加减'},
+             {name: '除数是一位数的除法'}]})
+Object.defineProperty(page, 'sum', {
+    get: function() { return page.sums[page.pos] || {q: '', a: 0} }})
+"""
+        + functions("MentalSumsPage.qml", "page")
+        + """
+page.showMenu()
+same([page.view, page.items.length, page.window.rows, page.window.more],
+    ['menu', 4, [0, 1, 2], true], 'four grades')
+page.keyTapped('up'); page.keyTapped('up')
+same([page.framed, page.window.rows, page.window.more], [2, [1, 2, 3], false], 'a tap of 音量加')
+page.keyTapped('down')
+same(page.framed, 1, 'a tap of 音量减')
+page.keyTapped('down'); page.keyTapped('down')
+same(page.framed, 3, 'at the start it wraps to the end')
+// A hold of either key begins the framed grade; ten sums come from the pen.
+var ten = []
+for (var n = 0; n < 10; n++)
+    ten.push({q: (12 + n) + '*3', a: (12 + n) * 3})
+replies.push(answered(200, {ok: true, grade: 4, sums: ten}))
+page.keyHeld('up'); page.keyReleased('up')
+same([page.view, page.grade, page.pos, posted.slice(-1)[0][0]], ['ask', 3, 0, 'sums-open'], 'begun')
+// The helper numbers the grades from 1.
+same(JSON.parse(posted.slice(-1)[0][1]), {grade: 4}, 'the grade asked for')
+var SUM12 = '十二，乘以，三，等于几？'
+same([tts.slice(-2), lit.slice(-1)], [['stop', [SUM12, 'zh-CN']], [false]], 'read')
+same([page.statusLine(), page.headerRight()], ['', '1 / 10'], 'nothing else to say')
+// 音量减 held opens the microphone; the page says it listens once it is open.
+replies.push(answered(200, {ok: true})); page.keyHeld('down')
+same([page.listening, page.mic, page.statusLine()], [true, true, '正在听，请说…'], 'listening')
+page.keyTapped('up')
+same(tts.slice(-1), [['十二，乘以，三，等于几？', 'zh-CN']], 'a tap reads the sum again')
+replies.push(answered(200, {ok: true, n: 1})); page.keyReleased('down')
+same([page.listening, page.waiting, ear.restarts], [false, 1, 1], 'let go: the hearing is awaited')
+same(page.statusLine(), '等一等…', 'waiting for the ear')
+replies.push(frame(1, '三十六', '')); page.poll()
+same([page.view, page.verdict, page.answer, page.good],
+    ['said', '对了', '12 乘 3 = 36', 1], 'characters')
+same(tts.slice(-1), [['对了', 'zh-CN']], 'the pen says 对了')
+next.fire()
+var SUM13 = '十三，乘以，三，等于几？'
+same([page.view, page.pos, tts.slice(-1)[0][0]], ['ask', 1, SUM13], 'the next sum')
+heardBy(page, '答案是三十九。', '')
+same([page.verdict, page.good], ['对了', 2], 'characters inside a sentence')
+next.fire()
+// A wrong one: the pen says the right one, and the sum comes back at the end.
+heardBy(page, '一百', '')
+same([page.verdict, page.bad, page.again.length], ['不对', 1, 1], 'wrong')
+same(tts.slice(-1), [['不对，是四十二', 'zh-CN']], 'and the right one')
+page.keyTapped('up')
+same([page.view, page.pos], ['ask', 3], 'a tap in the verdict goes on at once')
+// Nothing was heard, or there is no ear: the sum stays and can be answered again.
+heardBy(page, '', 'no_speech')
+same([page.view, page.pos, tts.slice(-1)[0][0]], ['ask', 3, '没有听清，请再说一次'], 'no speech')
+heardBy(page, '', 'asr_unavailable')
+same(tts.slice(-1)[0][0], '没有听到，回家再试', 'no ear')
+heardBy(page, '', 'offline')
+same(tts.slice(-1)[0][0], '连不上家里服务器', 'offline')
+// A hold of 音量减 that opened nothing says so.
+replies.push(answered(0, null))
+page.keyHeld('down')
+page.keyReleased('down')
+same([page.listening, tts.slice(-1)[0][0]], [false, '麦克风没有打开，再试一次'], 'no microphone')
+// The rest in digits, then in characters.
+for (var i = 3; i < 10; i++) {
+    heardBy(page, i === 3 ? '45' : '' + ((12 + i) * 3), '')
+    page.nextAtOnce()
+}
+same([page.view, page.second, page.pos, page.sums.length],
+    ['ask', true, 0, 1], 'the wrong ones again')
+heardBy(page, '四十二', '')
+page.nextAtOnce()
+var SCORE = '对了 10 个，错了 1 个'
+same([page.view, page.scoreLine(), page.headerRight()], ['done', SCORE, '1/2'], 'done')
+same(lit.slice(-1), [true], "the screen's timer runs again")
+same(tts.slice(-1), [[SCORE, 'zh-CN']], 'the score is said')
+// 再来一轮 asks the pen for new sums of the same grade; 回到词书 is the menu.
+replies.push(answered(200, {ok: true, grade: 4, sums: ten}))
+page.keyHeld('down'); page.keyReleased('down')
+same([page.view, page.pos, page.second], ['ask', 0, false], 'a new round')
+// Both keys held goes back, and the round's stop verb is sent.
+page.keyHeld('up'); page.keyHeld('down'); page.keyReleased('up'); page.keyReleased('down')
+same([page.view, posted.slice(-1)[0][0], lit.slice(-1), tts.slice(-1)[0]],
+    ['menu', 'sums-stop', [true], 'stop'], 'back, and stopped')
+page.goBack()
+same(stack.slice(-1), ['pop'], 'back from the menu leaves')
+"""
+    )
+
+
+@needs_node
+def test_cards_show_the_chinese_then_a_key_grades_and_a_missed_word_comes_back():
+    in_node(
+        HARNESS
+        + """
+var arm = clock(), noticeTimer = clock()
+arm.onTriggered = function() { page.armed = true }
+var page = pageOf({view: 'menu', items: [], framed: 0, books: [], book: -1, words: [], queue: [],
+    marks: {}, card: {text: '', zh: ''}, armed: false, notice: '', roundSize: 20,
+    held: {down: false, up: false}, lit: false})
+// The book's words in their order: what is shuffled on the pen is fixed here.
+Voice.shuffle = function(list) { return list.slice() }
+"""
+        + functions("WordCardsPage.qml", "page")
+        + """
+page.items = []
+replies.push(answered(200, {ok: true, books: [
+    {id: 'wb-000000000001', name: '四年级上', count: 3},
+    {id: 'wb-000000000002', name: '常用词', count: 2}]}))
+page.loadBooks()
+same([page.view, page.items.map(function(x) { return x.name + ' ' + x.note }), page.headerRight()],
+    ['menu', ['四年级上 3 个词', '常用词 2 个词'], '1/2'], 'the word books of 听写')
+page.keyTapped('down')
+same([page.framed, page.window.rows], [1, [0, 1, -1]], 'wraps to the last')
+// A hold begins the book: its words come a page at a time, and are shuffled.
+var words = [{text: 'elephant', zh: '大象'},
+    {text: 'ice cream', zh: '冰淇淋'}, {text: 'monkey', zh: ''}]
+var BOOK2 = {ok: true, id: 'wb-000000000002', name: '常用词', count: 3}
+replies.push(answered(200, Object.assign({}, BOOK2, {next: 1, words: words.slice(0, 1)})))
+replies.push(answered(200, Object.assign({}, BOOK2, {next: null, words: words.slice(1)})))
+page.keyHeld('down'); page.keyReleased('down')
+same([page.view, page.words.length, page.queue.length, page.book],
+    ['ask', 3, 3, 1], 'a round of the book\\u2019s words')
+same([posted.slice(-1)[0][1], lit.slice(-1)[0]],
+    ['{"id":"wb-000000000002","at":1}', false], 'two pages')
+same(tts.slice(-1), [[page.card.text, 'en-US']], 'the word is said in English')
+// A tap shows and says the Chinese; the press that showed it does not grade it.
+var shown = page.card.text
+page.keyTapped('up')
+same([page.view, page.armed], ['grade', false], 'shown, not yet gradeable')
+page.keyTapped('down')
+same(page.view, 'grade', 'too soon: nothing is graded')
+arm.fire()
+same(page.armed, true, 'a moment later a key counts')
+same(tts.slice(-1)[0], ['大象', 'zh-CN'], 'the meaning is said')
+// 没记住: the word goes to the end of the queue and comes back in the same round.
+var missed = shown
+page.keyTapped('down')
+same([page.view, page.marks[missed], page.queue.length], ['ask', false, 3], 'back of the queue')
+// 会了 the other two, then the missed one again, 会了 this time.
+for (var i = 0; i < 2; i++) {
+    page.keyTapped('up'); arm.fire(); page.keyTapped('up')
+}
+same([page.view, page.card.text, page.headerRight()], ['ask', missed, '3 / 4'], 'it comes back')
+page.keyTapped('up'); arm.fire(); page.keyTapped('up')
+// The score counts every word by its last mark: the one that came back is known now.
+same([page.view, page.scoreLine(), page.missedLine(), page.headerRight()],
+    ['done', '会了 3 个，没记住 0 个', '全都记住了', '1/2'], 'the score, and what to look at')
+same(lit.slice(-1), [true], "the screen's timer runs again")
+// 再来一轮: the same book, in another order.
+replies.push(answered(200, {ok: true, id: 'wb-000000000002', name: '常用词', count: 3, next: null,
+    words: words}))
+page.keyHeld('up'); page.keyReleased('up')
+same([page.view, page.queue.length, page.marks, page.second === undefined],
+    ['ask', 3, {}, true], 'again')
+// The word with no Chinese is still graded; a 没记住 word is offered once more at the end.
+for (var i = 0; i < 6 && page.view !== 'done'; i++) {
+    page.keyTapped('up'); arm.fire()
+    var known = page.card.zh !== ''
+    page.keyTapped(known ? 'up' : 'down')
+}
+same([page.view, page.scoreLine(), page.items[0].name],
+    ['done', '会了 2 个，没记住 1 个', '没记住的再来一遍'], 'learnt')
+// Back goes to the books; back from there leaves the page. Nothing runs on the pen.
+page.goBack()
+same([page.view, page.framed, page.headerRight()], ['menu', 1, '2/2'], 'the books again')
+same(posted.filter(function(p) { return p[0].indexOf('stop') >= 0 }), [], 'no stop verb')
+page.goBack()
+same(stack.slice(-1), ['pop'], 'leaves')
+"""
+    )
+
+
+@needs_node
+def test_poems_the_title_then_each_line_joined_by_its_sounds():
+    in_node(
+        HARNESS
+        + """
+var ear = clock(), next = clock(), noticeTimer = clock()
+next.onTriggered = function() { page.goOn() }
+var page = pageOf({view: 'menu', level: 1, items: [], framed: 0, poems: [], books: [], sounds: {},
+    book: -1, poem: {title: '', author: '', lines: []}, at: 0, good: 0, missed: 0, given: false,
+    verdict: '', answer: '', notice: '', listening: false, mic: false, waiting: -1, polls: 0,
+    held: {down: false, up: false}, lit: false})
+"""
+        + functions("PoemChainPage.qml", "page")
+        + """
+page.load()
+var BOOKS = ['一上', '一下', '二上', '二下', '三上', '三下', '四上', '四下', '必背 75 首']
+same([page.view, page.items.map(function(x) { return x.name }), page.window.more],
+    ['menu', BOOKS, true], 'the books')
+page.keyTapped('down')
+same(page.framed, 8, 'wraps to the last book')
+page.keyTapped('down'); page.keyTapped('down'); page.keyTapped('down'); page.keyTapped('down')
+same([page.framed, page.headerTitle()], [4, '古诗接句'], 'a tap of 音量减')
+// A hold opens the book framed: its poems, by title and first line.
+page.keyHeld('up'); page.keyReleased('up')
+same([page.view, page.level, page.book, page.headerTitle()],
+    ['menu', 2, 4, '古诗 · 三上'], 'the book')
+var where = page.items.map(function(x) { return x.name }).indexOf('山行')
+same(page.items[where].note, '杜牧 · 远上寒山石径斜', 'who wrote it, and the first line')
+page.framed = where
+page.keyHeld('up'); page.keyReleased('up')
+same([page.view, page.at, page.poem.title, page.cueText(), page.headerRight()],
+    ['ask', 0, '山行', '《山行》', '1 / 4'], 'the title is the first cue')
+same([tts.slice(-1), lit.slice(-1)[0]], [[['《山行》，杜牧。', 'zh-CN']], false], 'read')
+// The next line, said right but heard with an ear\\u2019s mistake.
+heardBy(page, '远上寒山石径协', '')
+same([page.view, page.verdict, page.good, page.answer, page.missed],
+    ['said', '接上了', 1, '', 0], 'joined')
+next.fire()
+same([page.view, page.at, page.cueText(), tts.slice(-1)[0][0]],
+    ['ask', 1, '远上寒山石径斜', '远上寒山石径斜。'], 'the line said is the cue now')
+// One that does not match: the right one is given, and it is the next cue, not read again.
+heardBy(page, '不知道', '')
+same([page.verdict, page.answer, page.missed, tts.slice(-1)[0][0]],
+    ['下一句是', '白云生处有人家', 1, '下一句是，白云生处有人家'], 'given')
+next.fire()
+same([page.view, page.at, page.cueText(), tts.slice(-1)[0][0]],
+    ['ask', 2, '白云生处有人家', '下一句是，白云生处有人家'], 'not read again')
+// A tap reads it again; a hold of 音量加 gives the line.
+page.keyTapped('down')
+same(tts.slice(-1)[0][0], '白云生处有人家。', '再读一遍')
+page.keyHeld('up'); page.keyReleased('up')
+same([page.verdict, page.answer, page.missed], ['下一句是', '停车坐爱枫林晚', 2], 'given by a hold')
+next.fire()
+heardBy(page, '霜叶红于二月花', '')
+next.fire()
+var SCORE2 = '接上了 2 句，没接上 2 句'
+var ENDS = ['再背一遍', '换一首']
+var NAMES = page.items.map(function(x) { return x.name })
+same([page.view, page.scoreLine(), NAMES, page.headerRight()], ['done', SCORE2, ENDS, '1/2'], 'end')
+same(lit.slice(-1), [true], "the screen's timer runs again")
+// Back from the end goes to the book; back again to the books; then out.
+page.keyHeld('up'); page.keyHeld('down'); page.keyReleased('up'); page.keyReleased('down')
+same([page.view, page.level, posted.slice(-1)[0][0]],
+    ['menu', 2, 'recite-stop'], 'back, and stopped')
+page.goBack()
+same([page.view, page.level], ['menu', 1], 'the books')
+page.goBack()
+same(stack.slice(-1), ['pop'], 'leaves')
+"""
+    )
+
+
+@needs_node
+def test_idioms_are_joined_by_the_last_sound_and_one_is_given_after_ten_seconds():
+    in_node(
+        HARNESS
+        + """
+var ear = clock(), next = clock(), wait = clock(), noticeTimer = clock()
+next.onTriggered = function() { page.goOn() }
+wait.onTriggered = function() { page.give() }
+var page = pageOf({view: 'menu', items: [], framed: 0, shelves: [], all: [], prepared: [],
+    sounds: {}, shelf: 0, current: ['', '', ''], score: 0, cueSaid: false, verdict: '', answer: '',
+    notice: '', listening: false, mic: false, waiting: -1, polls: 0,
+    held: {down: false, up: false}, lit: false})
+"""
+        + functions("IdiomChainPage.qml", "page")
+        + """
+page.load()
+same([page.view, page.items.map(function(x) { return x.name + ' ' + x.note }), page.headerRight()],
+    ['menu', ['常用 439 个成语', '较常用 450 个成语', '更多 450 个成语'], '1/3'], 'three shelves')
+page.keyTapped('down')
+same([page.framed, page.window.rows, page.headerRight()], [2, [0, 1, 2], '3/3'], 'the last shelf')
+// A hold begins the shelf framed.
+page.keyHeld('up'); page.keyReleased('up')
+same([page.view, page.shelf, page.waiting < 0, wait.restarts, lit.slice(-1)[0]],
+    ['ask', 2, true, 1, false], 'the chain begins on 更多')
+same(tts.slice(-1), [[page.current[0], 'zh-CN']], 'the idiom is said')
+same(page.all.some(function(x) { return x[0] === page.current[0] }), true, 'one of the idioms')
+// A known idiom by its sounds, with an ear\\u2019s mistake, joins by the last sound.
+page.current = ['一心一意', 'yi', 'yi']
+heardBy(page, '一名惊人', '')
+same([page.verdict, page.answer, page.score, page.current, page.headerRight()],
+    ['接上了', '一鸣惊人', 1, ['一鸣惊人', 'yi', 'ren'], '接上 1 个'], 'joined')
+same(tts.slice(-1), [['接上了，一鸣惊人', 'zh-CN']], 'said and read')
+next.fire()
+same([page.view, page.cueSaid, tts.slice(-1)[0][0]],
+    ['ask', false, '接上了，一鸣惊人'], 'not said again')
+// The child\\u2019s own idiom, not one of the pen\\u2019s, joins by its first sound.
+heardBy(page, '人山人海', '')
+same([page.verdict, page.answer, page.score], ['接上了', '人山人海', 2], 'one of the child\\u2019s')
+// One that begins with another sound does not join, nor the same idiom again.
+next.fire()
+heardBy(page, '三心二意', '')
+var THINK = '接不上，再想一想'
+same([page.verdict, page.score, tts.slice(-1)[0][0]], ['没接上', 2, THINK], 'not joined')
+page.nextAtOnce()
+heardBy(page, page.current[0], '')
+same(tts.slice(-1)[0][0], '接不上，再想一想', 'the same idiom again is not a chain')
+page.nextAtOnce()
+// Ten seconds with an answer that never comes: the pen gives one, and it begins with the sound.
+var sound = page.current[2]
+wait.fire()
+same([page.view, page.current[1], page.cueSaid, tts.slice(-1)[0][0].slice(0, 2)],
+    ['ask', page.current[1], true, '接，'], 'one is given')
+same(page.current[1], sound, 'it begins with the sound asked for')
+same(page.score, 2, 'a given one is not the child\\u2019s')
+page.keyTapped('up')
+same(tts.slice(-2), ['stop', [page.current[0], 'zh-CN']], 'a tap reads the idiom again')
+// Back goes to the shelves; nothing of the play runs.
+page.keyHeld('up'); page.keyHeld('down'); page.keyReleased('up'); page.keyReleased('down')
+same([page.view, page.headerRight(), posted.slice(-1)[0][0], lit.slice(-1)[0]],
+    ['menu', '3/3', 'recite-stop', true], 'back, and stopped; the frame stays where it was')
+"""
+    )
