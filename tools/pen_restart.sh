@@ -19,7 +19,14 @@ sh_() { "$ADB" -s "$SERIAL" shell "$@" </dev/null 2>&1 | tr -d '\r'; }
 # reads nothing from stdin, so a here-document never arrives.
 SCRATCH=$(mktemp -d -t pen_restart); trap 'rm -rf "$SCRATCH"' EXIT
 cat >"$SCRATCH/restart.sh" <<'PEN'
-W=$(ps -ef | awk '$8 == "/bin/sh" && $9 == "/userdata/system/dicpen" && $3 == 760 {print $2}')
+# The wrapper is the dicpen script that sg_launch.sh started: its pid changes at
+# every boot (it was 760 on 2026-12-15, 758 after the reboot of 2026-12-16), so
+# the parent is found by its name.
+W=""
+for p in $(ps -ef | awk '$8 == "/bin/sh" && $9 == "/userdata/system/dicpen" {print $2 "@" $3}'); do
+    pp=${p#*@}
+    case "$(tr "\0" " " </proc/$pp/cmdline 2>/dev/null)" in *sg_launch.sh*) W=${p%@*} ;; esac
+done
 [ -n "$W" ] || { echo "no wrapper under sg_launch: nothing restarted"; exit 1; }
 state=$(cut -d' ' -f3 /proc/$W/stat)
 [ "$state" = "S" ] || { echo "wrapper $W is in state $state: another session's test; left alone"; exit 1; }

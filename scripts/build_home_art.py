@@ -69,7 +69,6 @@ HUES = {
     "capture": "#4fe0a0",
     "chat": "#b08cff",
     "memo": "#ff86a6",
-    "read": "#ffa24f",
     "words": "#4fdcd0",
     "history": "#d79cff",
     "settings": "#9cc4ff",
@@ -79,15 +78,14 @@ HUES = {
     "voicefx": "#ffe08a",
     "radio": "#ff9fb8",
 }
-TALL = ("dict", "translate", "capture", "words", "history", "settings")
-WIDE = ("chat", "memo", "read", "record", "tuner", "octave", "voicefx", "radio")
+TALL = ("dict", "translate", "capture", "chat", "memo", "record", "words", "history", "settings")
+WIDE = ("tuner", "octave", "voicefx", "radio")
 NAMES = {
     "dict": "查词典",
     "translate": "对话翻译",
     "capture": "识图朗读",
     "chat": "AI 聊天",
     "memo": "语音速记",
-    "read": "朗读",
     "words": "生词本",
     "history": "历史记录",
     "settings": "设置",
@@ -235,19 +233,6 @@ def _(s: Sigil) -> None:
     s.line("M10.5 29.5C15.5 27.5 18.5 30.5 22.5 28.5")
     s.spark(26, 26.2, 2.8)
     s.spark(19.5, 24.6, 1.3)
-
-
-@sigil("read")
-def _(s: Sigil) -> None:
-    # A scroll that speaks: its voice is the spell.
-    s.line("M7 13.5C3.2 13.5 3.2 25.5 7 25.5")
-    s.line("M7 13.5H23")
-    s.line("M7 25.5H23")
-    s.line("M23 13.5C26.8 13.5 26.8 25.5 23 25.5")
-    s.line("M10.5 17.5H19.5")
-    s.line("M10.5 21H16.5")
-    s.enchant(arc(23, 12.5, 3.8, -80, 10))
-    s.enchant(arc(23, 12.5, 6.4, -78, 8))
 
 
 @sigil("words")

@@ -1,4 +1,5 @@
 > 本文是 2026-12-16 改版前的原 README，作为开发 / 运维参考手册保留；概览与图文介绍见 [../README.md](../README.md)。
+> 2026-12-17 起推送朗读已删除（`POST /api/speak`、`GET /api/readaloud` 和后台的「推送朗读」页），下文讲到它的地方只作历史参考。
 
 # pen-hub
 

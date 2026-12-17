@@ -44,7 +44,6 @@ TILES = [
     "识图朗读",
     "AI 聊天",
     "语音速记",
-    "朗读",
     "生词本",
     "历史记录",
     "设置",
@@ -75,7 +74,6 @@ def c_string_define(source: str, name: str) -> str:
         "CapturePage.qml",
         "ChatPage.qml",
         "MemoPage.qml",
-        "ReadaloudPage.qml",
         "RecorderPage.qml",
         "VoicesPage.qml",
         "SettingsVoiceRow.qml",
@@ -121,7 +119,6 @@ PAGES_TO_THE_RULE = [
     "CapturePage.qml",
     "ChatPage.qml",
     "MemoPage.qml",
-    "ReadaloudPage.qml",
     "RecorderPage.qml",
     "TranslatePage.qml",
     "VoicesPage.qml",
@@ -227,7 +224,7 @@ def test_the_home_has_four_pages_with_room_round_every_card():
     at least 95 by 44, inside the screen and clear of the frame's corner scrolls,
     and over no other card of its page."""
     cards = cards_of(home_tables())
-    assert len(cards) == 14
+    assert len(cards) == 13
     by_page: dict = {}
     for key, name, page, x, y, w, h, *_ in cards:
         page, x, y, w, h = (int(value) for value in (page, x, y, w, h))
@@ -238,7 +235,8 @@ def test_the_home_has_four_pages_with_room_round_every_card():
         assert name, key
         by_page.setdefault(page, []).append((x, y, w, h))
     assert sorted(by_page) == [0, 1, 2, 3]
-    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 4, 3, 4]
+    # 说与听 had four until 朗读 left (2026-12-17): three tall cards, like 学习.
+    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 3, 3, 4]
     for boxes in by_page.values():
         for a in boxes:
             for b in boxes:
@@ -315,25 +313,24 @@ same([home.page, home.dragging, home.dragX, opened.length], [1, false, 0, 3],
 // A drag too short to turn springs back.
 home.press(80, 50); home.move(50, 50); home.release(52, 50)
 same(home.page, 1, "28 pixels back does not turn")
-// 说与听: four wide cards.
-home.press(80, 50); home.release(80, 50)
+// 说与听: three tall cards.
+home.press(58, 80); home.release(58, 80)
 same(opened.slice(3), ["ChatPage.qml"], "a tap on AI 聊天")
-home.press(240, 50); home.release(240, 50)
+home.press(160, 80); home.release(160, 80)
 same(opened.slice(4), ["MemoPage.qml"], "a tap on 语音速记")
-home.press(80, 116); home.release(80, 116)
-same(opened.slice(5), ["ReadaloudPage.qml"], "a tap on 朗读")
-home.press(240, 116); home.release(240, 116)
-same(opened.slice(6), ["RecorderPage.qml"], "a tap on 录音")
-same([home.tileAt(158, 50), home.tileAt(80, 86)], ["", ""], "the gaps between four cards")
+home.press(262, 80); home.release(262, 80)
+same(opened.slice(5), ["RecorderPage.qml"], "a tap on 录音")
+same([home.tileAt(109, 80), home.tileAt(211, 80)], ["", ""], "the gaps between three cards")
+same(home.tileAt(5, 80), "", "and the edge of the page")
 // A drag turns to 记录与设置.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
 same(home.page, 2, "a drag of 50 pixels turns")
 home.press(56, 60); home.release(56, 60)
-same(opened.slice(7), ["page_new_words_book"], "a tap on 生词本")
+same(opened.slice(6), ["page_new_words_book"], "a tap on 生词本")
 home.press(160, 60); home.release(160, 60)
-same(opened.slice(8), ["page_history"], "a tap on 历史记录")
+same(opened.slice(7), ["page_history"], "a tap on 历史记录")
 home.press(264, 60); home.release(264, 60)
-same(opened.slice(9), ["page_sys_settings"], "a tap on 设置")
+same(opened.slice(8), ["page_sys_settings"], "a tap on 设置")
 // On to 音乐: one card for each play.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
 same(home.page, 3, "the fourth page")
@@ -341,7 +338,7 @@ home.press(80, 50); home.release(80, 50)
 home.press(240, 50); home.release(240, 50)
 home.press(80, 116); home.release(80, 116)
 home.press(240, 116); home.release(240, 116)
-same(opened.slice(10), ["TunerPage.qml", "OctaveHome.qml", "VoiceFxPage.qml", "RadioPage.qml"],
+same(opened.slice(9), ["TunerPage.qml", "OctaveHome.qml", "VoiceFxPage.qml", "RadioPage.qml"],
     "the four plays")
 // Past the last page a drag meets resistance: a third of its way.
 home.press(200, 100); home.move(140, 100)
@@ -423,10 +420,10 @@ def test_the_root_is_the_stock_main_with_the_castle_first():
         assert kept in root, kept
 
 
-def test_the_nine_functions_of_the_brief_come_first_in_order():
+def test_the_eight_functions_of_the_brief_come_first_in_order():
     home = read("CastleHome.qml")
     # The pages group the cards by what they are for, so the recorder stands between
-    # 朗读 and 生词本; among themselves the nine keep the brief's order.
+    # 语音速记 and 生词本; among themselves the eight keep the brief's order.
     names = [name for _, name, *_ in cards_of(home_tables())]
     assert [name for name in names if name in TILES] == TILES
     assert [name for name in names if name not in TILES] == [
@@ -453,7 +450,6 @@ def test_each_card_opens_the_stock_page_or_our_own_page():
     assert actions["capture"] == ("page", '"CapturePage.qml"')
     assert actions["chat"] == ("page", '"ChatPage.qml"')
     assert actions["memo"] == ("page", '"MemoPage.qml"')
-    assert actions["read"] == ("page", '"ReadaloudPage.qml"')
     assert actions["record"] == ("page", '"RecorderPage.qml"')
     assert actions["tuner"] == ("page", '"TunerPage.qml"')
     assert actions["octave"] == ("page", '"OctaveHome.qml"')
@@ -764,7 +760,6 @@ def test_every_own_page_puts_the_pen_s_side_keys_first():
         ("MemoPage.qml", "memo", {"press", "release"}),
         ("RecorderPage.qml", "recorder", {"press", "tap"}),
         ("CapturePage.qml", "capPage", {"press", "tap"}),
-        ("ReadaloudPage.qml", "read", {"release", "tap"}),
     ]:
         page = read(name)
         assert f"VolumeKeys {{\n        page: {root}\n" in page, name
@@ -1094,8 +1089,6 @@ def test_the_voice_helper_records_with_arecord_and_sends_the_wav_to_the_hub():
         "ask)",
         "voice-start|voice-ask|voice-memo",
         "voices|voices-pick",
-        "readaloud)",
-        "readaloud-read)",
         "stop-tts",
     ]:
         assert verb in dispatcher, verb
@@ -1132,7 +1125,6 @@ def test_stopping_speech_is_one_script_every_helper_calls():
         "pen_cmd.sh",
         "voice_once.sh",
         "capture_once.sh",
-        "readaloud_once.sh",
         "ask_once.sh",
         "voices_once.sh",
     ]:
@@ -1197,7 +1189,6 @@ def test_every_fixed_json_line_the_helpers_print_is_well_formed():
         "voice_once.sh",
         "ask_once.sh",
         "capture_once.sh",
-        "readaloud_once.sh",
         "voices_once.sh",
     ]:
         helper = read(name)
@@ -1274,7 +1265,6 @@ def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
     for name in [
         "ChatPage.qml",
         "MemoPage.qml",
-        "ReadaloudPage.qml",
         "RecorderPage.qml",
         "VoicesPage.qml",
     ]:
@@ -1285,9 +1275,6 @@ def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
         assert "hideStockStatusBar: true" in page, name
     assert '"voice-start"' in read("ChatPage.qml") and '"voice-ask"' in read("ChatPage.qml")
     assert '"voice-start"' in read("MemoPage.qml") and '"voice-memo"' in read("MemoPage.qml")
-    assert '"readaloud"' in read("ReadaloudPage.qml") and '"readaloud-read"' in read(
-        "ReadaloudPage.qml"
-    )
 
 
 def test_the_home_wifi_icon_lights_up_on_any_connected_ssid_not_just_home_portal():

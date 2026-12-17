@@ -581,7 +581,8 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
     ]
     # recorder-1 stays the trunk's batch of the single system (its own files,
     # the recorder's four, the plan's two, the side keys' two, the
-    # translation's three and the voices' four: thirty lines); unified-1 has
+    # translation's three and the voices' four: twenty-eight lines since 朗读
+    # left on 2026-12-17); unified-1 has
     # grown since (the engine and the music room), so
     # every line of recorder-1 has to be a line of unified-1 still, with the
     # same bytes, target and mode.
@@ -599,7 +600,7 @@ def test_recorder_1_is_unified_1_under_a_name_of_its_own_so_its_rollback_is_narr
         for line in (batches / batch_name / "manifest").read_text().splitlines()
         if line and not line.startswith("#")
     }
-    assert len(lines) == 30
+    assert len(lines) == 28
     for name, path, mode in lines:
         assert (name.strip(), path.strip(), mode.strip()) in whole_lines, name
         if name.strip() not in later:

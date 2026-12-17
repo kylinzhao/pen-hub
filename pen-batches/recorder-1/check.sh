@@ -3,7 +3,7 @@
 # assets, a three-second recording made by the helper from RAM, and the share
 # server answering from RAM on the loopback and on the pen's Wi-Fi address.
 sh -n "$b/dicpen" && echo "syntax ok: dicpen"
-for f in capture_once.sh ask_once.sh voice_once.sh speak_once.sh stop_speech.sh readaloud_once.sh pen_cmd.sh recorder_once.sh; do sh -n "$b/$f" && echo "syntax ok: $f"; done
+for f in capture_once.sh ask_once.sh voice_once.sh speak_once.sh stop_speech.sh pen_cmd.sh recorder_once.sh; do sh -n "$b/$f" && echo "syntax ok: $f"; done
 hdr=$(head -c 4 "$b/libqthook.so" | od -An -tx1 | tr -d ' \n')
 [ "$hdr" = 7f454c46 ] && echo "ELF ok: libqthook.so" || { echo "BAD ELF: libqthook.so"; exit 1; }
 hdr=$(head -c 20 "$b/arkasr.so" | od -An -tx1 | tr -d ' \n')
@@ -12,7 +12,7 @@ for a in castle-bg.png wifi.png; do
   [ -s "/userdata/vibewand/assets/$a" ] || { echo "MISSING /userdata/vibewand/assets/$a (apply launcher-2 first)"; exit 1; }
 done
 echo "assets present: castle-bg.png wifi.png"
-for q in CastleRoot.qml CastleHome.qml VolumeKeys.qml CapturePage.qml ChatPage.qml MemoPage.qml ReadaloudPage.qml RecorderPage.qml; do
+for q in CastleRoot.qml CastleHome.qml VolumeKeys.qml CapturePage.qml ChatPage.qml MemoPage.qml RecorderPage.qml; do
   [ -s "$b/VolumeKeys.js" ] || { echo "MISSING VolumeKeys.js"; exit 1; }
   [ -s "$b/$q" ] || { echo "MISSING $q"; exit 1; }
 done

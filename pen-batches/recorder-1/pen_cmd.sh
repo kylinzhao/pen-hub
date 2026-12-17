@@ -9,8 +9,6 @@
 #   voice-start | voice-ask | voice-memo   voice_once.sh (the pen's microphone)
 #   voices | voices-pick            voices_once.sh (音色; the body of voices-pick is a speaker id)
 #   tr-start | tr-stop                translate_once.sh (对话翻译; the body is "zh>en" or "en>zh")
-#   readaloud                       readaloud_once.sh: newest pushed texts
-#   readaloud-read                  readaloud_once.sh: speak one pushed text
 #   rec-*                           recorder_once.sh (录音笔: start, stop, state, list, delete, share-on, share-off)
 #   stop-tts                        silence the pen
 set -u
@@ -47,12 +45,6 @@ case "$verb" in
     tr-start|tr-stop)
         [ "$verb" != tr-start ] || { "$UNIFIED/radio_stop.sh" >/dev/null 2>&1; sleep 0.3; }
         exec "$UNIFIED/translate_once.sh" "$verb"
-        ;;
-    readaloud)
-        exec "$UNIFIED/readaloud_once.sh" list
-        ;;
-    readaloud-read)
-        exec "$UNIFIED/readaloud_once.sh" read
         ;;
     rec-*)
         exec "$UNIFIED/recorder_once.sh" "$verb"

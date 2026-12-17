@@ -20,8 +20,8 @@ SETTING = "PEN_HUB_OWNER_PASSWORD_HASH"
 
 # The pages of the backend and a page that is nobody's: the door must not need
 # to know one from another.
-PATHS = ("/words", "/history", "/memos", "/readaloud", "/status", "/nowhere")
-PAGES = ("/words", "/history", "/memos", "/readaloud", "/status")
+PATHS = ("/words", "/history", "/memos", "/status", "/nowhere")
+PAGES = ("/words", "/history", "/memos", "/status")
 
 
 def said_on(page: bytes) -> str:

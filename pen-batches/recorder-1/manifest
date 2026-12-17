@@ -10,7 +10,6 @@ translate_once.sh | /userdata/vibewand/unified/translate_once.sh | 755
 voices_once.sh | /userdata/vibewand/unified/voices_once.sh | 755
 speak_once.sh | /userdata/vibewand/unified/speak_once.sh | 755
 stop_speech.sh | /userdata/vibewand/unified/stop_speech.sh | 755
-readaloud_once.sh | /userdata/vibewand/unified/readaloud_once.sh | 755
 recorder_once.sh | /userdata/vibewand/unified/recorder_once.sh | 755
 sharehttpd | /userdata/vibewand/unified/sharehttpd | 755
 CastleRoot.qml | /userdata/vibewand/unified/CastleRoot.qml | 644
@@ -20,7 +19,6 @@ CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 CapturePage.qml | /userdata/vibewand/unified/CapturePage.qml | 644
 ChatPage.qml | /userdata/vibewand/unified/ChatPage.qml | 644
 MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
-ReadaloudPage.qml | /userdata/vibewand/unified/ReadaloudPage.qml | 644
 RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
 TranslatePage.qml | /userdata/vibewand/unified/TranslatePage.qml | 644
 SettingsVoiceRow.qml | /userdata/vibewand/unified/SettingsVoiceRow.qml | 644

@@ -16,7 +16,6 @@ from urllib.parse import urlencode
 
 from pen_hub.http import Response
 from pen_hub.ports import Memo
-from pen_hub.readaloud import ReadAloud
 from pen_hub.records import Lookup, Word
 
 esc = escape
@@ -28,7 +27,6 @@ PAGES = {
     "/words": "生词本",
     "/history": "历史记录",
     "/memos": "速记",
-    "/readaloud": "推送朗读",
     "/status": "状态",
 }
 ROWS_PER_PAGE = 50
@@ -46,15 +44,6 @@ REFUSALS = {
     "shut_out": (429, "错的次数太多，请过一分钟再试。"),
 }
 
-# How a reading went, by what the page was sent back with.
-OUTCOMES = {
-    "sent": "已经发给笔，正在读。",
-    "no-pen": "笔没有连接，这一段没有读。",
-    "empty": "没有可以读的文字。",
-    "gone": "这一条内容已经不在了。",
-    "bad-link": "这个链接打不开，或者里面没有可以读的文字。",
-}
-EXCERPT_CHARS = 60
 # The status the revival gateway answers its test address with
 # (docs/research/sogou-revival.md).
 GATEWAY_IS_UP = 204
@@ -205,49 +194,6 @@ def memos(rows: Sequence[Memo], *, offset: int) -> Response:
     )
 
 
-def read_aloud(
-    *, connected: bool, battery: int | None, pushed: Sequence[ReadAloud], outcome: str = ""
-) -> Response:
-    """The page that has the pen read. `pushed` is every text it was given, newest first."""
-    if connected:
-        charge = f"，电量 {battery}%" if battery is not None else ""
-        pen = f"笔已连接{charge}。贴一段文字，笔会直接读出来。"
-    else:
-        pen = "笔没有连接，连上之后才能朗读。"
-    form = (
-        '<form method="post" action="/readaloud/text" class="stack">\n'
-        '<label for="text">一段文字</label>\n'
-        '<textarea id="text" name="text" rows="6" required></textarea>\n'
-        '<button type="submit">让笔朗读</button>\n</form>\n'
-        '<form method="post" action="/readaloud/link" class="stack">\n'
-        '<label for="url">或者一个链接，先预览，确认之后笔才读</label>\n'
-        '<input id="url" type="url" name="url" placeholder="https://" required>\n'
-        '<button type="submit">取来预览</button>\n</form>'
-    )
-    body = [f'<p class="pen">{pen}</p>', form, "<h2>已推送的内容</h2>"]
-    if outcome in OUTCOMES:
-        body.insert(1, f'<p class="notice">{OUTCOMES[outcome]}</p>')
-    if pushed:
-        body.append(
-            '<table>\n<thead><tr><th class="time">时间</th><th>内容</th><th></th></tr></thead>\n'
-            "<tbody>\n"
-            + "".join(
-                "<tr>"
-                f'<td class="time">{_clock(item.created_at)}</td>'
-                f"<td>{esc(_excerpt(item.text))}</td>"
-                '<td class="act"><form method="post" action="/readaloud/again">'
-                f'<input type="hidden" name="id" value="{esc(item.id)}">'
-                '<button class="small">再读一遍</button></form></td>'
-                "</tr>\n"
-                for item in pushed
-            )
-            + "</tbody>\n</table>"
-        )
-    else:
-        body.append('<p class="empty">还没有推送过内容。</p>')
-    return _page(_frame("/readaloud", "\n".join(body)), title=PAGES["/readaloud"])
-
-
 def status(*, connected: bool, battery: int | None, hermes: bool, gateway: int | None) -> Response:
     """What is working right now. `gateway` is the status the revival gateway answered
     with, or None when nothing answered."""
@@ -273,20 +219,6 @@ def status(*, connected: bool, battery: int | None, hermes: bool, gateway: int |
         '<p class="tools">这是打开这一页时的结果。<a href="/status">再查一次</a></p>'
     )
     return _page(_frame("/status", body), title=PAGES["/status"])
-
-
-def preview(*, url: str, text: str, cut: bool) -> Response:
-    """The text taken from a link, to be confirmed, cut or corrected before the pen reads it."""
-    length = f"内容较长，只取了前 {len(text)} 字。" if cut else f"一共 {len(text)} 字。"
-    body = (
-        "<h2>预览</h2>\n"
-        f'<p class="tools">来自 {esc(url)}。{length}可以先改一改，确认之后笔才开始读。</p>\n'
-        '<form method="post" action="/readaloud/text" class="stack wide">\n'
-        f'<textarea name="text" rows="14">{esc(text)}</textarea>\n'
-        '<button type="submit">确认，让笔朗读</button>\n</form>\n'
-        '<p><a href="/readaloud">不读了，回去</a></p>'
-    )
-    return _page(_frame("/readaloud", body), title=PAGES["/readaloud"])
 
 
 def _list(
@@ -375,12 +307,6 @@ def _pager(path: str, q: str, offset: int, shown: int, total: int) -> str:
         links.append(link(offset + ROWS_PER_PAGE, "更早的"))
     where = f"第 {offset + 1} 到 {offset + shown} 条，" if links else ""
     return f'<p class="tools">{where}共 {total} 条。{" ".join(links)}</p>'
-
-
-def _excerpt(text: str) -> str:
-    """The opening of a text, on one line, for the list of what was pushed."""
-    line = " ".join(text.split())
-    return line if len(line) <= EXCERPT_CHARS else line[: EXCERPT_CHARS - 1] + "…"
 
 
 def _clock(moment: datetime) -> str:

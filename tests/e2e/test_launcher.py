@@ -1,4 +1,4 @@
-"""Requirements 2 and 7 at the hub's end of the function list: the pen asks, the hub answers.
+"""Requirement 2 at the hub's end of the function list: the pen asks, the hub answers.
 
 The list is a QML file on the pen, built elsewhere. It reaches the hub
 through one action, `switch_conversation {id, title}`, which the pen daemon
@@ -20,14 +20,6 @@ from tests.http import call
 BUSY = "我还在想，请稍等。"
 NOTHING_YET = "还没有记录"
 READING = wand.State(status="idle", focus="正在朗读")
-
-SHORT_PUSH = "明天记得带红领巾。"
-# 23 characters: the row's title has to be cut, right after a comma.
-LONG_PUSH = "从前有一座山，山里有一座庙，庙里有一个老和尚。"
-LONG_PUSH_TITLE = "从前有一座山，山里有一座庙..."
-LONG_PUSH_REST = "庙里有一个老和尚。"
-# 204 characters, which the pen takes as two pieces.
-LONG_TEXT = "这是要读给笔听的一句话。" * 17
 
 LONG_DETAIL = "n. 一种生长在热带的水果，外皮黄色，果肉香甜，可以生吃。"
 
@@ -114,83 +106,9 @@ async def reading_after(pen, first: int, text: str) -> list:
     return pen.received[first:]
 
 
-async def push(hub, text: str) -> None:
-    status, _ = await asyncio.to_thread(call, f"{hub.http_url}/api/speak", {"text": text})
-    assert status == 202
-
-
 async def post_lookups(hub, records: list[dict]) -> None:
     status, _ = await asyncio.to_thread(call, f"{hub.http_url}/api/lookups", {"lookups": records})
     assert status == 200
-
-
-async def pushed_ids(hub) -> list[str]:
-    _, body = await asyncio.to_thread(call, f"{hub.http_url}/api/readaloud")
-    return [item["id"] for item in json.loads(body)["readalouds"]]
-
-
-async def test_the_read_page_lists_what_was_pushed_and_reads_one_again_whole(hub, pen):
-    await push(hub, LONG_PUSH)
-    await push(hub, SHORT_PUSH)
-    await pen.eventually(lambda: "".join(pen.spoken()) == LONG_PUSH + SHORT_PUSH)
-    newest, older = await pushed_ids(hub)
-
-    state = await page_after(pen, await ask(pen, "launcher:read"), "朗读")
-
-    assert state.conversations == [
-        {"id": f"read:{newest}", "title": SHORT_PUSH, "sub": ""},
-        {"id": f"read:{older}", "title": LONG_PUSH_TITLE, "sub": LONG_PUSH_REST},
-    ]
-    assert (state.last_text, state.status) == ("第 1/1 页", "idle")
-    assert state.focus, "one line of guidance"
-    assert pen.unknown() == [], "the page stayed inside the contract"
-
-    again = await page_after(pen, await ask(pen, "launcher:read:1"), "朗读")
-    assert again == state, "naming the first page is the same as not naming one"
-
-    answers = await reading_after(pen, await ask(pen, f"read:{older}"), LONG_PUSH)
-    assert answers == [replace(READING, last_text=LONG_PUSH), wand.TtsSpeak(text=LONG_PUSH)]
-
-
-async def test_the_read_list_pages_like_the_others(hub, pen):
-    texts = [f"第{number}段。" for number in range(1, 6)]
-    for text in texts:
-        await push(hub, text)
-    await pen.eventually(lambda: "".join(pen.spoken()) == "".join(texts))
-    newest_first = await pushed_ids(hub)
-
-    state = await page_after(pen, await ask(pen, "launcher:read"), "朗读")
-    assert state.conversations == [
-        {"id": f"read:{identity}", "title": title, "sub": ""}
-        for identity, title in zip(
-            newest_first[:4], ["第5段。", "第4段。", "第3段。", "第2段。"], strict=True
-        )
-    ]
-    assert state.last_text == "第 1/2 页"
-
-    state = await page_after(pen, await ask(pen, "launcher:read:2"), "朗读")
-    assert state.conversations == [{"id": f"read:{newest_first[4]}", "title": "第1段。", "sub": ""}]
-    assert state.last_text == "第 2/2 页"
-
-
-async def test_a_long_push_is_short_on_the_screen_and_whole_in_the_ear(hub, pen):
-    await push(hub, LONG_TEXT)
-    await pen.eventually(lambda: "".join(pen.spoken()) == LONG_TEXT)
-    (only,) = await pushed_ids(hub)
-
-    state = await page_after(pen, await ask(pen, "launcher:read"), "朗读")
-
-    (row,) = state.conversations
-    assert row["id"] == f"read:{only}"
-    assert len(row["title"]) <= 16 and len(row["sub"]) <= 28, "the screen is 320×170"
-    assert LONG_TEXT.startswith(row["title"][:10]), "a row starts where the text starts"
-
-    answers = await reading_after(pen, await ask(pen, f"read:{only}"), LONG_TEXT)
-    pieces = [m.text for m in answers if isinstance(m, wand.TtsSpeak)]
-    assert len(pieces) == 2
-    assert all(len(piece) <= wand.PEN_SPEECH_MAX_CHARS for piece in pieces)
-    assert answers[0].focus == "正在朗读"
-    assert len(answers[0].last_text) <= 28
 
 
 async def test_the_word_book_is_four_rows_a_page_with_the_newest_first(hub, pen):
@@ -255,7 +173,7 @@ async def test_the_history_page_lists_every_lookup_and_reads_what_was_scanned(hu
 
 @pytest.mark.parametrize(
     "switch_id, title",
-    [("launcher:read", "朗读"), ("launcher:words:1", "生词本"), ("launcher:history:1", "历史记录")],
+    [("launcher:words:1", "生词本"), ("launcher:history:1", "历史记录")],
 )
 async def test_a_list_with_nothing_in_it_says_so(hub, pen, switch_id, title):
     state = await page_after(pen, await ask(pen, switch_id), title)
@@ -268,7 +186,7 @@ async def test_a_list_with_nothing_in_it_says_so(hub, pen, switch_id, title):
     "switch_id",
     [
         "launcher:",
-        "launcher:read:1:2",
+        "launcher:words:1:2",
         "launcher:words:0",
         "launcher:words:next",
         "launcher:settings:1",
