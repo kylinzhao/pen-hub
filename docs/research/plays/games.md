@@ -36,7 +36,10 @@ Rules that follow, beyond `AGENTS.md`:
 | --- | --- |
 | `/dev/input/event2` `adc-keys` emits `KEY_VOLUMEDOWN` (114) and `KEY_VOLUMEUP` (115); the device tree also describes `KEY_ESC`, `KEY_NEXT` (`trans:ch->for`) and `KEY_PREVIOUS` (`trans:for->ch`), which nobody has pressed | `evtest` on the pen, 2026-12-15 and 2026-12-17 |
 | `/dev/input/event3` `gpio-keys` emits `KEY_CAMERA` (212): the tip switch, 20 ms of debounce | the same |
-| the device tree's `poll-interval` for the side keys is 100 (the unit was not confirmed) | 2026-12-17 |
+| **the side keys are an ADC that the kernel polls every 100 ms.** A press written into event2 is handed to readers at the next tick of a 100 ms grid (six runs; the device tree says `poll-interval` 100), so a real press will reach the input layer between 0 and 100 ms late | `tools/keyprobe`, 2026-12-17 21:55 to 22:05 |
+| the keys' channel is `/sys/bus/iio/devices/iio:device0/in_voltage2_raw` (the `adc-keys` node's `io-channels`: phandle `0xc0`, channel 2). Any process reads it: 52 µs a read (36 to 56, one in some thousands at 3 to 5 ms); at rest 1015 to 1023 counts, the scale 1.7578125 mV a count. A loop that reads it and sleeps 500 µs turns 1412 times a second | the same |
+| the `input_event` time of event2 is the **wall clock**, not the monotonic clock (values like 1797515971 s), and the pen's wall clock was stepped by about a minute within an hour that night | the same |
+| a reader that holds event2 with `EVIOCGRAB` is granted the grab while the factory app runs; with the grab held the app logged no key and stepped no volume over three written presses; a reader that polls sees an event 0.12 to 4.2 ms after its stamp (10 of 10 under 4.3 ms) | the same |
 | the factory app learns a key through `DevManager`: a press is long after 0.48 s, a short one is announced when it **ends**, and then the app steps the volume (our `VolumeKeys.qml` puts it back) | measured 2026-12-15, presses written to event2 |
 | the stock app runs as uid 0, so a helper it starts can open the key devices; `evtest` opened event2 and event3 from a second reader | 2026-12-17 |
 | the launcher's `--watch-return` watcher (four taps = the old launcher) runs only with `UNIFIED="0"`; the app on the pen runs with the hook, so it is off | the pen's `/userdata/system/dicpen`, equal to the trunk's, 2026-12-17 |
@@ -125,11 +128,25 @@ pengame health                                            {"ok":true,"pengame":"
 
 - `run` reads the score, writes S16 LE mono PCM to stdout (the helper pipes it
   to `aplay -q -D default -f S16_LE -r 16000 -c 1`) at the pace the metronome
-  keeps (`pace` seconds ahead of the sound), and reads key events from `keys`
-  with `poll`, so a press is seen the moment the driver reports it.
-- `grab=1`: `ioctl(EVIOCGRAB)` on `keys` for the life of the round, so that
-  neither the factory app nor any other reader sees a key: no step of the
-  volume, no slider. The grab ends when the process ends, however it ends.
+  keeps (`pace` seconds ahead of the sound).
+- **Where the keys come from.** The kernel reports the side keys only every
+  100 ms (§1), which a rhythm game cannot judge on, so the engine reads the
+  keys' ADC channel itself (`keys=adc`, the default; `adc=PATH` names another):
+  a read every 500 µs, a key down when three samples in a row fall in its band,
+  up when three in a row read 1024 or more, and the moment of the press is the
+  first of the three, in the engine's own monotonic clock. The bands, from the
+  device tree's thresholds: below 171 音量加 (lane 1), 171 to 354 音量减 (lane
+  0), 355 to 560 中译外, 561 to 745 外译中, 746 to 1023 ESC, 1024 and above no
+  key. The last three change nothing in the state and do not count towards the
+  quit. `keys=<an evdev device>` is still accepted for a device that reports at
+  once: `poll` on it, and the engine's own clock at the read, never the event's
+  time, which on this kernel is the wall clock.
+- `grab=1`: event2 is opened and taken with `ioctl(EVIOCGRAB)` for the life of
+  the round and drained unread, so that neither the factory app nor any other
+  reader sees a key: no step of the volume, no slider. The grab ends when the
+  process ends, however it ends. A press written into the device by another
+  process is dropped while the grab holds, so a round cannot be driven that
+  way: only a finger or the ADC can.
 - **Where a press is judged.** The engine notes, for every block it writes,
   the pair (monotonic ms `m`, sample `n`). A key that goes down at monotonic
   `k` is at score position `(n + (k − m) · rate / 1000) / rate − latency / 1000`
@@ -380,7 +397,7 @@ On the Mac, as `tests/test_octave.py` and `tests/test_dictation.py` are:
 
 | # | Probe | Go / no-go |
 | --- | --- | --- |
-| P1 | the engine reads event2 while a round runs, with presses written to the device (音量减 only, the pen being at volume 0): the state's `last.d` of each, and that the factory app logs no `Key Press` while the grab holds | every press seen within 5 ms of the write; no step of the volume with `grab=1` |
+| P1 | the keys while a round runs. **Done in part, 2026-12-17 21:52 to 22:05 (`tools/keyprobe`, from RAM, the pen at volume 0):** the grab is granted beside the factory app, and with it held the app logged no key and stepped no volume; a written press is handed over only at the next 100 ms tick and never to another process while the grab holds, which is why the engine reads the ADC (§4); the channel reads in 52 µs and sits at 1015 to 1023 at rest. **Open, for a finger:** `keyprobe W` watches the channel beside event2; with the owner's presses it will say what each key reads when pressed, how long a press bounces, and how late the input layer reports it | a press seen within 5 ms of the ADC's first change; the bands of §4 hold, or are corrected from the log |
 | P2 | the sound pipe: the metronome through the helper while the microphone records; the click's place in the take against the engine's `t` and `w`, twenty times | the constant to within 20 ms; else the judge's windows grow |
 | P3 | the tip as a key: on a RAM page without `textScanEnabled`, a tip press — does the scan page open, does event3 reach the engine | no page change and the press seen: the tip is the confirm key; else the menus stay on the two keys |
 | P4 | a clap and a knock on the microphone beside a playing round (R7 of `octave.md`, never run) | nine of ten heard and at most two false in quiet: the clap mode; else it is dropped |

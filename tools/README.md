@@ -15,6 +15,7 @@ be lost. `docs/research/first-build-session.md` has their measured details.
 | `pen_restart.sh` | working, verified 2026-12-15 | The stock app restarted through its wrapper, never by hand: it looks at who runs the app first, leaves another session's test alone, waits for the hook's answer and reads the panel's three files (`AGENTS.md`) |
 | `pen_home_shot.sh` | working | The castle home's two pages drawn the same way, by the recorder's session |
 | `pen_page_shot.sh` | working, verified 2026-12-15 | Draws one of our QML pages off screen with the pen's own Qt over the cable alone, with stubs for the stock app's singletons (`home_stubs/`, shared with `pen_home_shot.sh`), and brings the 640×340 picture back in 32 KB pieces |
+| `keyprobe/keyprobe.c` | working, run on the pen 2026-12-17 | A freestanding aarch64 probe of the side keys, built by `keyprobe/build.sh` and run from the pen's RAM: it takes `/dev/input/event2` with `EVIOCGRAB`, times a press, reads the keys' ADC channel (`in_voltage2_raw`) and watches both at once. What it found is in `docs/research/plays/games.md` §1 and §13 |
 
 The SenseVoice model download lives in `scripts/fetch_sensevoice.py`.
 
