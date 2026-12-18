@@ -1628,3 +1628,39 @@ frame written **without** that zero gives one byte of the audio as the last mark
 once in the pre-flight above before its hand-made frame got its zero). Every writer in reach ends the
 text with the zero (`tests/test_library.py::id3_text`, and the files a phone sends), so nothing is
 changed; a song from a writer that leaves it out would show a broken mark at the end of its name.
+
+## The free room on the share page is in bytes (2026-12-18 13:31 to 13:50): “剩余 2.9 MB” on a pen with 2.86 GB free; fixed in the helper; checked on the pen from RAM; nothing on flash yet
+
+The owner uploaded a song after `music-5` and read on the music tab “剩余 2.9 MB”. Read on the pen at
+13:31: `df -k /mnt/sdcard` 3,010,902 KB in all, 2,998,105 KB free (1% used); the hook's `lib-list` said
+`"free":2998105`; the library one line, `m20261218T133048 … 明天会更好 范唱 … 9632958` (the owner had
+taken `cb0ym81i` off and uploaded again: the file's name on the phone is what the list shows now).
+
+- **The cause, in three places that agree:** the page's one `size()` (shared by both tabs) divides by
+  1,048,576; the recorder's list gives `"free"` in bytes from the server (`s_free_bytes`), so that tab
+  is right; `docs/research/music.md` writes `"free":bytes` for `lib-list`. The helper sent what `df -k`
+  says (`free_kb`): 2,998,105 kilobytes read as bytes are 2.9 MB. `tests/test_library.py` held it to
+  `> 0` only, against the Mac's own `df`, so KB and bytes both passed. A unit mismatch of mine from the
+  first day of the feature; not the space, not the upload.
+- **Who else reads it:** the pen's own pages show no free room (`LibraryPage.qml`, `TrackListPage.qml`);
+  `free_kb` beside this serves the room check `[ "$(free_kb)" -ge "$FREE_MIN" ]`, which is the helper's
+  own comparison in kilobytes and is unchanged.
+- The fix: `free_bytes()` beside `free_kb()` (the room × 1024), and `lib-list` tells that. **The pen's
+  `busybox sh` does 64-bit arithmetic**, read on the pen before the fix was trusted: `2998105 * 1024` =
+  `3070059520`, `9223372036854775807` whole — above the 2,147,483,647 a 32-bit shell would overflow at.
+- The test, `tests/test_library.py::test_the_list_s_free_is_in_bytes_as_the_design_and_the_page_say`:
+  a `df` of the test's own through the helper's `DF`, 2,000,000 KB free → `free == 2_000_000 * 1024`;
+  10,000 KB free → `10_000 * 1024`. Red first: `2000000 != 2048000000`. `tests/test_library.py` 27
+  passed; `tests/test_share_music.py` and `tests/test_share_httpd.py` 120 passed; `ruff check` and
+  `ruff format --check` clean.
+- **Every batch that carries the helper was refilled before the suite this time** (`cmp` against the
+  source: `music-1`, `music-2`, `music-4`, `music-5`, `storage-1`, `unified-1`, the new `music-6` —
+  all the same). `music-2` had been left with the server and the page of before `music-5` as well: its
+  `make.sh` filled them from `unified-1` too.
+- 13:49, the batch's pre-flight (`pen-batches/music-6/check.sh`) by hand from `/tmp/pen-batch/music-6`
+  on the pen, the helper from RAM against the real library: `df` 2,998,105 KB free → the helper says
+  `free = 3070059520`, **“剩余 2927 MB”** on the page; `library.tsv` the same before and after.
+- 13:38 to 13:51, the whole suite on `6b8afc2`, into a file of its own (`/tmp/fu-probe/suite-free-unit.txt`):
+  **1444 passed in 756 s, exit 0** — nothing failed, nothing skipped; one test more than the trunk's
+  1443 (the new one). The run's own completion notice (`exec_55ce0d13`) and the file's time were matched
+  before anything was merged.
