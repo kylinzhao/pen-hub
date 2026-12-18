@@ -1524,7 +1524,7 @@ screenshot of the pen's framebuffer); a song uploaded after the move; what a com
 The record: `docs/evidence/2026-12-17T2155-storage-1-on-the-pen.txt` (check, apply, the hook's
 answers, the second apply).
 
-## A song with no tag keeps its file's name (2026-12-18 11:50 to 12:35): found by the owner's eye, fixed in the page, the server and the helper; checked on the pen from RAM; nothing on flash yet
+## A song with no tag keeps its file's name (2026-12-18 11:50 to 12:50): found by the owner's eye, fixed in the page, the server and the helper; ON THE PEN'S FLASH, batch `music-5`
 
 The owner uploaded a song from a phone at 11:50 and saw it as `cb0ym81i` in the list. Read on the pen:
 `library.tsv` held `m20261218T115048 … cb0ym81i … 240 … 9632958`, and the hook's own `lib-add.in` still
@@ -1578,7 +1578,36 @@ the file **on the phone**.
   untouched), `tests/test_store.py` 9 passed. The batches of the recorder and of the memos carry the
   server and the page of their own time, not the helper, and are not held to the source by any test:
   left as they were. The rule, the third time now: **a helper shared with other batches is refilled in
-  every batch that carries it, whoever cut it.**
+  every batch that carries it, whoever cut it.** The suite on the final tree, 12:34 to 12:45: **1442
+  passed, 1 skipped in 695 s**, `ruff check` and `ruff format --check` clean (one doc commit followed
+  the start of the run; no test reads that file — `tests/test_voices.py` names it in a comment only,
+  and it was run again after: 13 passed).
+- The trunk `poteto/next` fast-forwarded from `9f5e98e` to `83447a8` at 12:46 (`git merge --ff-only`).
+- 12:46:40, the pen as it was: no share server, the three files the trunk's old ones (`605fcaf2…`,
+  `4bb05e1d…`, `423de156…`), one line in the library, no `music-5` on it yet.
+- 12:47, the pre-flight from the trunk (`TRANSPORT=usb tools/pen_batch.sh check music-5`: the Mac and
+  the pen are on different networks today), the same four looks, passed.
+- 12:47:59, **`tools/pen_batch.sh apply music-5`**: three files verified on the pen — `sharehttpd`
+  `993ce530…` (25,744 bytes), `share-index.html` `ab711d25…` (20,327), `lib_once.sh` `cde87e8f…`
+  (32,562). Backups of the three old ones in `/userdata/vibewand/pen-hub-bak/music-5/` and
+  `pen-backups/music-5/`; **rollback `tools/pen_batch.sh rollback music-5`**, no restart needed: the
+  hook runs the helper afresh and every 传歌 starts the server anew (a server already running keeps
+  what it started with).
+- 12:48 to 12:50, **through the live hook, on the real library, the way a page's upload goes**:
+  `POST /lib-share-on` → `{"ok":true,"share":{"on":true,"url":"http://192.168.118.137/71242271/"}}`,
+  the server on the pen's Wi-Fi address, the page 200 and carrying `X-Filename`; a tone of three
+  seconds from sox and lame (no `TIT2`) uploaded to `<url>/music/api/upload` with
+  `X-Filename: %E5%B0%8F%E6%98%9F%E6%98%9F%EF%BC%88%E9%AA%8C%E8%AF%81%EF%BC%89.MP3` →
+  `{"ok":true,"id":"m20261218T124934","title":"小星星（验证）","artist":"","dur":3}` (whole-width
+  marks, the capital `.MP3` off); `POST /lib-list` → two tracks, the new one `小星星（验证）`; the page's
+  own `music/api/list` the same; `POST /lib-delete` → `{"ok":true}`, `POST /lib-share-off` →
+  `{"ok":true,"share":{"on":false}}`, nothing on port 80. The library is one line again, the owner's
+  `cb0ym81i`.
+
+**Not done by a person:** a song uploaded from a phone after this batch and seen in the pen's list.
+**Waiting for the owner:** the name of the song already on the pen (`m20261218T115048`, shown as
+`cb0ym81i`): it is in no file on the pen, so the line is to be changed by hand once the owner says
+what the song is called, or the song uploaded again.
 
 **Checked, not a defect:** the helper reads a text frame's whole length after its encoding byte, so
 the frame's closing zero (ID3v2.3 asks for one) comes along and is dropped on the way to the table. A
