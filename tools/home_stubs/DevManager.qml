@@ -11,4 +11,6 @@ QtObject {
     signal longVolUpReleased()
 
     function setVolume(level) { console.log("stub: volume " + level) }
+    // The pages keep the screen lit for a round with it, as the stock app's does.
+    function setScrBrightTimeTimerEnabled(on) {}
 }
