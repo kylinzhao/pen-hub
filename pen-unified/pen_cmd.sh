@@ -10,6 +10,7 @@
 #   voices | voices-pick            voices_once.sh (音色; the body of voices-pick is a speaker id)
 #   tr-start | tr-stop                translate_once.sh (对话翻译; the body is "zh>en" or "en>zh")
 #   rec-*                           recorder_once.sh (录音笔: start, stop, state, list, delete, share-on, share-off)
+#   game-start | game-stop | game-calib | game-db   games_once.sh (the games: a round of pengame, its calibration, the best results)
 #   stop-tts                        silence the pen
 #   cards-book                      dict_once.sh (单词自测卡: the words of a word book)
 #   recite-*                        recite_once.sh (古诗接句 and 成语接龙: hear, done, stop)
@@ -58,6 +59,7 @@ case "$verb" in
         ;;
     cards-*) exec "$UNIFIED/dict_once.sh" "$verb" ;;
     dict-*) exec "$UNIFIED/dict_once.sh" "$verb" ;;
+    game-*) exec "$UNIFIED/games_once.sh" "$verb" ;;
     octave-*) exec "$UNIFIED/octave_once.sh" "$verb" ;;
     radio-*) exec "$UNIFIED/radio_once.sh" "$verb" ;;
     recite-*) exec "$UNIFIED/recite_once.sh" "$verb" ;;
