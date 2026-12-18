@@ -179,9 +179,16 @@ Item {
                 if (page.shareOn)
                     page.slidePopEnabled = false
             } else {
+                // A refusal is said, in the line under the bar: a tap that does
+                // nothing is what the owner met on 2026-12-18.
                 page.shareOn = false
                 page.shareUrl = ""
-                page.shareError = "no_server"
+                page.shareError = data && data.error ? data.error : "no_server"
+                page.note = data && data.error === "no_wifi"
+                        ? "笔没有连 Wi-Fi，先连上再传歌"
+                        : (data && data.error === "no_server"
+                           ? "笔上还没有传输功能" : "传歌没有开始，请再试一次")
+                noteTimer.restart()
             }
         })
     }

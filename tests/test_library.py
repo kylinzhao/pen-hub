@@ -707,3 +707,28 @@ def test_the_art_of_the_library_card_is_what_the_pipeline_draws():
     )
     for picture in ("sig-library.png", "glow-library.png", "label-library.png"):
         assert (ROOT / "pen-ui" / "assets" / "home" / picture).is_file(), picture
+
+
+def test_the_share_verbs_reach_the_recorder_as_its_own(pen: Pen, tmp_path: Path):
+    """lib-share-on is the recorder's rec-share-on with the library's folder given
+    to the server. On 2026-12-18 the owner tapped 传歌 and nothing happened: the
+    helper passed `share-on` (the prefix only taken off) and the recorder answered
+    unknown_verb. The recorder is stood in for by a script that writes the verb
+    it was given, so the name is what is checked."""
+    seen = tmp_path / "seen"
+    stub = tmp_path / "recorder_once.sh"
+    stub.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$1" >"{seen}"\n'
+        'printf \'%s\\n\' \'{"ok":true,"share":{"on":true,"url":"http://192.168.50.2/12345678/"}}\'\n',
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    pen.env["RECORDER"] = str(stub)
+    assert pen.run("lib-share-on") == {
+        "ok": True,
+        "share": {"on": True, "url": "http://192.168.50.2/12345678/"},
+    }
+    assert seen.read_text().splitlines() == ["rec-share-on"], "the recorder hears its own verb"
+    assert pen.run("lib-share-off")["ok"] is True
+    assert seen.read_text().splitlines() == ["rec-share-off"]

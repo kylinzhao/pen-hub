@@ -704,8 +704,11 @@ case "$verb" in
         ok "\"id\":\"$body\""
         ;;
     lib-share-on | lib-share-off)
-        # The recorder's server, with this library's folder when it has one
-        exec "$RECORDER" "${verb#lib-}"
+        # The recorder's server, with this library's folder when it has one. The
+        # recorder's verbs are rec-share-on and rec-share-off: the prefix changes,
+        # it is not only taken off (2026-12-18: `share-on` was passed, and the
+        # recorder answered unknown_verb to a child's tap on 传歌).
+        exec "$RECORDER" "rec-${verb#lib-}"
         ;;
     *)
         err bad_verb
