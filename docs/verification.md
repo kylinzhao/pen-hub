@@ -1092,6 +1092,38 @@ bytes, the encoding byte and a BOM and no text, so a song made that way is filed
 name. The helper reads that empty title and falls back, as it should. An MP3 from a phone carries
 its own tag and is not touched by this.
 
+## 传歌 fixed on the pen's flash (2026-12-18 11:32): the share verb's name, and a refusal said
+
+The owner tapped 传歌 on 2026-12-18 before 11:04 and nothing happened. Read on the pen at
+11:04: the hook's working directory held `lib-list.in`, `lib-mode.in` and `lib-step.in` from the
+owner's taps (11:01 to 11:02) and no `lib-share-on.in`; the verb asked by hand of the
+dispatcher, the helper and the recorder in turn answered `unknown_verb`, `unknown_verb`,
+`{"ok":true,"share":{"on":true,…}}`. The helper did `exec "$RECORDER" "${verb#lib-}"`, which
+passes `share-on`: the prefix must change to `rec-`. And the page, on the refusal, set a
+property nothing showed. No test had called the verb (`RECORDER` was `/usr/bin/true` in the
+fixture).
+
+- 11:20, `tests/test_library.py::test_the_share_verbs_reach_the_recorder_as_its_own`, with a
+  recorder that writes the verb it heard: `['share-on'] != ['rec-share-on']` before the fix,
+  green after.
+- 11:25, from RAM on the pen with the pen's recorder and server: `lib-share-on` →
+  `{"ok":true,"url":"http://192.168.118.137/24138944/"}`, the page 200, the music tab's list
+  through the hook, `lib-share-off` → no server. Two false `no_server` before that clean run:
+  a server started by hand during the diagnosis held port 80, and the recorder's
+  `pidof sharehttpd` needs a moment after a kill.
+- 11:31, the pre-flight (`pen_batch.sh check music-4`), the same from the batch's own copy:
+  the address back, the page 200, stopped.
+- 11:32:17, batch `music-4` (two files) applied; `tools/pen_restart.sh`: 6 s, the hook
+  `{"ok":true}`, 0 QML problems.
+- 11:33:57, **through the live hook, as the page's tap reaches it**: `POST /lib-share-on` →
+  `{"ok":true,"share":{"on":true,"url":"http://192.168.118.137/46071499/"}}`, one `sharehttpd`,
+  the page 200, `music/api/list` through the hook; `POST /lib-share-off` →
+  `{"ok":true,"share":{"on":false}}`, no server. The two files on the flash are the trunk's
+  (`605fcaf2…`, `74f4891b…`, `c609d81`); backups in `pen-hub-bak/music-4/` and
+  `pen-backups/music-4/`; rollback `tools/pen_batch.sh rollback music-4` then `pen_restart.sh`.
+
+**Not done by a person:** the tap itself after the fix, and what the QR panel shows.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x

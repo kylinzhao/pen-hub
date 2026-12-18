@@ -1,0 +1,4 @@
+# file in this directory | path on the pen | mode
+# Written by make.sh out of unified-1: do not edit by hand.
+lib_once.sh | /userdata/vibewand/unified/lib_once.sh | 755
+LibraryPage.qml | /userdata/vibewand/unified/LibraryPage.qml | 644
