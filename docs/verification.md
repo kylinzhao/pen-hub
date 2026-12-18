@@ -1523,3 +1523,56 @@ screenshot of the pen's framebuffer); a song uploaded after the move; what a com
 
 The record: `docs/evidence/2026-12-17T2155-storage-1-on-the-pen.txt` (check, apply, the hook's
 answers, the second apply).
+
+## A song with no tag keeps its file's name (2026-12-18 11:50 to 12:35): found by the owner's eye, fixed in the page, the server and the helper; checked on the pen from RAM; nothing on flash yet
+
+The owner uploaded a song from a phone at 11:50 and saw it as `cb0ym81i` in the list. Read on the pen:
+`library.tsv` held `m20261218T115048 … cb0ym81i … 240 … 9632958`, and the hook's own `lib-add.in` still
+held the eight marks `cb0ym81i` alone. The file's ID3 block is 35 bytes with one frame, `TSSE`
+(`Lavf55.19.100`: the song was converted with ffmpeg), no `TIT2`, no `TPE1`, no ID3v1 at its end: the name
+of the song is not in the file. So the helper did what it was written to do, "a song with no tag is
+named after its file", and the file's name was the server's random part. The owner's pick: the name of
+the file **on the phone**.
+
+- The page sends the name as `X-Filename`, percent-encoded (`encodeURIComponent`); the server decodes
+  it (`url_decode`: `%XX` both cases, `+` a space) and hands the hook `lib-add` with the part's name, a
+  tab, the file's name; the helper takes that as the title of a song with no tag, the extension off,
+  tabs and newlines changed to spaces, 200 characters at most. A tag in the file still wins. A song
+  that reaches `lib-add` with no second name (a tool over the cable) is named after its part, as before.
+- A name too long for the server's thousand bytes **ends after a whole mark**: the first cut left
+  half a Chinese mark at the end, and the hook read its body as UTF-8 and answered nothing (`no_hook`).
+  `tests/test_share_music.py::test_a_file_s_name_too_long_ends_after_a_whole_mark` pins both cuts (one
+  inside a mark, one exactly after one); the decoder was run by hand on four shapes (inside a 3-byte
+  mark, after one, inside a 4-byte mark, ASCII only).
+- Tests: `tests/test_library.py::test_a_song_with_no_tag_is_named_after_its_file_on_the_phone`
+  (Chinese name, a name with spaces and a newline, no name, a tag over a name);
+  `tests/test_share_music.py::test_an_upload_carries_the_file_s_name_to_the_hook` and
+  `::test_the_page_sends_the_file_s_name_with_an_upload`. `tests/lib_helper_stub.sh` splits the body
+  the way the helper does. `ruff check` and `ruff format --check` clean.
+- `sharehttpd` rebuilt for aarch64, warning-free: 24,872 → 25,744 bytes (`993ce530…`).
+- 12:21 to 12:33, **on the pen, from RAM, through the pen's real hook**: a server from RAM with a
+  library and a work folder in RAM was given the real hook's port (the old helper on the flash answers
+  `bad_id` to a body with a tab before it touches anything, so the library could not change), and the
+  hook's `lib-add.in` was read after each upload:
+
+  | uploaded as `X-Filename` | the hook was handed |
+  | --- | --- |
+  | `%E5%B0%8F%E6%98%9F%E6%98%9F.mp3` | `kbtxohh4` TAB `小星星.mp3` |
+  | `My+Song+2.MP3` | `fiytj7vy` TAB `My Song 2.MP3` |
+  | (no header) | `fcc0yawt`, no tab |
+  | `%E5%AD%A6%E7%8C%AB%E5%8F%AB+%E7%AC%AC2%E9%A6%96.mp3` | `2dttzk38` TAB `学猫叫 第2首.mp3` |
+
+  The library on the flash: one line, mtime 11:50, before and after.
+- 12:27 to 12:33, the batch's pre-flight (`pen-batches/music-5/check.sh`) run by hand from
+  `/tmp/pen-batch/music-5` on the pen: a tone from sox and lame, a tag written by hand in front of it.
+  The helper from RAM: no tag + `小星星 第二首.MP3` → title `小星星 第二首`; no tag + no name →
+  `bbbbbb02`; a `TIT2` of `tagged song` + `别的名字.mp3` → `tagged song`. The server from RAM through
+  the real hook: `kmyobpbz` TAB `小星星.mp3`; and with no name sent, `63k4logh` alone, no tab (a page
+  from before this batch). The library on the flash the same before and after.
+
+**Checked, not a defect:** the helper reads a text frame's whole length after its encoding byte, so
+the frame's closing zero (ID3v2.3 asks for one) comes along and is dropped on the way to the table. A
+frame written **without** that zero gives one byte of the audio as the last mark of the title (seen
+once in the pre-flight above before its hand-made frame got its zero). Every writer in reach ends the
+text with the zero (`tests/test_library.py::id3_text`, and the files a phone sends), so nothing is
+changed; a song from a writer that leaves it out would show a broken mark at the end of its name.

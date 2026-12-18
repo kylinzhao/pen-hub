@@ -56,6 +56,15 @@ handed=$(od -An -c /tmp/vibewand-pen-cmd/lib-add.in | tr -s ' ' | tr -d '\n')
 echo "3 server: http $code $(cat "$W/answer"); the hook was handed: $handed"
 [ "$code" = 200 ] || fail "the upload did not answer"
 echo "$handed" | grep -q '\\t.*345 260 217 346 230 237 346 230 237 \. m p 3' || fail "the server did not hand the file's name to the hook"
+# 3b. the same with no name sent: the part's name alone, as a page of before this batch sends it
+code=$(curl -4 -s -m 8 -o "$W/answer" -w '%{http_code}' -X POST --data-binary @"$W/plain.mp3" -H 'Content-Type: audio/mpeg' "http://127.0.0.1:$P/musicchk/music/api/upload")
+handed=$(od -An -c /tmp/vibewand-pen-cmd/lib-add.in | tr -s ' ' | tr -d '\n')
+marks=$(cat /tmp/vibewand-pen-cmd/lib-add.in)
+echo "3b server, no name: http $code; the hook was handed: $handed"
+[ "$code" = 200 ] || fail "the upload without a name did not answer"
+echo "$handed" | grep -q '\\t' && fail "a tab was handed over with no name sent"
+case "$marks" in ????????) ;; *) fail "the hook was not handed a part's name alone: $marks" ;; esac
+case "$marks" in *[!a-z0-9]*) fail "not a part's name: $marks" ;; esac
 for p in /proc/[0-9]*; do c=$(tr '\0' ' ' <$p/cmdline 2>/dev/null) 2>/dev/null; case "$c" in *sharehttpd\ 127.0.0.1\ $P\ musicchk*) kill "${p#/proc/}" 2>/dev/null ;; esac; done
 rm -f /tmp/vibewand-pen-cmd/lib-add.in
 after=$(sha256sum "$L" | cut -c1-64)
