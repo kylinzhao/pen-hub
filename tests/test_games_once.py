@@ -614,6 +614,21 @@ def test_a_calibration_the_pen_could_not_honour_is_refused_and_starts_nothing(ga
     assert games.pids() == {} and games.running() == [] and games.state("game-calib") is None
 
 
+def test_an_engine_that_cannot_start_is_said_at_once(games):
+    """The real engine exits 2 and writes nothing when it cannot open the key
+    device (measured on its host build, where there is none): the helper says
+    so, and a page is not left waiting for a line that never comes."""
+    gone = Path(games.env["GAME"]).parent / "gone"
+    gone.write_text("#!/bin/sh\nexit 2\n")
+    gone.chmod(0o755)
+    games.env["GAME"] = str(gone)
+
+    assert games.run("game-start", A_ROUND) == {"ok": False, "error": "no_engine"}
+    assert games.run("game-calib", {"seconds": 10}) == {"ok": False, "error": "no_engine"}
+    assert games.pids() == {} and games.running() == []
+    assert games.state("game") is None and games.state("game-calib") is None
+
+
 def test_stopping_what_does_not_run_is_fine_and_an_unknown_verb_is_refused(games):
     assert games.run("game-stop") == {"ok": True}
     assert games.run("game-stop", {"what": "all"}) == {"ok": True}

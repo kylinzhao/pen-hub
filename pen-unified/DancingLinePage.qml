@@ -45,6 +45,9 @@ Item {
     property string held: ""
     property bool lit: false
     property bool starting: false
+    // When the round began: no first line from the engine in two seconds and
+    // half, and it is gone (it may exit before any line when it cannot start).
+    property double startedAt: 0
     // The menu's framed row, for a test to read.
     readonly property int framed: menu.at
 
@@ -197,6 +200,7 @@ Item {
         verdictJ = 0
         lastI = -1
         mode = "countin"
+        startedAt = Date.now()
         setLit(true)
         read.restart()
         Kit.post("game-db", JSON.stringify({set: {"last:line": id}}), function() {})
@@ -215,14 +219,18 @@ Item {
         Kit.readState("game", function(f) {
             if (f && f.seq === frame.seq && f.w === frame.w) {
                 if (!f.ended && Date.now() - f.w > 2000)
-                    lost()
+                    lost("这一轮断了，再试一次")
                 else
                     read.restart()
                 return
             }
             take(f)
         }, function() {
-            read.restart()
+            // no line at all since the round began: the engine never started
+            if (!frame.w && Date.now() - startedAt > 2500)
+                lost("没有开始，再试一次")
+            else
+                read.restart()
         })
     }
 
@@ -292,9 +300,10 @@ Item {
         }
     }
 
-    function lost() {
+    // lost <why>: the round is gone (it never began, or the engine fell silent)
+    function lost(why) {
         stopAll()
-        notice = "这一轮断了，再试一次"
+        notice = why
         mode = "menu"
     }
 

@@ -7,7 +7,10 @@
 #                 {"ok":true,"t0":<ms>} at once, and the round runs on: pengame
 #                 writes $WORK/game.json. {"ok":false,"error":"busy"} while a
 #                 round or a calibration runs, {"ok":false,"error":"no_score"}
-#                 for an id that is not a name in games/index.json.
+#                 for an id that is not a name in games/index.json,
+#                 {"ok":false,"error":"no_engine"} when the engine is gone
+#                 before it could write its first line (no key device, a score
+#                 it refuses): it writes that line before any sound.
 #   game-stop     —   {"ok":true} once nothing of the round runs: aplay first,
 #                 then the engine, by their pids. A calibration too.
 #   game-calib    {"bpm":100,"seconds":10,"latency":<ms>}   {"ok":true}; a
@@ -69,7 +72,22 @@ whole() { # whole <value> <min> <max>: a whole number, a minus in front allowed,
     [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]
 }
 
-alive() { kill -0 "$1" 2>/dev/null; }
+# zombie <pid>: a program that has exited and is waiting for the shell that
+# holds the pipeline to take notice of it. It is still in the table, so kill -0
+# finds it; the table tells (Linux, as the pen: /proc; a Mac: ps).
+zombie() {
+    if [ -r "/proc/$1/stat" ]; then
+        read -r st <"/proc/$1/stat" 2>/dev/null || return 1
+        st="${st##*) }"
+        [ "${st%% *}" = Z ]
+    else
+        st="$(ps -o state= -p "$1" 2>/dev/null | tr -d ' ')"
+        case "$st" in Z*) return 0 ;; esac
+        return 1
+    fi
+}
+
+alive() { kill -0 "$1" 2>/dev/null && ! zombie "$1"; }
 
 # kill_tag <pid file> <role> [signal]: every live program of that role
 kill_tag() {
@@ -162,6 +180,23 @@ start_game() {
 
 running() { live_tag "$PID" agw; }
 
+# The engine writes its first line before any sound. Gone without one, it
+# could not start (measured with its host build: without the key device it
+# exits 2 and says nothing), and a page would wait for a line that never
+# comes. So the verb waits for that line, a second and a half at most, and
+# answers no_engine when the engine is gone first: a program may take a
+# moment to start, and its line, not its pid, says that it did.
+engine_lives() { # engine_lives <the state file>
+    n=0
+    while [ ! -s "$1" ] && live_tag "$PID" g && [ "$n" -lt 75 ]; do
+        sleep 0.02
+        n=$((n + 1))
+    done
+    [ -s "$1" ] && return 0
+    stop_round
+    refuse no_engine
+}
+
 # db_values <get|set> <the column that names a key>: the values as they are
 # stored, under their names, a missing one null. A value comes back in its own
 # type: a number a number, a text a text, an object an object.
@@ -199,6 +234,7 @@ case "$verb" in
         # -t raw: aplay would otherwise read a header off the top of the sound.
         rm -f "$WORK/game.json"
         start_game run "score=$UNIFIED/games/scores/$id.json" "latency=$latency" "o=$WORK/game.json" grab=1 "keys=$KEYS"
+        engine_lives "$WORK/game.json"
         printf '{"ok":true,"t0":%s}\n' "$t0"
         ;;
     game-stop)
@@ -225,8 +261,8 @@ case "$verb" in
         # The speaker is one thing: a round that runs gives way to the click.
         stop_round
         rm -f "$WORK/game-calib.json"
-        put_state game-calib '{"ok":true,"done":false}'
         start_game calib "bpm=$bpm" "seconds=$seconds" "latency=$latency" "o=$WORK/game-calib.json" grab=1 "keys=$KEYS"
+        engine_lives "$WORK/game-calib.json"
         printf '{"ok":true}\n'
         ;;
     game-db)

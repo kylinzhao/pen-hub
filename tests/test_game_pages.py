@@ -152,6 +152,12 @@ def test_every_page_is_on_the_skeleton_with_a_key_menu_the_keys_and_the_back_pil
     assert "devManager.setScrBrightTimeTimerEnabled(!on)" in source, name
     death = block(source, "Component.onDestruction: {")
     assert 'Kit.post("game-stop"' in death and "setScrBrightTimeTimerEnabled(true)" in death, name
+    # An engine that cannot start writes no line at all (measured on its host
+    # build): the page gives up on a round two seconds and a half after it began.
+    assert 'lost("没有开始，再试一次")' in source and "Date.now() - startedAt > 2500" in source, (
+        name
+    )
+    assert 'lost("这一轮断了，再试一次")' in source, name
     # a round is polled one read at a time (the timer never repeats: each
     # answer starts the next), and nothing runs at rest
     assert "read.restart()" in source, name
