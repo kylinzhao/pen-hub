@@ -11,6 +11,9 @@ capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755
 dict_once.sh | /userdata/vibewand/unified/dict_once.sh | 755
 games_once.sh | /userdata/vibewand/unified/games_once.sh | 755
 hear_once.sh | /userdata/vibewand/unified/hear_once.sh | 755
+lib_once.sh | /userdata/vibewand/unified/lib_once.sh | 755
+lib_play.sh | /userdata/vibewand/unified/lib_play.sh | 755
+lib_stop.sh | /userdata/vibewand/unified/lib_stop.sh | 755
 memo_once.sh | /userdata/vibewand/unified/memo_once.sh | 755
 octave_once.sh | /userdata/vibewand/unified/octave_once.sh | 755
 pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
@@ -44,6 +47,7 @@ HomeTile.qml | /userdata/vibewand/unified/HomeTile.qml | 644
 IdiomChainPage.qml | /userdata/vibewand/unified/IdiomChainPage.qml | 644
 KeyMenu.qml | /userdata/vibewand/unified/KeyMenu.qml | 644
 LanesPage.qml | /userdata/vibewand/unified/LanesPage.qml | 644
+LibraryPage.qml | /userdata/vibewand/unified/LibraryPage.qml | 644
 MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
 MentalSumsPage.qml | /userdata/vibewand/unified/MentalSumsPage.qml | 644
 OctaveBeatPage.qml | /userdata/vibewand/unified/OctaveBeatPage.qml | 644
@@ -64,6 +68,7 @@ RadioPage.qml | /userdata/vibewand/unified/RadioPage.qml | 644
 RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644
 SettingsVoiceRow.qml | /userdata/vibewand/unified/SettingsVoiceRow.qml | 644
 ShareQrPanel.qml | /userdata/vibewand/unified/ShareQrPanel.qml | 644
+TrackListPage.qml | /userdata/vibewand/unified/TrackListPage.qml | 644
 TranslatePage.qml | /userdata/vibewand/unified/TranslatePage.qml | 644
 TunerPage.qml | /userdata/vibewand/unified/TunerPage.qml | 644
 VoiceFxPage.qml | /userdata/vibewand/unified/VoiceFxPage.qml | 644

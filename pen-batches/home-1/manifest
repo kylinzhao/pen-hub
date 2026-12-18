@@ -20,6 +20,7 @@ home/glow-dictation.png | /userdata/vibewand/assets/home/glow-dictation.png | 64
 home/glow-history.png | /userdata/vibewand/assets/home/glow-history.png | 644
 home/glow-idiom.png | /userdata/vibewand/assets/home/glow-idiom.png | 644
 home/glow-lanes.png | /userdata/vibewand/assets/home/glow-lanes.png | 644
+home/glow-library.png | /userdata/vibewand/assets/home/glow-library.png | 644
 home/glow-line.png | /userdata/vibewand/assets/home/glow-line.png | 644
 home/glow-memo.png | /userdata/vibewand/assets/home/glow-memo.png | 644
 home/glow-octave.png | /userdata/vibewand/assets/home/glow-octave.png | 644
@@ -43,6 +44,7 @@ home/label-dictation.png | /userdata/vibewand/assets/home/label-dictation.png | 
 home/label-history.png | /userdata/vibewand/assets/home/label-history.png | 644
 home/label-idiom.png | /userdata/vibewand/assets/home/label-idiom.png | 644
 home/label-lanes.png | /userdata/vibewand/assets/home/label-lanes.png | 644
+home/label-library.png | /userdata/vibewand/assets/home/label-library.png | 644
 home/label-line.png | /userdata/vibewand/assets/home/label-line.png | 644
 home/label-memo.png | /userdata/vibewand/assets/home/label-memo.png | 644
 home/label-octave.png | /userdata/vibewand/assets/home/label-octave.png | 644
@@ -73,6 +75,7 @@ home/sig-dictation.png | /userdata/vibewand/assets/home/sig-dictation.png | 644
 home/sig-history.png | /userdata/vibewand/assets/home/sig-history.png | 644
 home/sig-idiom.png | /userdata/vibewand/assets/home/sig-idiom.png | 644
 home/sig-lanes.png | /userdata/vibewand/assets/home/sig-lanes.png | 644
+home/sig-library.png | /userdata/vibewand/assets/home/sig-library.png | 644
 home/sig-line.png | /userdata/vibewand/assets/home/sig-line.png | 644
 home/sig-memo.png | /userdata/vibewand/assets/home/sig-memo.png | 644
 home/sig-octave.png | /userdata/vibewand/assets/home/sig-octave.png | 644

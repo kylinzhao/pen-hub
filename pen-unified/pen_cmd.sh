@@ -11,6 +11,7 @@
 #   tr-start | tr-stop                translate_once.sh (对话翻译; the body is "zh>en" or "en>zh")
 #   rec-*                           recorder_once.sh (录音笔: start, stop, state, list, delete, share-on, share-off)
 #   game-start | game-stop | game-calib | game-db   games_once.sh (the games: a round of pengame, its calibration, the best results)
+#   lib-*                           lib_once.sh (我的音乐: list, state, play, pause, resume, stop, seek, step, mode, add, delete, share-on, share-off)
 #   stop-tts                        silence the pen
 #   cards-book                      dict_once.sh (单词自测卡: the words of a word book)
 #   recite-*                        recite_once.sh (古诗接句 and 成语接龙: hear, done, stop)
@@ -24,6 +25,17 @@ WORK=/tmp/vibewand-pen-cmd
 mkdir -p "$WORK" 2>/dev/null
 
 verb="${1:-health}"
+
+# Three starts take the microphone, and the pen's speaker is one: a song ends
+# first (lib_stop.sh). This is before the case, so every branch below is as it
+# was.
+case "$verb" in
+    voice-start|tr-start|rec-start)
+        "$UNIFIED/lib_stop.sh"
+        sleep 0.3
+        ;;
+esac
+
 case "$verb" in
     health)
         printf '{"ok":true}\n'
@@ -60,6 +72,7 @@ case "$verb" in
     cards-*) exec "$UNIFIED/dict_once.sh" "$verb" ;;
     dict-*) exec "$UNIFIED/dict_once.sh" "$verb" ;;
     game-*) exec "$UNIFIED/games_once.sh" "$verb" ;;
+    lib-*) exec "$UNIFIED/lib_once.sh" "$verb" ;;
     octave-*) exec "$UNIFIED/octave_once.sh" "$verb" ;;
     radio-*) exec "$UNIFIED/radio_once.sh" "$verb" ;;
     recite-*) exec "$UNIFIED/recite_once.sh" "$verb" ;;

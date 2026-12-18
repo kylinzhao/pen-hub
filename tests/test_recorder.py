@@ -58,10 +58,12 @@ cp "$last.part" "$last" && rm "$last.part"
 fi
 exec /bin/date "$@"
 """,
-    # The room left is the Available column of `df -k`'s second line.
+    # The room left is the Available column of `df -k`'s second line; its first
+    # names the filesystem, /dev/root for a boot that left /mnt/sdcard unmounted.
     "df": WARM
     + """echo "Filesystem 1K-blocks Used Available"
-echo "/dev/x 1000 10 $(cat "$STUB_DIR/free.kb" 2>/dev/null || echo 409600) /rec"
+echo "$(cat "$STUB_DIR/df.fs" 2>/dev/null || echo /dev/x) 1000 10 \\
+$(cat "$STUB_DIR/free.kb" 2>/dev/null || echo 409600) /rec"
 """,
     # wlan0's address the way `ip -4 -o addr show wlan0` prints it; nothing off Wi-Fi.
     "ip": WARM
@@ -71,6 +73,7 @@ exit 0
     "iw": WARM + 'echo "iw $*" >>"$STUB_DIR/calls.log"\n',
     "sharehttpd": WARM
     + """echo "sharehttpd $*" >>"$STUB_DIR/calls.log"
+echo "MUSIC_DIR=$MUSIC_DIR" >>"$STUB_DIR/calls.log"
 echo $$ >"$STUB_DIR/sharehttpd.pid"
 mkdir -p "$PROC/$$" && printf '%s\\0%s\\0' "$0" "$1" >"$PROC/$$/cmdline"
 while :; do sleep 1; done
@@ -518,6 +521,21 @@ def test_a_new_address_restarts_the_server_with_a_new_token(pen):
     assert len(pen.calls("sharehttpd")) == 2
 
 
+def test_the_server_is_given_the_library_s_folder_only_when_it_is_there(pen):
+    """rec-share-on starts the one server for the recordings and, when
+    docs/research/music.md's library has its folder, for the songs too: the
+    folder is MUSIC_DIR in the server's environment, and empty without it."""
+    pen.set_wifi("192.168.50.2")
+    assert pen.share_on()["share"]["on"] is True
+    assert "MUSIC_DIR=" in (pen.knobs / "calls.log").read_text().splitlines()
+    pen.run("rec-share-off")
+    library = pen.rec.parent / "music"
+    (library / "incoming").mkdir(parents=True)
+    assert pen.run("rec-share-on", env={"MUSIC_LIB": str(library)})["share"]["on"] is True
+    assert f"MUSIC_DIR={library}" in (pen.knobs / "calls.log").read_text().splitlines()
+    pen.run("rec-share-off")
+
+
 def test_share_on_without_the_server_answers_no_server(pen):
     pen.set_wifi("192.168.179.137")
 
@@ -534,6 +552,40 @@ def test_an_unknown_verb_and_a_lost_disk_are_answered(pen, tmp_path):
     (tmp_path / "file").write_text("a recordings directory that cannot be made")
     lost = pen.run("rec-state", env={"REC_DIR": f"{tmp_path}/file/recordings"})
     assert lost == {"ok": False, "error": "no_disk"}
+
+
+def test_a_recording_never_goes_on_the_root_filesystem(pen):
+    """The recordings live on /mnt/sdcard. A boot that did not mount it leaves
+    that path a folder of the root filesystem, where 227 MB is free and nothing
+    written is seen again once it is mounted (docs/research/recorder.md section
+    2): the helper answers no_disk there, and arecord is not started."""
+    (pen.knobs / "df.fs").write_text("/dev/root")
+
+    assert pen.run("rec-state") == {"ok": False, "error": "no_disk"}
+    assert pen.run("rec-start") == {"ok": False, "error": "no_disk"}
+    assert not (pen.knobs / "arecord.pid").exists()
+    assert not list(pen.rec.glob("*.mp3"))
+
+
+def test_the_recordings_and_the_library_live_on_the_big_partition():
+    """The owner, 2026-12-17: “肯定要挪啊，音乐和录音都应该用那 2GB”. /userdata is
+    a 504 MB partition; the helpers' folders and the cable bridge's default name
+    the 2.9 GB /mnt/sdcard, and no default names the old folders any more."""
+    store = "/mnt/sdcard/vibewand"
+    for helper, knob, folder in (
+        ("recorder_once.sh", "REC_DIR", "recordings"),
+        ("memo_once.sh", "REC_DIR", "recordings"),
+        ("lib_once.sh", "LIB_DIR", "music"),
+        ("lib_play.sh", "LIB_DIR", "music"),
+    ):
+        text = (UNIFIED / helper).read_text(encoding="utf-8")
+        assert f'{knob}="${{{knob}:-{store}/{folder}}}"' in text, helper
+        assert ":-/userdata/vibewand/recordings" not in text, helper
+        assert ":-/userdata/vibewand/music" not in text, helper
+    recorder = (UNIFIED / "recorder_once.sh").read_text(encoding="utf-8")
+    assert 'MUSIC_LIB="${MUSIC_LIB:-/mnt/sdcard/vibewand/music}"' in recorder
+    bridge = (ROOT / "src/pen_hub/recorder_usb.py").read_text(encoding="utf-8")
+    assert '"PEN_HUB_PEN_RECORDINGS", "/mnt/sdcard/vibewand/recordings"' in bridge
 
 
 def test_the_page_asks_the_pen_only_and_opens_from_a_card_of_the_home():

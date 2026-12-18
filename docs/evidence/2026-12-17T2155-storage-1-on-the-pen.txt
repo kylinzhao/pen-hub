@@ -1,0 +1,147 @@
+# storage-1 on the pen, from the trunk af74aa3, 2026-12-17 21:54:51
+## check
+on the flash: recorder_once.sh a6f15416083f
+on the flash: memo_once.sh 45fd7595a059
+on the flash: lib_once.sh aff43f13c895
+on the flash: lib_play.sh cadbacedf8b9
+/mnt/sdcard: 3007557 KB free, 22071 KB needed
+STORE-MOVED: recordings -> /tmp/pen-batch-ram/to-store/new/recordings (3 files)
+STORE-MOVED: music -> /tmp/pen-batch-ram/to-store/new/music (2 files)
+already a link: /tmp/pen-batch-ram/to-store/old/recordings -> /tmp/pen-batch-ram/to-store/new/recordings
+already a link: /tmp/pen-batch-ram/to-store/old/music -> /tmp/pen-batch-ram/to-store/new/music
+storage-1: the pre-flight passed
+PEN-BATCH-DONE
+## apply
+0 15cf67b6f5770c46c9793ef8f66ba4bddf9edb7c1d11545a9424f4b2432d75cd
+1 e748449356ad4242fd4497aa608372ffb57a29f1bfea2fccdc96e1ea536737e0
+2 11c0918faa816e53b29a07f87938a15e473fa3568a6503f1868198a5cf76a174
+3 24cba0df7e0f40ded9c28d61d3ccd092be3a6b35a87fdd3c999633fcc12857b2
+4 4a23d4e75f21b38ffc67e315680ae44835333e82abb5614f77904d5c95f55b9d
+STORE-MOVED: recordings -> /mnt/sdcard/vibewand/recordings (5 files)
+STORE-MOVED: music -> /mnt/sdcard/vibewand/music (3 files)
+PEN-BATCH-DONE
+[21:55:53] applied storage-1: 5 file(s) verified on the pen
+## after the apply, 2026-12-17 21:57:06
+--- the old names are links
+lrwxrwxrwx  1 root root     26 Dec 17 21:55 music -> /mnt/sdcard/vibewand/music
+lrwxrwxrwx  1 root root     31 Dec 17 21:55 recordings -> /mnt/sdcard/vibewand/recordings
+--- what is in the new place
+/mnt/sdcard/vibewand/music:
+drwxrwxrwx 3 root root 1024 Dec 17 21:55 .
+drwxrwxrwx 4 root root 1024 Dec 17 21:55 ..
+drwxr-xr-x 2 root root 1024 Dec 17 11:39 incoming
+-rw-r--r-- 1 root root    0 Dec 17 11:39 library.lock
+-rw-r--r-- 1 root root    0 Dec 17 11:39 library.tsv
+-rw-r--r-- 1 root root   25 Dec 17 11:39 prefs.json
+
+/mnt/sdcard/vibewand/recordings:
+drwxrwxrwx 2 root root    1024 Dec 17 21:55 .
+drwxrwxrwx 4 root root    1024 Dec 17 21:55 ..
+-rw-r--r-- 1 root root   33408 Dec 15 01:02 20261215T010246.mp3
+-rw-r--r-- 1 root root  347328 Dec 15 15:22 20261215T152107.mp3
+-rw-r--r-- 1 root root 1231344 Dec 17 20:06 20261217T200104.mp3
+-rw-r--r-- 1 root root       0 Dec 17 20:06 index.lock
+-rw-r--r-- 1 root root     171 Dec 17 20:06 index.tsv
+--- the files kept their sha256
+73a0545dea9cf52d  20261215T010246.mp3
+d39163b310991908  20261215T152107.mp3
+63a63507a5ef2cc8  20261217T200104.mp3
+152c8507d79a5d4a  index.tsv
+--- nothing left of the old folders under /userdata
+8516
+--- room on both
+Filesystem 1K-blocks Available Mounted
+/dev/mmcblk1p10 515940 496688 /userdata
+/dev/mmcblk1p12 3010902 3005965 /mnt/sdcard
+--- through the old path
+20261215T010246.mp3 20261215T152107.mp3 20261217T200104.mp3 index.lock index.tsv 
+0
+--- through the pen's hook (POST 127.0.0.1:18791/<verb>), 21:57:31
+rec-state -> {"ok":true,"rec":false,"sec":0,"count":3,"bytes":1612080,"free":3078108160,"share":{"on":false}}
+
+rec-list -> {"ok":true,"count":3,"total_bytes":1612080,"free":3078108160,"recordings":[{"id":"20261217T200104","t":1797508864,"dur":308,"bytes":1231344},{"id":"20261215T152107","t":1797319267,"dur":87,"bytes":347328},{"id":"20261215T010246","t":1797267766,"dur":9,"bytes":33408}]}
+
+lib-state -> {"ok":true,"phase":"idle","id":"","pos":0,"total":0,"bitrate":0,"since":1797508864,"err":""}
+
+lib-list -> {"ok":true,"count":0,"free":3005965,"total_bytes":0,"mode":"list","tracks":[]}
+
+rec-memo-state -> {"ok":true,"count":0,"waiting":0,"share":{"on":false}}
+
+--- a recording of three seconds through the hook, 21:57:44
+rec-start -> {"ok":true,"id":"20261217T215746","rec":true}
+rec-state while it runs -> {"ok":true,"rec":true,"sec":3,"count":3,"bytes":1612080,"free":3078095872,"share":{"on":false}}
+
+rec-stop -> {"ok":true,"id":"20261217T215746","dur":4,"bytes":16416}
+the new file -> -rw-r--r-- 1 root root 1231344 Dec 17 20:06 20261217T200104.mp3
+-rw-r--r-- 1 root root   16416 Dec 17 21:57 20261217T215746.mp3
+-rw-r--r-- 1 root root       0 Dec 17 20:06 index.lock
+-rw-r--r-- 1 root root     226 Dec 17 21:57 index.tsv
+20261217T215746	20261217T215746.mp3	1797515866	4	16416
+rec-list count -> {"ok":true,"count":4,"total_bytes":1628496,"free":3078089728
+
+--- the test recording goes again through the hook, 21:57:56
+rec-delete -> {"ok":true}
+rec-state -> {"ok":true,"rec":false,"sec":0,"count":3,"bytes":1612080,"free":3078108160,"share":{"on":false}}
+20261215T010246.mp3 20261215T152107.mp3 20261217T200104.mp3 index.lock index.tsv 
+3
+
+# storage-1 applied again from the trunk 5c74017, 2026-12-17 22:12:15: to_store.sh makes the folders 755
+## the first to_store.sh (4a23d4e75f21b38f) goes by hand first, so that the apply does not keep it as a pre-batch original
+-rwxr-xr-x 1 root root 3474 Dec 17 21:55 /userdata/vibewand/unified/to_store.sh
+removed
+## check
+on the flash: recorder_once.sh 15cf67b6f577
+on the flash: memo_once.sh e748449356ad
+on the flash: lib_once.sh 11c0918faa81
+on the flash: lib_play.sh 24cba0df7e0f
+/mnt/sdcard: 3005965 KB free, 20480 KB needed
+STORE-MOVED: recordings -> /tmp/pen-batch-ram/to-store/new/recordings (3 files)
+STORE-MOVED: music -> /tmp/pen-batch-ram/to-store/new/music (2 files)
+already a link: /tmp/pen-batch-ram/to-store/old/recordings -> /tmp/pen-batch-ram/to-store/new/recordings
+already a link: /tmp/pen-batch-ram/to-store/old/music -> /tmp/pen-batch-ram/to-store/new/music
+storage-1: the pre-flight passed
+PEN-BATCH-DONE
+## apply
+0 15cf67b6f5770c46c9793ef8f66ba4bddf9edb7c1d11545a9424f4b2432d75cd
+1 e748449356ad4242fd4497aa608372ffb57a29f1bfea2fccdc96e1ea536737e0
+2 11c0918faa816e53b29a07f87938a15e473fa3568a6503f1868198a5cf76a174
+3 24cba0df7e0f40ded9c28d61d3ccd092be3a6b35a87fdd3c999633fcc12857b2
+4 6ef67ffc1a483bce3a0593f512fa92b4d30ee871849365a49feaa6b28d07e585
+already a link: /userdata/vibewand/recordings -> /mnt/sdcard/vibewand/recordings
+already a link: /userdata/vibewand/music -> /mnt/sdcard/vibewand/music
+PEN-BATCH-DONE
+[22:13:17] applied storage-1: 5 file(s) verified on the pen
+## after the second apply, 2026-12-17 22:14:26
+--- the five files on the flash
+recorder_once.sh 15cf67b6f5770c46
+memo_once.sh e748449356ad4242
+lib_once.sh 11c0918faa816e53
+lib_play.sh 24cba0df7e0f40de
+to_store.sh 6ef67ffc1a483bce
+--- the folders are 755
+drwxr-xr-x /mnt/sdcard/vibewand
+drwxr-xr-x /mnt/sdcard/vibewand/music
+drwxr-xr-x /mnt/sdcard/vibewand/recordings
+--- the links
+music -> /mnt/sdcard/vibewand/music
+recordings -> /mnt/sdcard/vibewand/recordings
+--- the recordings are as they were
+73a0545dea9cf52d  20261215T010246.mp3
+d39163b310991908  20261215T152107.mp3
+63a63507a5ef2cc8  20261217T200104.mp3
+152c8507d79a5d4a  index.tsv
+--- what the batch keeps for a rollback
+31163 userdata__vibewand__unified__lib_once.sh
+7400 userdata__vibewand__unified__lib_play.sh
+7650 userdata__vibewand__unified__memo_once.sh
+15715 userdata__vibewand__unified__recorder_once.sh
+--- newest backups
+music-3 storage-1 dictation-1 drop-readaloud-1 
+--- through the hook
+{"ok":true,"rec":false,"sec":0,"count":3,"bytes":1612080,"free":3078108160,"share":{"on":false}}
+{"ok":true,"count":3,"total_bytes":1612080,"free":3078108160,"recordin
+
+{"ok":true,"count":0,"free":3005965,"total_bytes":0,"mode":"list","tracks":[]}
+
+--- what the page will say
+free=3078108160 bytes = 2935.5 MB, 12524 minutes by the page's arithmetic

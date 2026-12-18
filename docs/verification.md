@@ -1012,6 +1012,86 @@ with a quiet sine at 10, 30 and 60 percent the speaker device ran each time, and
 of the page, and an ear on the ten voices: which one the owner keeps. 温柔女声 is the one in use, the
 owner's own state of the first round, put back after the checks.
 
+## 我的音乐, steps 1 and 2, on the pen's flash (2026-12-17 11:37): the helper and the road in; the pen's pages are still to come
+
+Batch `music-2` (seven files) applied at 11:37:43 from `poteto/music-library` (`25c36c0` plus the batch):
+`sharehttpd` (24,872 bytes), `share-index.html`, `pen_cmd.sh`, `recorder_once.sh` replaced, and
+`lib_once.sh`, `lib_play.sh`, `lib_stop.sh` new. The four replaced files were, before the write, the
+same bytes on the pen, in the branch's base and on the trunk (read at 11:35: `dc50d519…`,
+`4988eb50…`, `28479287…`, `494cddfe…`), so nothing of another session's was overwritten. Backups of
+the four are in `/userdata/vibewand/pen-hub-bak/music-2/` and `pen-backups/music-2/`; rollback is
+`tools/pen_batch.sh rollback music-2`. The stock app was not restarted (pid 900 before and after):
+the hook runs `pen_cmd.sh` afresh for every request and the share server is started anew by every
+传到手机. Before the batch the pen was looked at: the hotspot session had had `hostapd` up and a
+`sharehttpd` on `10.201.126.1` until 11:31, and its stage `/tmp/pen-batch/hotspot-1` was gone by
+11:33, with the pen back on `192.168.118.137`; no other adb client was on the Mac.
+
+- 11:36, the pre-flight, in the pen's RAM with the pen's own tools (`pen_batch.sh check music-2`):
+  the syntax of the five scripts under ash; `sharehttpd` an aarch64 ELF; the page carrying the
+  music tab; the dispatcher's `lib-*` line; the helper filing two songs made by the pen's `sox` and
+  `lame` (`{"ok":true,"id":"m20261217T113626",…}`), listing them (`"count":2`), playing one
+  (`"phase":"playing","pos":56,"total":231`), silenced by `killall aplay` (`"phase":"stopped","pos":100`),
+  going on from 100, nothing of the chain left after `lib-stop`, and a delete.
+- 11:39, through the real hook (the flash's `pen_cmd.sh`): `POST /lib-list` →
+  `{"ok":true,"count":0,"free":499245,"total_bytes":0,"mode":"list","tracks":[]}` (the evening before
+  it said `unknown_verb`); `POST /lib-add` with `verify01` →
+  `{"ok":true,"id":"m20261217T113914","title":"verify01","artist":"","dur":3}`, the file at
+  `/userdata/vibewand/music/m20261217T113914.mp3`.
+- 11:39, the real server from the flash, started as `rec-share-on` starts it (`MUSIC_DIR` set), bound
+  to the pen's Wi-Fi address `192.168.118.137:18798`, asked from the pen: `api/ping` 200; the page
+  with the music tab; `music/api/list` and `music/api/state` answered through the hook;
+  `music/api/file/<id>` 200 with 49,136 bytes; **`POST music/api/upload` with a 3 s MP3 →
+  `{"ok":true,"id":"m20261217T113917","title":"wg1ghcb6","artist":"","dur":3}` and the list at two**;
+  the recorder's `api/list` as before (its own two recordings).
+- 11:41, the two test songs deleted through the hook (`lib-delete`), the library empty, the hook's
+  working directory without a `lib-*.in` or `player*` file of this feature's.
+
+**Not done by a person:** the page from a phone over the air (this Mac was on another network than
+the pen: `curl` on the pen stood for the phone), a song heard on the speaker (the volume), and the
+pen's own pages (step 3: `LibraryPage.qml`, `TrackListPage.qml`, the home's card).
+
+## 我的音乐's pages on the pen's flash (2026-12-17 22:07): the card, the player and 歌单
+
+Batch `music-3` (eight files) applied at 22:07:27 from `poteto/music-library` (`551b4cf`, the trunk
+merged in at `e3517d1`): `CastleHome.qml` and `PenKit.js` replaced, `LibraryPage.qml` and
+`TrackListPage.qml` new, and four pictures under `/userdata/vibewand/assets/home/` (`sig-library`,
+`glow-library`, `label-library` new; `sig-history` redrawn). The three replaced files were, before
+the write, the same bytes on the pen and on the trunk (`c7aaee26…`, `79cbc7dd…`, `3be882cf…`,
+read at 22:05), so nothing of another session's was overwritten. Backups of the three are in
+`/userdata/vibewand/pen-hub-bak/music-3/` and `pen-backups/music-3/`; rollback is
+`tools/pen_batch.sh rollback music-3`, then `tools/pen_restart.sh`.
+
+**The card.** 说与听 is four wide cards again: 对话翻译, 语音速记, 识图朗读, 我的音乐, the music
+last. This is the owner's “音乐播放放到第二页最后一个” (2026-12-16) on the home as it stood
+after 听写 came and 朗读 left, and it meets “其他页面都是 4 个卡片” (2026-12-17). The earlier
+reading of that word (the music third and 录音 moved to 记录与设置) no longer applied: 录音 is on
+常用 and 记录与设置 holds four.
+
+- 21:58, the pen's own Qt 5.9.4 drew the 说与听 page, the player and the list from RAM
+  (`tools/ui_preview/render_pen.sh`, which now takes a page's name): the card with the lyre in
+  amber, the player with its marks drawn (no glyph of the font), the list reading the real hook
+  and saying 笔里还没有歌. The pictures are in `docs/evidence/` as `2026-12-17T2158-pen-*.png`.
+- 22:06, the pre-flight in the pen's RAM (`pen_batch.sh check music-3`): every page of the stock
+  stack, the two under it with a way back, the home naming the card and opening the player, the
+  player opening the list and reading the state, `PenKit` with its `onerror`, four PNGs under the
+  limit.
+- 22:07, applied: eight sha256 read back as sent; the `.qmlc` caches cleared.
+- 22:07, `tools/pen_restart.sh`: restarted through the wrapper in 8 s, the hook `{"ok":true}`, the
+  home loaded from `CastleRoot.qml`, **0 QML problems**, the panel on (`bl_power=0`, `dpms On`,
+  `vop=ACTIVE`).
+- 22:09, through the live hook after the restart: `lib-add` files a song into the library on
+  `/mnt/sdcard` (`{"ok":true,"id":"m20261217T220922",…}`), `lib-list` shows it,
+  `GET /state/player-state` answers, `lib-delete` removes it. The app ran on (pid 4629, state S).
+
+**Not done by a person:** a tap on the card (the pages inside the app are known by the hook's
+answers and the pen's own draws from RAM, not by a frame of them in the app: there is no
+screenshot on the pen), a song heard on the speaker (the volume), a upload from a phone.
+
+**A finding, not this feature's:** `lame --tt "小星星"` on the pen writes a `TIT2` frame of three
+bytes, the encoding byte and a BOM and no text, so a song made that way is filed under its file's
+name. The helper reads that empty title and falls back, as it should. An MP3 from a phone carries
+its own tag and is not touched by this.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x
@@ -1354,6 +1434,63 @@ own voice); the screen kept lit through a round; the home's four pages under a f
 open on the pen until a real English word is scanned** (or a word book comes from the hub: 203 still runs
 the old release, without the 词书 pages). The volumes: read `Volume=` in `dictpen-Cf.ini` and
 `amixer sget MasterP` before blaming a sound path.
+
+## 录音 and 我的音乐 on the pen's big partition, ON THE PEN'S FLASH (2026-12-17 21:55): batch `storage-1`
+
+The owner asked at 20:03 why the recorder's page says 剩余 485.7 MB when “不是还有 2GB 吗”, and said
+at 20:47 “肯定要挪啊，音乐和录音都应该用那 2GB”. `/userdata` is a 504 MB partition; `/mnt/sdcard`
+is 2.87 GiB and held nothing of ours (`docs/research/recorder.md` section 2 has the partitions, what
+was read about the stock app's use of it, and the owner's word). The work went through a worktree of
+its own (`.worktrees/pen-hub-storage`, branch `poteto/storage`), and in the order the owner named at
+21:24 (“跑完合主干啊，合完再上”): the suite, the trunk, the pen.
+
+Before, read on the pen at 21:22:51: `rec-state` `free 507424768`; three recordings, sha256
+`73a0545d…`, `d39163b3…`, `63a63507…`, and `index.tsv` `152c8507…`; the library's folder empty
+(`library.tsv` 0 bytes, `prefs.json` 25 bytes).
+
+`check storage-1` in RAM at 21:54:51, from the trunk `af74aa3`: the four helpers on the flash are the
+ones the batch was cut from (`a6f15416`, `45fd7595`, `aff43f13`, `cadbaced`, hashes that make.sh
+writes into check.sh from git); `/mnt/sdcard` mounted read-write, 3,007,557 KB free against 22,071
+needed; no recording, no song, the share server off; `to_store.sh` moved a sample tree in RAM twice
+with the pen's own BusyBox and left the old folders where they were when a copy differed.
+
+`apply storage-1` at 21:55:53: five files verified (`recorder_once.sh` `15cf67b6`, `memo_once.sh`
+`e7484493`, `lib_once.sh` `11c0918f`, `lib_play.sh` `24cba0df`, `to_store.sh` `4a23d4e7`), and
+post.sh moved the folders: `STORE-MOVED: recordings -> /mnt/sdcard/vibewand/recordings (5 files)` and
+`music -> /mnt/sdcard/vibewand/music (3 files)`. The old names are links to the new ones. Nothing was
+restarted: the hook runs `pen_cmd.sh` afresh for every request.
+
+Through the pen's hook (`POST 127.0.0.1:18791/<verb>`) at 21:57: `rec-state` `free 3078108160` (was
+`507078656`), `count 3`; `rec-list` the three recordings; `lib-list` `free 3005965` (KB); `lib-state`
+idle; `rec-memo-state` ok. Then a recording of three seconds through the hook: `rec-start`
+`20261217T215746`, `rec-state` while it ran (`rec true`, `sec 3`), `rec-stop` `dur 4`, `bytes 16416`,
+the file under `/mnt/sdcard/vibewand/recordings/` with its line in `index.tsv`, `rec-list` `count 4`;
+`rec-delete` with the bare id, `count 3`, the file gone. The sha256 of the three recordings and of
+`index.tsv` are as before.
+
+The first move left `/mnt/sdcard/vibewand` and its two folders 777: a batch is installed under adb's
+umask, 000. `5c74017` makes `to_store.sh` create them 755 before anything is copied. The suite: on
+`b84cd55` 1425 passed and `music-1` failed (its copies of `lib_once.sh` and `lib_play.sh` were stale;
+refilled in `af74aa3`); on `af74aa3` 1425 passed and the radio timing test
+`test_radio_state_goes_buffering_then_playing_and_the_sound_flows` failed once under load, passing
+three times alone; on `5c74017` **1427 passed in 720 s**; `ruff check` and `ruff format --check`
+clean. The trunk `poteto/next` was fast-forwarded to `af74aa3` at 21:54 and to `5c74017` at 22:11;
+with them the music library's commits up to `6749c0f` are in the trunk. The first `to_store.sh` was
+taken off the pen by hand at 22:12:15, so that a second apply would not keep it as a pre-batch
+original; `apply storage-1` again at 22:13:17: `to_store.sh` `6ef67ffc`, both names “already a
+link”, the three folders `drwxr-xr-x`. Backups: `/userdata/vibewand/pen-hub-bak/storage-1/` holds
+the four helpers of before, with the old default; `tools/pen_batch.sh rollback storage-1` puts them
+back and removes `to_store.sh`, and nothing moves: the old helpers find the files through the links.
+Between the two applies the music session's batch `music-3` went on (the home's card and the two
+pages); it touched none of the five files.
+
+What the page says is worked out from `rec-state`'s answer by its own arithmetic: “剩余 2935.5 MB”
+and “约还能录 12524 分钟”. **Not done:** a finger on the page and a look at the screen (there is no
+screenshot of the pen's framebuffer); a song uploaded after the move; what a computer sees of
+`/mnt/sdcard` over MTP (`mtp-server` runs on the pen and its binary names `Sogou-sdcard`).
+
+The record: `docs/evidence/2026-12-17T2155-storage-1-on-the-pen.txt` (check, apply, the hook's
+answers, the second apply).
 
 ## The games, the first evening (2026-12-17 21:00 to 22:40): the keys measured from RAM, two pages of the home drawn by the pen; nothing on flash, no hand yet
 

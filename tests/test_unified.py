@@ -231,7 +231,7 @@ def test_the_home_has_six_pages_with_room_round_every_card():
     the screen and clear of the frame's corner scrolls, and over no other card of
     its page."""
     cards = cards_of(home_tables())
-    assert len(cards) == 21
+    assert len(cards) == 22
     by_page: dict = {}
     for key, name, page, x, y, w, h, *_ in cards:
         page, x, y, w, h = (int(value) for value in (page, x, y, w, h))
@@ -242,9 +242,11 @@ def test_the_home_has_six_pages_with_room_round_every_card():
         assert name, key
         by_page.setdefault(page, []).append((x, y, w, h))
     assert sorted(by_page) == [0, 1, 2, 3, 4, 5]
-    # 说与听 would hold four until 朗读 left (2026-12-17): three tall cards, like 常用.
-    # 背一背, the three learnt by ear (games.md §10), stands three tall cards too.
-    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 3, 4, 4, 4, 3]
+    # 说与听 holds four again since 我的音乐 came (2026-12-17): the three tall
+    # cards of 朗读's leaving became four wide ones, the music the last
+    # (“音乐播放放到第二页最后一个”, the owner, 2026-12-16). 背一背, the three learnt
+    # by ear (games.md §10), stands three tall cards like 常用.
+    assert [len(by_page[page]) for page in sorted(by_page)] == [3, 4, 4, 4, 4, 3]
     for boxes in by_page.values():
         for a in boxes:
             for b in boxes:
@@ -321,26 +323,28 @@ same([home.page, home.dragging, home.dragX, opened.length], [1, false, 0, 3],
 // A drag too short to turn springs back.
 home.press(80, 50); home.move(50, 50); home.release(52, 50)
 same(home.page, 1, "28 pixels back does not turn")
-// 说与听: three tall cards, the pages that talk and read.
-home.press(58, 80); home.release(58, 80)
+// 说与听: four wide cards, the pages that talk and read, and the music.
+home.press(82, 53); home.release(82, 53)
 same(opened.slice(3), ["TranslatePage.qml"], "a tap on 对话翻译")
-home.press(160, 80); home.release(160, 80)
+home.press(234, 53); home.release(234, 53)
 same(opened.slice(4), ["MemoPage.qml"], "a tap on 语音速记")
-home.press(262, 80); home.release(262, 80)
+home.press(82, 117); home.release(82, 117)
 same(opened.slice(5), ["CapturePage.qml"], "a tap on 识图朗读")
-same([home.tileAt(109, 80), home.tileAt(211, 80)], ["", ""], "the gaps between three cards")
+home.press(234, 117); home.release(234, 117)
+same(opened.slice(6), ["LibraryPage.qml"], "a tap on 我的音乐, the last card")
+same([home.tileAt(158, 53), home.tileAt(158, 117)], ["", ""], "the gaps between four cards")
 same(home.tileAt(5, 80), "", "and the edge of the page")
 // A drag turns to 记录与设置: the book of new words beside its 听写.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
 same(home.page, 2, "a drag of 50 pixels turns")
 home.press(80, 50); home.release(80, 50)
-same(opened.slice(6), ["page_new_words_book"], "a tap on 生词本")
+same(opened.slice(7), ["page_new_words_book"], "a tap on 生词本")
 home.press(240, 50); home.release(240, 50)
-same(opened.slice(7), ["DictationPage.qml"], "a tap on 听写, our own page")
+same(opened.slice(8), ["DictationPage.qml"], "a tap on 听写, our own page")
 home.press(80, 116); home.release(80, 116)
-same(opened.slice(8), ["page_history"], "a tap on 历史记录")
+same(opened.slice(9), ["page_history"], "a tap on 历史记录")
 home.press(240, 116); home.release(240, 116)
-same(opened.slice(9), ["page_sys_settings"], "a tap on 设置")
+same(opened.slice(10), ["page_sys_settings"], "a tap on 设置")
 // On to 音乐: one card for each play.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
 same(home.page, 3, "the fourth page")
@@ -348,7 +352,7 @@ home.press(80, 50); home.release(80, 50)
 home.press(240, 50); home.release(240, 50)
 home.press(80, 116); home.release(80, 116)
 home.press(240, 116); home.release(240, 116)
-same(opened.slice(10), ["TunerPage.qml", "OctaveHome.qml", "VoiceFxPage.qml", "RadioPage.qml"],
+same(opened.slice(11), ["TunerPage.qml", "OctaveHome.qml", "VoiceFxPage.qml", "RadioPage.qml"],
     "the four plays")
 // On to 游戏: the three rhythm games and the sums heard, four wide cards.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
@@ -357,7 +361,7 @@ home.press(80, 50); home.release(80, 50)
 home.press(240, 50); home.release(240, 50)
 home.press(80, 116); home.release(80, 116)
 home.press(240, 116); home.release(240, 116)
-same(opened.slice(14), ["CopycatPage.qml", "LanesPage.qml", "DancingLinePage.qml",
+same(opened.slice(15), ["CopycatPage.qml", "LanesPage.qml", "DancingLinePage.qml",
     "MentalSumsPage.qml"], "the games")
 // 背一背: three tall cards, the ones learnt by ear.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
@@ -365,7 +369,7 @@ same(home.page, 5, "the sixth page")
 home.press(58, 80); home.release(58, 80)
 home.press(160, 80); home.release(160, 80)
 home.press(262, 80); home.release(262, 80)
-same(opened.slice(18), ["WordCardsPage.qml", "PoemChainPage.qml", "IdiomChainPage.qml"],
+same(opened.slice(19), ["WordCardsPage.qml", "PoemChainPage.qml", "IdiomChainPage.qml"],
     "the three learnt by ear")
 // Past the last page a drag meets resistance: a third of its way.
 home.press(200, 100); home.move(140, 100)
@@ -450,15 +454,17 @@ def test_the_root_is_the_stock_main_with_the_castle_first():
 def test_the_home_opens_with_the_three_the_owner_named_and_groups_the_rest():
     """“首页 3 个，查词典、AI 聊天、录音。其他页面都是 4 个卡片，归归类排就可以了”
     (the owner, 2026-12-17): the first page is those three, in that order; every
-    other page holds four where 朗读 has not left it, each page's cards of one
-    kind, and the functions of the brief are all still on the home."""
+    other page holds four (说与听 was three while 朗读 was gone and is four
+    again with 我的音乐 last, “音乐播放放到第二页最后一个”, 2026-12-16), each
+    page's cards of one kind, and the functions of the brief are all still on
+    the home."""
     home = read("CastleHome.qml")
     pages: dict = {}
     for _, name, page, *_ in cards_of(home_tables()):
         pages.setdefault(int(page), []).append(name)
     assert pages == {
         0: ["查词典", "AI 聊天", "录音"],
-        1: ["对话翻译", "语音速记", "识图朗读"],
+        1: ["对话翻译", "语音速记", "识图朗读", "我的音乐"],
         2: ["生词本", "听写", "历史记录", "设置"],
         3: ["调音器", "音乐工具箱", "变声魔法", "城市电台"],
         4: ["节奏闯关", "节奏大师", "跳舞的线", "听算口算"],

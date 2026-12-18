@@ -1,0 +1,9 @@
+# 录音 and 我的音乐 on the pen's big partition: the four helpers that name
+# /mnt/sdcard/vibewand by default, and the one-time move.
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/ and pen-scripts/: do not edit by hand.
+recorder_once.sh | /userdata/vibewand/unified/recorder_once.sh | 755
+memo_once.sh | /userdata/vibewand/unified/memo_once.sh | 755
+lib_once.sh | /userdata/vibewand/unified/lib_once.sh | 755
+lib_play.sh | /userdata/vibewand/unified/lib_play.sh | 755
+to_store.sh | /userdata/vibewand/unified/to_store.sh | 755

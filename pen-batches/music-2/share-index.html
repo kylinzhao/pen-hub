@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>录音笔 · 我的音乐</title>
+<style>
+:root{--paper:#fcf9f2;--ink:#3c3223;--ink2:#5d4f39;--ink3:#77684e;--line:#e6dcc3;--bar:#ecddb8;--on:#f3e3ba;--btn:#5a4a31;--del:#8c3b2e}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif}
+[hidden]{display:none!important}
+.top{display:flex;align-items:center;padding:8px 12px;background:var(--bar)}
+h1{flex:1;margin:0;font-size:20px;line-height:1.2}
+button{font:inherit;color:var(--btn);background:none;border:0;cursor:pointer}
+#refresh{min-width:64px;min-height:44px;padding:0 12px;border-radius:8px;background:#fff9ea}
+#summary{margin:0;padding:8px 12px 0;color:var(--ink2);font-size:14px;min-height:1.45em}
+#note{margin:0;padding:0 12px;color:var(--ink2);font-size:14px;min-height:1.45em}
+#player{display:block;width:calc(100% - 24px);margin:4px 12px 0}
+#list{margin:0;padding:8px 0 16px;list-style:none}
+.rec{margin:0 12px 8px;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.rec.playing{background:var(--on)}
+.play{display:flex;align-items:center;width:100%;min-height:64px;padding:8px 12px;color:inherit;text-align:left}
+.go{flex:none;width:36px;height:36px;margin-right:10px;border-radius:50%;background:var(--btn);color:#fff;font-size:13px;line-height:36px;text-align:center}
+.time{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+.dur{margin-left:8px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.size{display:block;margin-top:2px;color:var(--ink3);font-size:14px;font-weight:400}
+.acts{display:flex;border-top:1px solid var(--line)}
+.act{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--btn);text-decoration:none;border-left:1px solid var(--line)}
+.act:first-child{border-left:0}
+.del{color:var(--del)}
+.act[disabled]{opacity:.5}
+/* the two tabs: 录音 and, on a pen with the library, 音乐 */
+.tabs{display:flex;gap:6px;margin-right:8px}
+.tab{min-height:44px;padding:0 14px;border-radius:8px;color:var(--ink2);background:rgba(255,255,255,.35);font-weight:600}
+.tab[aria-selected="true"]{background:#fff9ea;color:var(--btn)}
+#music{padding:8px 12px 16px}
+#pick{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.pickbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;background:var(--btn);color:#fff;font-weight:600}
+.pickbtn input{display:none}
+#mnote{margin:0 0 8px;color:var(--ink2);font-size:14px;min-height:1.45em}
+.up{margin:0 0 8px;padding:8px 12px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.up .name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up .bar{display:block;height:6px;margin-top:6px;border-radius:3px;background:var(--bar);overflow:hidden}
+.up .bar i{display:block;height:100%;width:0;background:var(--btn);transition:width .2s}
+.up .state{display:block;margin-top:4px;color:var(--ink3);font-size:14px}
+.up.ok .state{color:#2f6b3a}
+.up.bad .state{color:var(--del)}
+.track{margin:0 0 8px;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.track.playing{background:var(--on)}
+.track .play{min-height:56px}
+.track .title{display:block;font-weight:600}
+.track .artist{display:block;margin-top:2px;color:var(--ink3);font-size:14px;font-weight:400}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="tabs" id="tabs" hidden>
+    <button type="button" class="tab" id="tab-rec" aria-selected="true">录音</button>
+    <button type="button" class="tab" id="tab-music" aria-selected="false">音乐</button>
+  </div>
+  <h1 id="title">录音笔</h1>
+  <button type="button" id="refresh">刷新</button>
+</header>
+<p id="summary"></p>
+<p id="note"></p>
+<audio id="player" controls preload="metadata" hidden></audio>
+<ul id="list"></ul>
+<section id="music" hidden>
+  <p id="msummary"></p>
+  <div id="pick">
+    <label class="pickbtn">选歌传到笔<input type="file" id="files" accept="audio/mpeg,.mp3" multiple></label>
+  </div>
+  <p id="mnote"></p>
+  <div id="uploads"></div>
+  <ul id="tracks" class="list" style="margin:0;padding:0;list-style:none"></ul>
+</section>
+<script>
+(function () {
+  "use strict";
+
+  var player = document.getElementById("player");
+  var list = document.getElementById("list");
+  var summary = document.getElementById("summary");
+  var note = document.getElementById("note");
+  var playingId = null;
+  var rowOf = {};
+
+  function two(n) { return (n < 10 ? "0" : "") + n; }
+
+  function clock(t) {
+    var d = new Date(t * 1000);
+    return d.getFullYear() + "/" + two(d.getMonth() + 1) + "/" + two(d.getDate()) +
+      " " + two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds());
+  }
+
+  function length(sec) {
+    return two(Math.floor(sec / 60)) + ":" + two(sec % 60);
+  }
+
+  function size(bytes) {
+    if (bytes < 1048576) { return Math.max(1, Math.round(bytes / 1024)) + " KB"; }
+    return (bytes / 1048576).toFixed(1) + " MB";
+  }
+
+  function say(text) {
+    note.textContent = text;
+  }
+
+  function fileUrl(id) {
+    return "api/file/" + encodeURIComponent(id);
+  }
+
+  function stop() {
+    playingId = null;
+    player.removeAttribute("src");
+    player.load();
+  }
+
+  function listen(rec) {
+    if (playingId === rec.id) {
+      if (player.paused) { player.play(); } else { player.pause(); }
+      return;
+    }
+    if (playingId && rowOf[playingId]) { rowOf[playingId].classList.remove("playing"); }
+    playingId = rec.id;
+    rowOf[rec.id].classList.add("playing");
+    player.hidden = false;
+    player.src = fileUrl(rec.id);
+    player.play();
+  }
+
+  function remove(rec) {
+    if (!window.confirm("删除 " + clock(rec.t) + " 这段录音？删掉以后找不回来。")) { return; }
+    var button = rowOf[rec.id].querySelector(".del");
+    button.disabled = true;
+    say("正在删除…");
+    fetch("api/delete", {
+      method: "POST",
+      cache: "no-store",
+      body: "id=" + encodeURIComponent(rec.id)
+    }).then(function (answer) {
+      return answer.json();
+    }).then(function (answer) {
+      if (answer.ok) {
+        if (playingId === rec.id) { stop(); }
+        return load();
+      }
+      if (answer.error === "recording") {
+        say("这段录音还在录，现在不能删。");
+      } else if (answer.error === "unknown_id") {
+        return load();
+      } else {
+        say("没有删掉。请再试一次。");
+      }
+    }).catch(function () {
+      say("没有删掉。请再试一次。");
+    }).then(function () {
+      if (rowOf[rec.id]) { rowOf[rec.id].querySelector(".del").disabled = false; }
+    });
+  }
+
+  function make(name, className, text) {
+    var el = document.createElement(name);
+    if (className) { el.className = className; }
+    if (text) { el.textContent = text; }
+    return el;
+  }
+
+  function row(rec) {
+    var item = make("li", "rec");
+    var play = make("button", "play");
+    var label = rec.id.indexOf("memo-") === 0 ? "语音速记 · " : "";
+    var time = make("span", "time", label + clock(rec.t));
+    var download = make("a", "act", "下载");
+    var del = make("button", "act del", "删除");
+    var acts = make("div", "acts");
+    play.type = "button";
+    play.setAttribute("aria-label", "播放 " + clock(rec.t) + " 的录音");
+    play.appendChild(make("span", "go", "▶"));
+    time.appendChild(make("span", "size", size(rec.bytes)));
+    play.appendChild(time);
+    play.appendChild(make("span", "dur", length(rec.dur)));
+    play.onclick = function () { listen(rec); };
+    download.href = fileUrl(rec.id) + "?dl=1";
+    download.download = rec.file;
+    del.type = "button";
+    del.onclick = function () { remove(rec); };
+    acts.appendChild(download);
+    acts.appendChild(del);
+    item.appendChild(play);
+    item.appendChild(acts);
+    return item;
+  }
+
+  function show(data) {
+    rowOf = {};
+    list.textContent = "";
+    data.recordings.forEach(function (rec) {
+      rowOf[rec.id] = row(rec);
+      list.appendChild(rowOf[rec.id]);
+    });
+    summary.textContent = data.count + " 段 · " + size(data.total_bytes) +
+      (typeof data.free === "number" ? " · 剩余 " + size(data.free) : "");
+    if (playingId && !rowOf[playingId]) { stop(); }
+    if (playingId) { rowOf[playingId].classList.add("playing"); }
+    player.hidden = !data.recordings.length;
+    say(data.recordings.length ? "" : "笔里还没有录音。");
+  }
+
+  function load() {
+    say("正在读取笔上的录音…");
+    return fetch("api/list", { cache: "no-store" }).then(function (answer) {
+      if (answer.status === 503) {
+        // no_pen: nothing on the cable. no_recorder: a pen without the helper.
+        return answer.json().catch(function () { return {}; }).then(function (why) {
+          throw why.error || "no_pen";
+        });
+      }
+      if (!answer.ok) { throw new Error(answer.status); }
+      return answer.json();
+    }).then(function (data) {
+      show(data);
+    }).catch(function (why) {
+      rowOf = {};
+      list.textContent = "";
+      summary.textContent = "";
+      stop();
+      player.hidden = true;
+      say(why === "no_pen" ? "笔没有连接。接好以后再点“刷新”。"
+        : (why === "no_recorder" ? "这支笔上还没有录音笔功能。把最新的一批文件装到笔上，再点“刷新”。"
+          : "没有读到录音列表。请再点一次“刷新”。"));
+    });
+  }
+
+  document.getElementById("refresh").onclick = load;
+  player.addEventListener("error", function () {
+    say("这一段没有放出来。请再点一次播放。");
+  });
+  load();
+})();
+
+/* 我的音乐: the second tab, on a pen whose server has the library (MUSIC_DIR).
+ * The recorder's half above does not know of it: a tab shows one half and
+ * hides the other, and refresh loads both. On a server without the music
+ * paths (the computer's bridge over the cable) the tab is not shown at all,
+ * and the page is the recorder's as before. */
+(function () {
+  "use strict";
+
+  var BASE = "music/api/";
+  var tabs = document.getElementById("tabs");
+  var tabRec = document.getElementById("tab-rec");
+  var tabMusic = document.getElementById("tab-music");
+  var title = document.getElementById("title");
+  var recSide = [document.getElementById("summary"), document.getElementById("note"),
+                 document.getElementById("player"), document.getElementById("list")];
+  var music = document.getElementById("music");
+  var msummary = document.getElementById("msummary");
+  var mnote = document.getElementById("mnote");
+  var files = document.getElementById("files");
+  var uploads = document.getElementById("uploads");
+  var tracks = document.getElementById("tracks");
+  var mplayer = document.createElement("audio");
+  mplayer.controls = true;
+  mplayer.preload = "metadata";
+  mplayer.hidden = true;
+  music.insertBefore(mplayer, tracks);
+  var onMusic = false;
+  var hasMusic = false;
+  var playingId = null;
+  var rowOf = {};
+
+  function two(n) { return (n < 10 ? "0" : "") + n; }
+  function length(sec) { return two(Math.floor(sec / 60)) + ":" + two(sec % 60); }
+  function size(bytes) {
+    if (bytes < 1048576) { return Math.max(1, Math.round(bytes / 1024)) + " KB"; }
+    return (bytes / 1048576).toFixed(1) + " MB";
+  }
+  function say(text) { mnote.textContent = text; }
+  function make(name, className, text) {
+    var el = document.createElement(name);
+    if (className) { el.className = className; }
+    if (text) { el.textContent = text; }
+    return el;
+  }
+  function json(what) {
+    return what.then(function (answer) {
+      if (!answer.ok) { throw new Error(answer.status); }
+      return answer.json();
+    });
+  }
+  function show(which) {
+    onMusic = which === "music";
+    tabRec.setAttribute("aria-selected", onMusic ? "false" : "true");
+    tabMusic.setAttribute("aria-selected", onMusic ? "true" : "false");
+    recSide.forEach(function (el) { el.hidden = onMusic; });
+    music.hidden = !onMusic;
+    title.textContent = onMusic ? "我的音乐" : "录音笔";
+    if (!onMusic) { mplayer.pause(); }
+  }
+
+  // ---- the library ----
+  function listen(track) {
+    if (playingId === track.id) {
+      if (mplayer.paused) { mplayer.play(); } else { mplayer.pause(); }
+      return;
+    }
+    if (playingId && rowOf[playingId]) { rowOf[playingId].classList.remove("playing"); }
+    playingId = track.id;
+    rowOf[track.id].classList.add("playing");
+    mplayer.hidden = false;
+    mplayer.src = BASE + "file/" + encodeURIComponent(track.id);
+    mplayer.play();
+  }
+  function stop() {
+    playingId = null;
+    mplayer.removeAttribute("src");
+    mplayer.load();
+  }
+  function remove(track) {
+    if (!window.confirm("删除「" + track.title + "」？删掉以后找不回来。")) { return; }
+    var button = rowOf[track.id].querySelector(".del");
+    button.disabled = true;
+    say("正在删除…");
+    fetch(BASE + "delete", {
+      method: "POST",
+      cache: "no-store",
+      body: "id=" + encodeURIComponent(track.id)
+    }).then(function (answer) { return answer.json(); }).then(function (answer) {
+      if (answer.ok) {
+        if (playingId === track.id) { stop(); }
+        return loadTracks();
+      }
+      if (answer.error === "playing") {
+        say("这首歌正在笔上播放，先在笔上停了再删。");
+      } else if (answer.error === "no_such_track") {
+        return loadTracks();
+      } else if (answer.error === "no_hook") {
+        say("笔上的程序没有在运行。回到“我的音乐”页再试。");
+      } else {
+        say("没有删掉。请再试一次。");
+      }
+    }).catch(function () {
+      say("没有删掉。请再试一次。");
+    }).then(function () {
+      if (rowOf[track.id]) { rowOf[track.id].querySelector(".del").disabled = false; }
+    });
+  }
+  function row(track) {
+    var item = make("li", "track");
+    var play = make("button", "play");
+    var text = make("span", "time");
+    var download = make("a", "act", "下载");
+    var del = make("button", "act del", "删除");
+    var acts = make("div", "acts");
+    play.type = "button";
+    play.setAttribute("aria-label", "播放 " + track.title);
+    play.appendChild(make("span", "go", "▶"));
+    text.appendChild(make("span", "title", track.title));
+    text.appendChild(make("span", "artist", track.artist || " "));
+    play.appendChild(text);
+    play.appendChild(make("span", "dur", length(track.dur)));
+    play.onclick = function () { listen(track); };
+    download.href = BASE + "file/" + encodeURIComponent(track.id) + "?dl=1";
+    download.download = track.title + ".mp3";
+    del.type = "button";
+    del.onclick = function () { remove(track); };
+    acts.appendChild(download);
+    acts.appendChild(del);
+    item.appendChild(play);
+    item.appendChild(acts);
+    return item;
+  }
+  function loadTracks() {
+    return json(fetch(BASE + "list", { cache: "no-store" })).then(function (data) {
+      if (data.ok === false) {
+        rowOf = {};
+        tracks.textContent = "";
+        msummary.textContent = "";
+        stop();
+        mplayer.hidden = true;
+        say(data.error === "no_hook"
+          ? "笔上的程序没有在运行。回到“我的音乐”页，列表就会回来。"
+          : "没有读到歌曲列表。请再点一次“刷新”。");
+        return;
+      }
+      rowOf = {};
+      tracks.textContent = "";
+      data.tracks.forEach(function (track) {
+        rowOf[track.id] = row(track);
+        tracks.appendChild(rowOf[track.id]);
+      });
+      msummary.textContent = data.count + " 首 · " + size(data.total_bytes || 0) +
+        (typeof data.free === "number" ? " · 剩余 " + size(data.free) : "");
+      if (playingId && !rowOf[playingId]) { stop(); }
+      if (playingId) { rowOf[playingId].classList.add("playing"); }
+      mplayer.hidden = !data.tracks.length;
+      if (!uploads.children.length) { say(data.tracks.length ? "" : "还没有歌。选几首 MP3 传进来。"); }
+    }).catch(function () {
+      rowOf = {};
+      tracks.textContent = "";
+      msummary.textContent = "";
+      stop();
+      mplayer.hidden = true;
+      say("没有读到歌曲列表。请再点一次“刷新”。");
+    });
+  }
+
+  // ---- the upload: the whole file as the body, one at a time, in order ----
+  function upload(file, card) {
+    var bar = card.querySelector("i");
+    var state = card.querySelector(".state");
+    return new Promise(function (resolve) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", BASE + "upload");
+      xhr.setRequestHeader("Content-Type", "audio/mpeg");
+      xhr.upload.onprogress = function (e) {
+        if (e.lengthComputable) {
+          bar.style.width = Math.round(e.loaded * 100 / e.total) + "%";
+          state.textContent = "传了 " + size(e.loaded) + " / " + size(e.total);
+        }
+      };
+      xhr.onload = function () {
+        var answer = {};
+        try { answer = JSON.parse(xhr.responseText); } catch (e) { answer = {}; }
+        if (answer.ok) {
+          card.className = "up ok";
+          bar.style.width = "100%";
+          state.textContent = "放进去了：" + (answer.title || file.name) + (answer.artist ? " · " + answer.artist : "");
+        } else {
+          card.className = "up bad";
+          state.textContent =
+            answer.error === "not_mp3" ? "这不是 MP3，没有放进去。" :
+            answer.error === "too_large" ? "太大了（最多 32 MB），没有放进去。" :
+            answer.error === "no_room" ? "笔快满了，先删几首再传。" :
+            answer.error === "no_hook" ? "传到了笔上，但笔上的程序没有在运行。回到“我的音乐”页，它会自己出现。" :
+            answer.error === "incomplete" ? "没有传完。请再试一次。" :
+            "没有放进去。请再试一次。";
+        }
+        resolve();
+      };
+      xhr.onerror = function () {
+        card.className = "up bad";
+        state.textContent = "没有传完。请再试一次。";
+        resolve();
+      };
+      xhr.send(file);
+    });
+  }
+  files.onchange = function () {
+    var chosen = Array.prototype.slice.call(files.files || []);
+    files.value = "";
+    if (!chosen.length) { return; }
+    say("");
+    var queue = chosen.map(function (file) {
+      var card = make("div", "up");
+      card.appendChild(make("span", "name", file.name + " · " + size(file.size)));
+      var bar = make("span", "bar");
+      bar.appendChild(make("i"));
+      card.appendChild(bar);
+      card.appendChild(make("span", "state", "等着传…"));
+      uploads.insertBefore(card, uploads.firstChild);
+      return { file: file, card: card };
+    });
+    queue.reduce(function (after, item) {
+      return after.then(function () { return upload(item.file, item.card); });
+    }, Promise.resolve()).then(loadTracks);
+  };
+
+  tabRec.onclick = function () { show("rec"); };
+  tabMusic.onclick = function () { show("music"); loadTracks(); };
+  mplayer.addEventListener("error", function () {
+    say("这首歌没有放出来。请再点一次播放。");
+  });
+  document.getElementById("refresh").addEventListener("click", function () {
+    if (onMusic) { loadTracks(); }
+  });
+  // #music in the address opens on the music tab: on a load, and when only the
+  // hash changes (the page the pen shows carries it, and a reload keeps it).
+  function fromHash() {
+    if (hasMusic && location.hash === "#music" && !onMusic) { show("music"); loadTracks(); }
+  }
+  window.addEventListener("hashchange", fromHash);
+  // the tab is shown only when this server has the music paths
+  fetch(BASE + "list", { cache: "no-store" }).then(function (answer) {
+    hasMusic = answer.status !== 404;
+    if (hasMusic) {
+      tabs.hidden = false;
+      fromHash();
+      loadTracks();
+    }
+  }).catch(function () { /* no music here: the recorder's page as before */ });
+})();
+</script>
+</body>
+</html>

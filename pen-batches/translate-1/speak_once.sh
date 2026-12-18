@@ -4,6 +4,12 @@
 # popen() never waits on it. `lang` picks the voice: zh (the default), en, ja or
 # fr; the pen's own voice below speaks Chinese only.
 #
+# The Chinese voice is the one chosen on the 音色 page (VoicesPage.qml,
+# voices_once.sh): the speaker id saved in voice.json, while it has the plan's
+# shape. SPEAK_VOICE=<speaker id> names it for this
+# one call, as a sample does. SPEAK_PLAN_ONLY=1 never lets the pen's own voice
+# stand in: a voice the owner is judging must be the one asked for, or nothing.
+#
 # The Ark Agent Plan's voice (doubao-seed-tts-2.0) says the whole text in one
 # request, played by aplay as the sound arrives, when cloud.env holds the plan
 # key and the service answers. It is asked for bare PCM, not WAV: aplay reads a
@@ -19,6 +25,8 @@ set -u
 VW_DIR=/userdata/vibewand
 TTS_BIN="$VW_DIR/vibewandd"
 CLOUD_ENV="${PEN_HUB_CLOUD_ENV:-$VW_DIR/cloud.env}"
+VOICE_FILE="${PEN_VOICE_FILE:-$VW_DIR/voice.json}"
+VOICES="${PEN_VOICES_FILE:-$VW_DIR/unified/voices.json}"
 PLAN_TTS_URL="https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional"
 WORK=/tmp/vibewand-capture-once
 PIDFILE="$WORK/speaking.pid"
@@ -31,13 +39,26 @@ mkdir -p "$WORK" 2>/dev/null
 text="${1:-}"
 [ -n "$text" ] || exit 0
 lang="${2:-zh}"
-# Voices of the plan's 2.0 model, measured from the Mac on 2026-12-15 (the
-# model has 250 voices in 20 languages; the names end in _uranus_bigtts).
+# plan_shape <id>: the plan names its 2.0 voices so (zh_female_..._uranus_bigtts;
+# measured from the Mac on 2026-12-15: the model has 250 voices in 20
+# languages). A name of any other shape never reaches the request.
+plan_shape() {
+    printf '%s' "$1" | grep -Eq '^zh_(female|male)_[a-z0-9]+_uranus_bigtts$'
+}
+
+# The Chinese voice: the one chosen on the 音色 page when it has the plan's
+# shape, else the one voices.json names as its default, else the voice the pen
+# had before there was a page to choose on.
+chosen="${SPEAK_VOICE:-}"
+[ -n "$chosen" ] || chosen="$(sed -n 's/.*"speaker"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$VOICE_FILE" 2>/dev/null | head -1)"
+if ! plan_shape "$chosen"; then
+    chosen="$(sed -n 's/.*"default":[[:space:]]*"\([^"]*\)".*/\1/p' "$VOICES" 2>/dev/null | head -1)"
+fi
 case "$lang" in
     en) speaker="en_female_allison_uranus_bigtts" ;;
     ja) speaker="ja_female_minimi_uranus_bigtts" ;;
     fr) speaker="fr_female_fr_f47_uranus_bigtts" ;;
-    *) speaker="zh_female_gaolengyujie_uranus_bigtts" ;;
+    *) if plan_shape "$chosen"; then speaker="$chosen"; else speaker="zh_female_gaolengyujie_uranus_bigtts"; fi ;;
 esac
 
 ARK_PLAN_API_KEY=""
@@ -46,7 +67,13 @@ cloud=1
 [ -n "$ARK_PLAN_API_KEY" ] || cloud=0
 
 echo $$ >"$PIDFILE"
-trap 'rm -f "$PIDFILE" "$SAY_PCM" "$SAY_TXT" "$SAY_PIECES" "$WORK/tts_req.json"' EXIT INT TERM HUP
+if [ "${SPEAK_PLAN_ONLY:-0}" = "1" ]; then
+    # A sample leaves its file of sound: the page's helper (voices_once.sh)
+    # reads it to tell whether the plan answered, after this script is gone.
+    trap 'rm -f "$PIDFILE" "$SAY_TXT" "$SAY_PIECES" "$WORK/tts_req.json"' EXIT INT TERM HUP
+else
+    trap 'rm -f "$PIDFILE" "$SAY_PCM" "$SAY_TXT" "$SAY_PIECES" "$WORK/tts_req.json"' EXIT INT TERM HUP
+fi
 
 # plan_says <text>: the plan's voice, played as it arrives; true when the
 # service sent sound. What it sent passes through $SAY_PCM on the way.
@@ -68,6 +95,9 @@ plan_says() {
 if [ "$cloud" = 1 ] && plan_says "$text"; then
     exit 0
 fi
+# A sample is the plan's voice or nothing: the pen's own sounds the same for
+# every voice on the page.
+[ "${SPEAK_PLAN_ONLY:-0}" = "1" ] && exit 0
 [ "$cloud" = 1 ] && sleep 0.3
 if [ "$lang" != "zh" ]; then
     # The pen's own voice has Chinese only; the text stays on the screen.

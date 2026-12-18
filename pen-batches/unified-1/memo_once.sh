@@ -15,16 +15,19 @@
 # line, and both servers that read it (sharehttpd on the pen, the bridge on the
 # computer) skip a line with another number of fields. So a memo is known by its
 # id alone, and whether the hub has heard it is tracked in $MEMO_DIR/heard/.
+# The recordings live on /mnt/sdcard since batch storage-1 (2026-12-17), as
+# recorder_once.sh's head says.
 set -u
 
 UNIFIED="${UNIFIED:-$(cd "$(dirname "$0")" && pwd)}"
 WORK="${WORK:-/tmp/vibewand-pen-cmd}"
-REC_DIR="${REC_DIR:-/userdata/vibewand/recordings}"
+REC_DIR="${REC_DIR:-/mnt/sdcard/vibewand/recordings}"
 MEMO_DIR="${MEMO_DIR:-/userdata/vibewand/memos}"
 VW_DIR="${VW_DIR:-/userdata/vibewand}"
 WAV="$WORK/voice.wav"
 LAME="${LAME:-lame}"
 DATE="${DATE:-date}"
+DF="${DF:-df}"
 CURL="${CURL:-curl}"
 HEARD_DIR="$MEMO_DIR/heard"
 REPLY="$WORK/memo-reply.$$.json"
@@ -48,6 +51,11 @@ json_field() { # json_field <file> <path>; empty when the file is missing or not
 }
 
 size_of() { wc -c 2>/dev/null <"$1" | tr -d ' '; }
+
+# Whether $REC_DIR sits on the pen's root filesystem: the boot that did not
+# mount /mnt/sdcard (recorder_once.sh's prologue says what it would cost). A
+# memo is never filed there.
+on_root_fs() { [ "$("$DF" -k "$REC_DIR" 2>/dev/null | awk 'NR == 2 { print $1 }')" = "/dev/root" ]; }
 
 answer() { printf '%s\n' "$1"; exit 0; }
 
@@ -106,6 +114,7 @@ send() {   # send <id>: 0 the hub has heard it (or says it holds no speech), 1 a
 kind="${1:-}"
 mkdir -p "$WORK" "$REC_DIR" "$MEMO_DIR" "$HEARD_DIR" 2>/dev/null
 [ -d "$REC_DIR" ] && [ -d "$HEARD_DIR" ] || answer '{"ok":false,"error":"no_disk"}'
+on_root_fs && answer '{"ok":false,"error":"no_disk"}'
 INDEX="$REC_DIR/index.tsv"
 trap 'rm -f "$REPLY"' EXIT
 
