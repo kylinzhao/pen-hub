@@ -113,6 +113,8 @@ Item {
                 if (all[i].kind === "line")
                     stages.push(all[i])
             line.stages = stages
+            // The rows stand at once, with no best result yet; they fill in once the helper answers.
+            menuRows()
             loadPrefs()
         }
         xhr.send()

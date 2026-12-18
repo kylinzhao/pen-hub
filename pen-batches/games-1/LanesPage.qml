@@ -114,6 +114,8 @@ Item {
                 songs[songs.length - 1][all[i].level] = all[i].id
             }
             lanes.songs = songs
+            // The rows stand at once, with no best result yet; they fill in once the helper answers.
+            menuRows()
             loadPrefs()
         }
         xhr.send()
