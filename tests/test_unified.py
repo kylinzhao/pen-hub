@@ -860,6 +860,7 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
         name = path.removeprefix("/userdata/vibewand/unified/")
         origin = {
             "pentools": UNIFIED / "pentools/pentools",
+            "pengame": UNIFIED / "pengame/pengame",
             "share-index.html": ROOT / "src/pen_hub/share/index.html",
         }.get(name, UNIFIED / name)
         assert origin.is_file(), f"{name} is in the batch but has no source: {origin}"
@@ -885,6 +886,20 @@ def test_the_batch_carries_the_same_bytes_as_the_sources():
     for source in data.iterdir() if data.is_dir() else []:
         if source.is_file():
             assert f"/userdata/vibewand/unified/data/{source.name}" in targets, source.name
+    # The games' data beside them (not the melodies, which the bake reads), and
+    # their engine
+    games = UNIFIED / "games"
+    shipped_data = (
+        sorted(games.glob("*.json")) + sorted((games / "scores").glob("*.json"))
+        if games.is_dir()
+        else []
+    )
+    for source in shipped_data:
+        where = source.relative_to(UNIFIED).as_posix()
+        assert f"/userdata/vibewand/unified/{where}" in targets, where
+        assert (batch / where).read_bytes() == source.read_bytes(), where
+    assert targets["/userdata/vibewand/unified/pengame"] == "755"
+    assert (batch / "pengame").read_bytes() == (UNIFIED / "pengame/pengame").read_bytes()
     # The page both servers serve comes from the package.
     assert (batch / "share-index.html").read_bytes() == (
         ROOT / "src/pen_hub/share/index.html"
@@ -940,23 +955,38 @@ def test_the_music_room_is_a_batch_of_its_own_with_the_castle_before_it_as_its_b
 
     shared = {"CastleHome.qml", "pen_cmd.sh", "libqthook.so"}
     system_files = {line.split("|")[0].strip() for line in lines(system)}
-    other_files = (
-        system_files
-        | shared
-        | {
-            "memo_once.sh",
-            "ShareQr.js",
-            "ShareQrPanel.qml",
-            "dict_once.sh",
-            "DictationPage.qml",
-            "DictationRunPage.qml",
-            "DictButton.qml",
-            "Dictation.js",
-        }
-    )
-    expected = [line for line in lines(one) if line.split("|")[0].strip() not in other_files] + [
-        line for line in lines(one) if line.split("|")[0].strip() in shared
-    ]
+    # What later features brought: the speech's, 听写's and the games' (pen-batches/games-1).
+    later = {
+        "memo_once.sh",
+        "ShareQr.js",
+        "ShareQrPanel.qml",
+        "dict_once.sh",
+        "DictationPage.qml",
+        "DictationRunPage.qml",
+        "DictButton.qml",
+        "Dictation.js",
+        "pengame",
+        "games_once.sh",
+        "sums_once.sh",
+        "recite_once.sh",
+        "KeyMenu.qml",
+        "GameKit.js",
+        "VoiceKit.js",
+        "CopycatPage.qml",
+        "LanesPage.qml",
+        "DancingLinePage.qml",
+        "MentalSumsPage.qml",
+        "WordCardsPage.qml",
+        "PoemChainPage.qml",
+        "IdiomChainPage.qml",
+    }
+    is_later = lambda name: name in later or name.startswith("games/")  # noqa: E731
+    expected = [
+        line
+        for line in lines(one)
+        if line.split("|")[0].strip() not in system_files | shared
+        and not is_later(line.split("|")[0].strip())
+    ] + [line for line in lines(one) if line.split("|")[0].strip() in shared]
     music_files = {line.split("|")[0].strip() for line in lines(music)}
     assert sorted(lines(music)) == sorted(expected)
     assert not (music_files - shared) & system_files
@@ -1462,5 +1492,95 @@ def test_dictation_1_is_the_feature_whole_with_its_card_and_the_pictures_that_ch
     assert listed["home/sig-dictation.png"][0] == "/userdata/vibewand/assets/home/sig-dictation.png"
     # The home of the batch carries the card that opens the pages of the batch.
     assert '"DictationPage.qml"' in (batch / "CastleHome.qml").read_text(encoding="utf-8")
+    everything = {str(f.relative_to(batch)) for f in batch.rglob("*") if f.is_file()}
+    assert everything == own | set(listed), everything ^ (own | set(listed))
+
+
+def test_games_1_is_the_feature_whole_with_its_cards_and_the_pictures_that_changed():
+    """`games-1` carries the seven games whole (docs/research/plays/games.md §14):
+    the engine, the helpers, the pages and what they share, the games' data,
+    the dispatcher with its lines, the home with its two pages, and the
+    twenty-three pictures that differ from the trunk before it, each the same
+    bytes as its source, and nothing else. One apply puts the cards and the
+    pages they open on the pen together, and `rollback games-1` takes both off."""
+    batch = ROOT / "pen-batches" / "games-1"
+    own = {"make.sh", "check.sh", "post.sh", "after-rollback.sh", "manifest"}
+    sources = {
+        name: UNIFIED / name
+        for name in (
+            "games_once.sh",
+            "sums_once.sh",
+            "recite_once.sh",
+            "dict_once.sh",
+            "KeyMenu.qml",
+            "GameKit.js",
+            "VoiceKit.js",
+            "CopycatPage.qml",
+            "LanesPage.qml",
+            "DancingLinePage.qml",
+            "MentalSumsPage.qml",
+            "WordCardsPage.qml",
+            "PoemChainPage.qml",
+            "IdiomChainPage.qml",
+            "pen_cmd.sh",
+            "CastleHome.qml",
+        )
+    }
+    sources["pengame"] = UNIFIED / "pengame" / "pengame"
+    for name in ("index.json", "poems.json", "idioms.json", "pinyin.json"):
+        sources[f"games/{name}"] = UNIFIED / "games" / name
+    for score in sorted((UNIFIED / "games" / "scores").glob("*.json")):
+        sources[f"games/scores/{score.name}"] = score
+    for key in ("copycat", "lanes", "line", "sums", "cards", "poem", "idiom"):
+        for what in ("glow", "label", "sig"):
+            sources[f"home/{what}-{key}.png"] = HOME_ART / f"{what}-{key}.png"
+    for page in (4, 5):
+        sources[f"home/title-{page}.png"] = HOME_ART / f"title-{page}.png"
+    listed = {}
+    for line in (batch / "manifest").read_text().splitlines():
+        if line.startswith("#"):
+            continue
+        local, remote, mode = (part.strip() for part in line.split("|"))
+        listed[local] = (remote, mode)
+        assert (batch / local).read_bytes() == sources[local].read_bytes(), local
+    assert set(listed) == set(sources), set(listed) ^ set(sources)
+    assert len(sources) > 170, "the scores travel with the games"
+    for name in (
+        "pengame",
+        "games_once.sh",
+        "sums_once.sh",
+        "recite_once.sh",
+        "dict_once.sh",
+        "pen_cmd.sh",
+    ):
+        assert listed[name] == (f"/userdata/vibewand/unified/{name}", "755"), name
+    assert listed["CastleHome.qml"] == ("/userdata/vibewand/unified/CastleHome.qml", "644")
+    assert listed["games/index.json"][0] == "/userdata/vibewand/unified/games/index.json"
+    assert listed["home/sig-copycat.png"][0] == "/userdata/vibewand/assets/home/sig-copycat.png"
+    # Every file but the helper of 听写, which travels in pieces, is under one USB push.
+    for local in listed:
+        if local != "dict_once.sh":
+            assert (batch / local).stat().st_size <= 49152, local
+    # The home of the batch carries every card that opens a page of the batch.
+    home = (batch / "CastleHome.qml").read_text(encoding="utf-8")
+    for page in (
+        "CopycatPage.qml",
+        "LanesPage.qml",
+        "DancingLinePage.qml",
+        "MentalSumsPage.qml",
+        "WordCardsPage.qml",
+        "PoemChainPage.qml",
+        "IdiomChainPage.qml",
+    ):
+        assert f'"{page}"' in home, page
+    # The dispatcher of the batch hands every verb of the games to its helper.
+    dispatcher = (batch / "pen_cmd.sh").read_text(encoding="utf-8")
+    for line in (
+        'game-*) exec "$UNIFIED/games_once.sh" "$verb" ;;',
+        'sums-*) exec "$UNIFIED/sums_once.sh" "$verb" ;;',
+        'recite-*) exec "$UNIFIED/recite_once.sh" "$verb" ;;',
+        'cards-*) exec "$UNIFIED/dict_once.sh" "$verb" ;;',
+    ):
+        assert line in dispatcher, line
     everything = {str(f.relative_to(batch)) for f in batch.rglob("*") if f.is_file()}
     assert everything == own | set(listed), everything ^ (own | set(listed))
