@@ -760,3 +760,31 @@ def test_a_song_with_no_tag_is_named_after_its_file_on_the_phone(pen: Pen, songs
     pen.upload("gggghhhh", songs["long"])
     answer = pen.post("lib-add", "gggghhhh\tsome other name.mp3")
     assert answer["ok"] and answer["title"] == "小星星", answer
+
+
+def test_the_list_s_free_is_in_bytes_as_the_design_and_the_page_say(pen: Pen, tools: Path):
+    """`free` in lib-list is BYTES (docs/research/music.md: `"free":bytes`): the
+    page's one `size()` divides by 1,048,576 and the recorder's list gives
+    bytes from the server. The helper's `df -k` gives kilobytes, and that is
+    what it sent: on 2026-12-18 the owner read “剩余 2.9 MB” on a pen with
+    2.86 GB free (2,998,105 taken as bytes). The room check against FREE_MIN
+    stays in kilobytes: it is the helper's own comparison."""
+    df = tools / "df"
+    df.write_text(
+        f"#!{sys.executable}\nprint('Filesystem 1K-blocks Used Available Use% Mounted on')\n"
+        "print('/dev/mmcblk1p12 3010902 10902 2000000 1% /mnt/sdcard')\n",
+        encoding="utf-8",
+    )
+    df.chmod(0o755)
+    pen.env["DF"] = str(df)
+    listed = pen.run("lib-list")
+    assert listed["free"] == 2_000_000 * 1024, listed["free"]
+    # and the room a song needs is still judged in kilobytes: 20 MB must stay
+    df.write_text(
+        f"#!{sys.executable}\nprint('Filesystem 1K-blocks Used Available Use% Mounted on')\n"
+        "print('/dev/mmcblk1p12 3010902 2990902 10000 99% /mnt/sdcard')\n",
+        encoding="utf-8",
+    )
+    listed = pen.run("lib-list")
+    assert listed["free"] == 10_000 * 1024, listed["free"]
+    pen.env.pop("DF")

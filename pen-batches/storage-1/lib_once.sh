@@ -80,6 +80,9 @@ free_kb() {
     v=$("$DF" -k "$LIB_DIR" 2>/dev/null | awk 'NR == 2 { print $4 + 0 }')
     printf '%s' "${v:-0}"
 }
+free_bytes() {   # the same room in bytes: the unit lib-list's "free" is written in (the page divides by 1,048,576)
+    printf '%s' "$(( $(free_kb) * 1024 ))"
+}
 
 # ---- the table ----
 # The line is <id>\t<file>\t<title>\t<artist>\t<dur>\t<bytes>\t<added>, oldest
@@ -520,7 +523,7 @@ case "$verb" in
         case "$body" in '') ;; *[!0-9]*) first=1 ;; *) first=$body ;; esac
         [ "$first" -ge 1 ] || first=1
         set -- $(filed)
-        ok "\"count\":${1:-0},\"free\":$(free_kb),\"total_bytes\":${2:-0},\"mode\":\"$(prefs_mode)\",\"tracks\":[$(rows_json "$first" "$LIST_MAX")]"
+        ok "\"count\":${1:-0},\"free\":$(free_bytes),\"total_bytes\":${2:-0},\"mode\":\"$(prefs_mode)\",\"tracks\":[$(rows_json "$first" "$LIST_MAX")]"
         ;;
     lib-state)
         # the state file is the answer, as lib_play.sh writes it
