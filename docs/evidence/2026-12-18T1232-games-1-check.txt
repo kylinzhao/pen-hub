@@ -1,0 +1,9 @@
+staged CastleHome.qml: c2b89a26ecbe0b83, 15853 bytes
+the home's other pictures and its melody are on flash; 23 pictures are staged
+the engine runs on this pen: {"ok":true,"pengame":"0.1"}
+the engine plays lanes-auldlangsyne-easy.json to its end on this pen with no press: {"seq":651,"t":32.550,"w":1797566273611,"phase":"done","notes":"3333333333333333333333","combo":0,"max_combo": ... "perfect":0,"good":0,"miss":22,"early":0,"late":0,"last":{"i":21,"j":3,"d":0},"hits":[],"x
+the sums helper answers from RAM: {"ok":true,"grade":2,"sums":[{"q":"18*7","a":126},{"q":"22*4","a":88},{"q":"14*4","a":56},{"q":"51*9","a":459}
+the rhythm helper answers from RAM: {"ok":true,"values":{"latency":null,"best:lanes-auldlangsyne-easy":null}}
+staged pengame: 62dfea1155ccd78d 22720 bytes; on flash: 
+staged pen_cmd.sh: e3cbab0203fc10f6; on flash: 68810245e768ba08
+PEN-BATCH-DONE

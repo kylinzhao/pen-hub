@@ -55,10 +55,12 @@ done
 [ -s /userdata/vibewand/assets/boot-chime.mp3 ] || { echo "MISSING on flash: /userdata/vibewand/assets/boot-chime.mp3, the melody"; exit 1; }
 echo "the home's other pictures and its melody are on flash; $staged pictures are staged"
 p=$(mktemp -d /tmp/games-check.XXXXXX)
-mkdir -p "$p/unified/games/scores"
+mkdir -p "$p/unified/games/scores" "$p/work"
 # The engine beside its scores, as the helper will look for them: one of each.
-first=$(ls "$b"/*.json | while read -r f; do grep -q '"kind":"lanes"' "$f" 2>/dev/null && { basename "$f"; break; }; done)
-[ -n "$first" ] || { echo "no lanes score among the staged files"; exit 1; }
+# A 节奏大师 score by its name: the index holds the word "kind":"lanes" too.
+first=$(ls "$b"/lanes-*.json 2>/dev/null | head -1)
+first=$(basename "$first")
+case "$first" in lanes-*.json) ;; *) echo "no lanes score among the staged files"; exit 1 ;; esac
 cp "$b/pengame" "$p/unified/pengame"
 cp "$b/$first" "$p/unified/games/scores/$first"
 health=$("$p/unified/pengame" health 2>&1 </dev/null)
@@ -71,14 +73,14 @@ while [ "$i" -le 60000 ]; do
 done >"$p/rest.txt"
 "$p/unified/pengame" run "score=$p/unified/games/scores/$first" "o=$p/state.json" "adc=$p/rest.txt" fast=1 >/dev/null 2>"$p/err"
 rc=$?
-state=$(cat "$p/state.json" 2>/dev/null | cut -c1-200)
-[ "$rc" = 0 ] && echo "$state" | grep -q '"ended":"ok"' || { echo "the engine did not play the score to its end (rc $rc): $(head -2 "$p/err") $state"; rm -rf "$p"; exit 1; }
-echo "the engine plays $first to its end on this pen with no press: $state"
-echo "{\"grade\":2}" >"$p/work/sums-open.in" 2>/dev/null || mkdir -p "$p/work"
+state=$(cat "$p/state.json" 2>/dev/null)
+[ "$rc" = 0 ] && echo "$state" | grep -q '"phase":"done",".*"ended":"ok"' || { echo "the engine did not play the score to its end (rc $rc): $(head -2 "$p/err") $(echo "$state" | cut -c1-120)"; rm -rf "$p"; exit 1; }
+echo "the engine plays $first to its end on this pen with no press: $(echo "$state" | cut -c1-110) ... $(echo "$state" | sed 's/.*"perfect"/"perfect"/' | cut -c1-90)"
 echo "{\"grade\":2}" >"$p/work/sums-open.in"
 sums=$(UNIFIED="$b" WORK="$p/work" "$b/sums_once.sh" sums-open </dev/null 2>"$p/err2"); rc2=$?
 [ "$rc2" = 0 ] && echo "$sums" | grep -q '"ok":true' || { echo "sums-open did not answer from RAM (rc $rc2): $(head -2 "$p/err2") $sums"; rm -rf "$p"; exit 1; }
 echo "the sums helper answers from RAM: $(echo "$sums" | cut -c1-110)"
+echo "{\"get\":[\"latency\",\"best:lanes-auldlangsyne-easy\"]}" >"$p/work/game-db.in"
 answer=$(GAME="$p/unified/pengame" GAMES_DB="$p/games.db" WORK="$p/work" "$b/games_once.sh" game-db </dev/null 2>"$p/err"); rc=$?
 err=$(head -3 "$p/err" 2>/dev/null)
 [ "$rc" = 0 ] && echo "$answer" | grep -q '"ok":true' || { echo "game-db did not answer from RAM (rc $rc): $err $answer"; rm -rf "$p"; exit 1; }

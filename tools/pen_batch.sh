@@ -108,7 +108,11 @@ stage() {
       echo "echo $DONE; exit"
     } >"$SCRATCH/stage.sh"
     for i in "${IDX[@]}"; do cp "${LOCAL[$i]}" "$SERVE/$name/$i"; done
-    out=$(sh_ "$(cat "$SCRATCH/stage.sh")")
+    # The script goes as a file: adb refuses a shell command over 4 KB, and a
+    # line a file outgrows that past a few dozen files.
+    bounded 60 "$ADB" -s "$SERIAL" push "$SCRATCH/stage.sh" "/tmp/pen-batch-$name.stage.sh" </dev/null >/dev/null \
+      || die "could not hand the staging script to the pen's RAM: nothing was written"
+    out=$(sh_ "sh /tmp/pen-batch-$name.stage.sh")
   else
     sh_ "b=/tmp/pen-batch/$name; rm -rf \"\$b\"; mkdir -p \"\$b\"" >/dev/null
     order=$(for i in "${IDX[@]}"; do echo "$(size "${LOCAL[$i]}") $i"; done | sort -n | cut -d' ' -f2)
@@ -132,8 +136,18 @@ stage() {
     done
     # The pieces of one file become the file again; busybox sh lists a glob in order.
     [ -z "$joined" ] || sh_ "b=/tmp/pen-batch/$name; for f in$joined; do cat \"\$b/\$f.part-\"* >\"\$b/\$f\" && rm -f \"\$b/\$f.part-\"* || { echo JOIN-FAILED \$f; exit 3; }; done" >/dev/null
-    for i in "${IDX[@]}"; do names="$names $(basename "${LOCAL[$i]}")"; done
-    out=$(sh_ "b=/tmp/pen-batch/$name; for f in $names; do echo \"\$f \$(sha256sum \"\$b/\$f\" | cut -c1-64)\"; done; echo $DONE")
+    # Every staged file's hash, as "name hash" lines. adb refuses a shell command
+    # over 4 KB, so the names go in groups of under 2500 characters.
+    names="" out=""
+    for i in "${IDX[@]}"; do
+      n=$(basename "${LOCAL[$i]}")
+      if [ -n "$names" ] && [ $(( ${#names} + ${#n} )) -gt 2500 ]; then
+        out+="$(sh_ "b=/tmp/pen-batch/$name; for f in $names; do echo \"\$f \$(sha256sum \"\$b/\$f\" | cut -c1-64)\"; done")"$'\n'
+        names=""
+      fi
+      names="$names $n"
+    done
+    out+="$(sh_ "b=/tmp/pen-batch/$name; for f in $names; do echo \"\$f \$(sha256sum \"\$b/\$f\" | cut -c1-64)\"; done; echo $DONE")"
   fi
   printf '%s\n' "$out" | grep -qx "$DONE" || { printf '%s\n' "$out"; die "the batch did not arrive in the pen's RAM: nothing was written"; }
   for i in "${IDX[@]}"; do
