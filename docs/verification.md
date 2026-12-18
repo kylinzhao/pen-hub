@@ -1578,10 +1578,23 @@ the file **on the phone**.
   untouched), `tests/test_store.py` 9 passed. The batches of the recorder and of the memos carry the
   server and the page of their own time, not the helper, and are not held to the source by any test:
   left as they were. The rule, the third time now: **a helper shared with other batches is refilled in
-  every batch that carries it, whoever cut it.** The suite on the final tree, 12:34 to 12:45: **1442
-  passed, 1 skipped in 695 s**, `ruff check` and `ruff format --check` clean (one doc commit followed
-  the start of the run; no test reads that file — `tests/test_voices.py` names it in a comment only,
-  and it was run again after: 13 passed).
+  every batch that carries it, whoever cut it.** `ruff check` and `ruff format --check` clean.
+- **The order of the next three lines was wrong, and this is the record of it.** I read “1442 passed,
+  1 skipped, exit 0” at 12:45 and took it for the run on the final tree, fast-forwarded the trunk at
+  12:46 and applied at 12:47:59. That output was the end of the run **begun before `storage-1` was
+  refilled** (the same file had been reused); the run on the final tree, begun 12:38, ended at 12:51
+  with **1 failed, 1442 passed**: `tests/test_octave.py::test_a_stopped_sequence_is_done_under_its_own_t0`
+  (three children still there when the sequence was asked for: `{'w': 35894, 'a': 35897, 's': 35895}`).
+  The octave test reads none of the three files and the helper was not touched by the octave's; alone
+  it passed three times (3.3 s, 1.7 s, 2.2 s) and `tests/test_octave.py` 75 passed on the trunk
+  `ec473ce`; the Mac carried 42 parentless test stubs of 2026-12-16 at the time. A timing test's
+  flake, the same family as the radio one. **But at the moment of the apply the whole suite had not
+  been green on the tree that went to the pen**: the rule is the suite's end on the final tree, read
+  from a file that run alone writes, then the merge, then the apply.
+- 12:53 to 13:05, **the whole suite again, on the trunk as it stands (`ec473ce`), into a file of its
+  own: 1443 passed in 709 s, exit 0** — nothing failed, nothing skipped. So the one failure above was
+  the timing test's flake under load, and the tree on the pen is green as a whole; the record of the
+  broken order stays above it.
 - The trunk `poteto/next` fast-forwarded from `9f5e98e` to `83447a8` at 12:46 (`git merge --ff-only`).
 - 12:46:40, the pen as it was: no share server, the three files the trunk's old ones (`605fcaf2…`,
   `4bb05e1d…`, `423de156…`), one line in the library, no `music-5` on it yet.
