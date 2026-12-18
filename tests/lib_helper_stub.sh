@@ -13,14 +13,21 @@ verb="$1"
 body="$(cat "$W/$verb.in" 2>/dev/null)"
 case "$verb" in
     lib-add)
-        name="$body"
+        # The body is the part's name, or that and the file's name on the
+        # phone after a tab (the server sends both since 2026-12-18): the
+        # second is the title, as the real helper names a song with no tag.
+        TAB="$(printf '\t')"
+        name="${body%%"$TAB"*}"
+        title=""
+        [ "$body" != "$name" ] && title="${body#*"$TAB"}"
         [ -f "$LIB/incoming/$name.mp3" ] || { printf '{"ok":false,"error":"no_such_part"}\n'; exit 0; }
         n=$(wc -l <"$T" | tr -d ' ')
+        [ -n "$title" ] || title="Song $n"
         id="m20261216T$(printf '%06d' $((200000 + n)))"
         while grep -q "^$id" "$T"; do n=$((n + 1)); id="m20261216T$(printf '%06d' $((200000 + n)))"; done
         mv -f "$LIB/incoming/$name.mp3" "$LIB/$id.mp3"
-        printf '%s\t%s.mp3\tSong %s\tSinger\t3\t%s\t1\n' "$id" "$id" "$n" "$(wc -c <"$LIB/$id.mp3" | tr -d ' ')" >>"$T"
-        printf '{"ok":true,"id":"%s","title":"Song %s","artist":"Singer","dur":3}\n' "$id" "$n"
+        printf '%s\t%s.mp3\t%s\tSinger\t3\t%s\t1\n' "$id" "$id" "$title" "$(wc -c <"$LIB/$id.mp3" | tr -d ' ')" >>"$T"
+        printf '{"ok":true,"id":"%s","title":"%s","artist":"Singer","dur":3}\n' "$id" "$title"
         ;;
     lib-list)
         rows="" sep="" n=0 total=0

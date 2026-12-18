@@ -1,0 +1,5 @@
+# file in this directory | path on the pen | mode
+# Written by make.sh out of unified-1: do not edit by hand.
+sharehttpd | /userdata/vibewand/unified/sharehttpd | 755
+share-index.html | /userdata/vibewand/unified/share-index.html | 644
+lib_once.sh | /userdata/vibewand/unified/lib_once.sh | 755

@@ -109,8 +109,12 @@ The line of `library.tsv` is tab-separated, in the manner of the recorder's
 - `id` is `m<YYYYmmdd>T<HHMMSS>`: the recorder's shape with an `m`, so one
   `awk` tells a track from a recording anywhere both names appear.
 - `title`, `artist`: from ID3 (`TIT2`, `TPE1`), UTF-8, tabs and newlines
-  changed to spaces; when the file has no tag the title is its file name
-  without the extension and the artist is empty.
+  changed to spaces; when the file has no tag the title is the name of the
+  file **on the phone**, as the page sent it (`X-Filename`), without the
+  extension and at most 200 bytes, and the artist is empty. A file that
+  reaches `lib-add` without a name from a page (a tool over the cable) is
+  named after its part, as before. The owner's pick of 2026-12-18, after a
+  song came out as `cb0ym81i`.
 - `dur` in seconds, from `TLEN` when present, else from the first frame count
   `mpg123 -t` prints.
 - The file is only ever reached through the name in this table, never through
@@ -135,8 +139,8 @@ UTF-16, the BOM read to tell LE from BE, a surrogate pair made one point,
 one byte a point for Latin-1) and `select char(<points>)` gives the UTF-8
 text. Read right on the pen on 2026-12-16 with a UTF-16 tag: 小星星 / 王雨然;
 on the Mac with UTF-8, UTF-16 and Latin-1 (Frère Jacques) under sh and dash.
-A tag the helper cannot read gives the file's name, which is what a track
-with no tag gets anyway.
+A tag the helper cannot read gives the file's name on the phone, which is
+what a track with no tag gets anyway.
 
 **Two facts of the pen's tools, each found by a probe on 2026-12-16.** The
 pen's awk is busybox's, and it reads `out (x)` as a call of a function `out`
@@ -184,7 +188,7 @@ through `player-state.json`.
 | `lib-seek <±seconds>` | the track is restarted at `pos` plus or minus the frames the seconds are at this file's rate, as a pause and resume are (the decoder is cheap: 28 ms to the first bytes). |
 | `lib-step <±1>` | the track before or after this one in the mode's order, started. |
 | `lib-mode <list\|one\|shuffle>` | `{"ok":true,"mode"}`; saved in `prefs.json`. `one` repeats the track; `shuffle` picks another than this one. |
-| `lib-add <name>` | the only way a file enters the library (the share server asks the hook for it after an upload). `name` is a file in `music/incoming/` that `api/upload` wrote and renamed to `<name>.mp3`; the helper checks it (section 5), gives it its id, moves it into place, writes its line, and answers `{"ok":true,"id","title","artist","dur"}` or `{"ok":false,"error":"not_mp3\|no_room\|cannot_write"}`, in which case the file goes. The server calls it over the loopback at the end of an upload (section 5); a bulk tool over the cable can call the same verb later. |
+| `lib-add <name>[\t<file's name on the phone>]` | the only way a file enters the library (the share server asks the hook for it after an upload). `name` is a file in `music/incoming/` that `api/upload` wrote and renamed to `<name>.mp3`; after a tab may come the name of the file on the phone, which is the title of a song with no tag (section 3); the helper checks the file (section 5), gives it its id, moves it into place, writes its line, and answers `{"ok":true,"id","title","artist","dur"}` or `{"ok":false,"error":"not_mp3\|no_room\|cannot_write"}`, in which case the file goes. The server calls it over the loopback at the end of an upload (section 5); a bulk tool over the cable can call the same verb later. |
 | `lib-delete <id>` | removes the line, the file and the track's remembered position; a track that plays is refused with `playing`. |
 | `lib-share-on`, `lib-share-off` | the same `sharehttpd` the recorder starts, with both folders, so one address carries the 录音 and 音乐 tabs (section 5). Started by the recorder's own `rec-share-on` when the library's folder is there; these two verbs are the music page's way to ask for it and to end it, and answer the same `share` object: `{"ok":true,"share":{"on":true,"url":"http://<ip>/<token>/#music"}}` with the page opened on its music tab; `no_wifi`, `no_server` as the recorder's do. A server already up is left as it is and its address is answered. |
 
@@ -285,7 +289,7 @@ The paths, as `tests/test_share_music.py` holds them:
 
 | Under `<token>/music/` | What the server does |
 | --- | --- |
-| `POST api/upload` | The body is the whole file (`Content-Type: audio/mpeg`, not multipart: the page sends the `File` through `XMLHttpRequest` for its progress). It is written as it comes to `<music>/incoming/<name>.part`, `name` eight marks of `a-z0-9` from `/dev/urandom`; capped at 32 MB and at the room (20 MB must stay), both answered from `Content-Length` before a byte is read. When the length is in, the part is renamed `<name>.mp3` and the hook is asked `lib-add` with the name as the body; what it answered is the answer. A body that stops, or thirty seconds without a byte, loses its part and asks nobody. |
+| `POST api/upload` | The body is the whole file (`Content-Type: audio/mpeg`, not multipart: the page sends the `File` through `XMLHttpRequest` for its progress). It is written as it comes to `<music>/incoming/<name>.part`, `name` eight marks of `a-z0-9` from `/dev/urandom`; capped at 32 MB and at the room (20 MB must stay), both answered from `Content-Length` before a byte is read. When the length is in, the part is renamed `<name>.mp3` and the hook is asked `lib-add` with the name as the body, and after a tab the file's name on the phone when the request carried it as `X-Filename` (percent-encoded, as `encodeURIComponent` writes it, `+` for a space); what it answered is the answer. A body that stops, or thirty seconds without a byte, loses its part and asks nobody. |
 | `GET api/list`, `GET api/state` | `ask_hook("lib-list")`, `ask_hook("lib-state")`, answered as they are. A query is dropped before the hook. |
 | `POST api/delete` | The body `id=<id>` (512 bytes at most, read after the routes as the recorder's is); the bare id goes to the hook as `lib-delete`. |
 | `GET`/`HEAD api/file/<id>[?dl=1]` | `<music>/<id>.mp3` sent whole or as `Range` asks, named for a download with `?dl=1`. The server looks no line up: the file is the id's. |
@@ -330,8 +334,10 @@ runs no program today (read in the source on 2026-12-16: its `do_delete`
 rewrites `index.tsv` itself under `flock`, with no shell; the binary is
 freestanding and has no `exec`). So at the end of `api/upload` the server
 makes one connection of its own to the hook, sends `POST /lib-add` with the
-part's name as the body, waits for the answer, and gives the page what the
-hook answered. **There is no `lib-commit`**: the draft's second name for
+part's name as the body, and after a tab the name of the file on the phone
+when the page sent it as `X-Filename` (percent-decoded by the server; the
+helper names a song with no tag after it), waits for the answer, and gives
+the page what the hook answered. **There is no `lib-commit`**: the draft's second name for
 `lib-add` was one concept more than the thing needs.
 
 - The library's rules live in the helper alone, in shell, where they can be

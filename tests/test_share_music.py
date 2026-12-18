@@ -23,6 +23,7 @@ import socket
 import subprocess
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -449,3 +450,65 @@ def test_the_recorder_s_paths_do_not_see_the_music(music: Music):
 def test_the_pen_binary_is_still_under_the_cable_limit():
     size = (ROOT / "pen-unified" / "sharehttpd").stat().st_size
     assert size < 49152, size
+
+
+def test_an_upload_carries_the_file_s_name_to_the_hook(music: Music):
+    """A song with no tag inside is named after its file on the phone (the
+    owner's pick, 2026-12-18, after one came out as cb0ym81i). The page sends
+    the name as X-Filename, percent-encoded; the server decodes it and hands it
+    to the hook after the part's name and a tab."""
+    # 小星星.mp3 as encodeURIComponent writes it, and + for a space
+    status, answer_ = music.json(
+        "POST",
+        "api/upload",
+        body=SONG,
+        headers={"Content-Type": "audio/mpeg", "X-Filename": "%E5%B0%8F%E6%98%9F%E6%98%9F.mp3"},
+    )
+    assert status == 200 and answer_["ok"], answer_
+    verb, body = music.asked()[-1]
+    assert verb == "lib-add"
+    part, _, name = body.partition("\t")
+    assert name == "小星星.mp3", body
+    assert len(part) == 8 and part.isalnum(), part
+    # a space as +, and a name that is not encoded at all
+    status, answer_ = music.json(
+        "POST",
+        "api/upload",
+        body=SONG,
+        headers={"X-Filename": "My+Song.mp3"},
+    )
+    assert status == 200 and answer_["ok"], answer_
+    assert music.asked()[-1][1].partition("\t")[2] == "My Song.mp3"
+    # without the header: the body is the part's name alone, as before
+    status, answer_ = music.json("POST", "api/upload", body=SONG)
+    assert status == 200 and answer_["ok"], answer_
+    assert "\t" not in music.asked()[-1][1]
+
+
+def test_a_file_s_name_too_long_ends_after_a_whole_mark(music: Music):
+    """The server keeps about a thousand bytes of a name. A Chinese mark is
+    three bytes, so a cut anywhere may leave half a mark at the end, which no
+    reader on the pen can show (the hook itself reads its body as UTF-8): the
+    mark that does not fit whole goes, and a cut that lands after a mark takes
+    nothing more away."""
+    # 1801 bytes once decoded, one byte past a whole mark at the server's cut
+    name = "a" + "歌" * 600
+    status, answer_ = music.json(
+        "POST", "api/upload", body=SONG, headers={"X-Filename": quote(name)}
+    )
+    assert status == 200 and answer_["ok"], answer_
+    handed = music.asked()[-1][1].partition("\t")[2]
+    assert handed == "a" + "歌" * 340, (len(handed.encode()), handed[-3:])
+    # 1800 bytes: the server's cut lands exactly after a mark
+    name = "歌" * 600
+    status, answer_ = music.json(
+        "POST", "api/upload", body=SONG, headers={"X-Filename": quote(name)}
+    )
+    assert status == 200 and answer_["ok"], answer_
+    handed = music.asked()[-1][1].partition("\t")[2]
+    assert handed == "歌" * 340, (len(handed.encode()), handed[-3:])
+
+
+def test_the_page_sends_the_file_s_name_with_an_upload():
+    page = (ROOT / "src" / "pen_hub" / "share" / "index.html").read_text(encoding="utf-8")
+    assert 'setRequestHeader("X-Filename", encodeURIComponent(file.name))' in page
