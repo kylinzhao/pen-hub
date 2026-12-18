@@ -1629,7 +1629,7 @@ once in the pre-flight above before its hand-made frame got its zero). Every wri
 text with the zero (`tests/test_library.py::id3_text`, and the files a phone sends), so nothing is
 changed; a song from a writer that leaves it out would show a broken mark at the end of its name.
 
-## The free room on the share page is in bytes (2026-12-18 13:31 to 13:50): “剩余 2.9 MB” on a pen with 2.86 GB free; fixed in the helper; checked on the pen from RAM; nothing on flash yet
+## The free room on the share page is in bytes (2026-12-18 13:31 to 13:56): “剩余 2.9 MB” on a pen with 2.86 GB free; fixed in the helper; ON THE PEN'S FLASH, batch `music-6`
 
 The owner uploaded a song after `music-5` and read on the music tab “剩余 2.9 MB”. Read on the pen at
 13:31: `df -k /mnt/sdcard` 3,010,902 KB in all, 2,998,105 KB free (1% used); the hook's `lib-list` said
@@ -1664,3 +1664,23 @@ taken `cb0ym81i` off and uploaded again: the file's name on the phone is what th
   **1444 passed in 756 s, exit 0** — nothing failed, nothing skipped; one test more than the trunk's
   1443 (the new one). The run's own completion notice (`exec_55ce0d13`) and the file's time were matched
   before anything was merged.
+- The trunk `poteto/next` fast-forwarded from `6786765` to `ec34291` at 13:52. The pen as it was at
+  13:52:33: the helper the one of `music-5` (`cde87e8f…`), no `music-6` on it, one line in the library.
+- 13:53, the pre-flight from the trunk (`TRANSPORT=usb tools/pen_batch.sh check music-6`): the same
+  numbers, passed.
+- 13:53:44, **`apply music-6`** (tied to the check with `&&`): one file verified on the pen, `lib_once.sh`
+  `533e30f8…`. The old one in `/userdata/vibewand/pen-hub-bak/music-6/` and `pen-backups/music-6/`;
+  **rollback `tools/pen_batch.sh rollback music-6`**, no restart.
+- **The server the owner had opened at 13:29 was gone before the apply**, and not because of it: the
+  hook's last requests are `lib-add.in` and `lib-delete.in` at 13:30 (the upload and a delete), no
+  `lib-share-off` ever came, and `sharehttpd` leaves after ten minutes without a request (its idle
+  time, 600 s): it went at about 13:40. Seen alive at 13:39, gone at 13:55.
+- 13:55 to 13:56, **through the live hook, over the pen's Wi-Fi address**: `POST /lib-share-on` →
+  `{"ok":true,"share":{"on":true,"url":"http://192.168.118.137/15616403/"}}`, the page 200; the music
+  tab's `music/api/list` → `"free":3070059520` = **“剩余 2927 MB”** by the page's own sum
+  (`free / 1048576`); the recorder tab's `api/list` on the same page → `"free":3070059520`; both equal
+  `df`'s 2,998,105 KB × 1024. `POST /lib-share-off` → `{"ok":true,"share":{"on":false}}`, nothing on
+  port 80. The library one line before and after, the owner's `明天会更好 范唱`.
+
+**Not done by a person:** the figure seen on a phone's screen after this batch (the page's sum was
+done by hand from the same number the page is given).
