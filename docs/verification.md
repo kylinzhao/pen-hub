@@ -1569,6 +1569,16 @@ the file **on the phone**.
   `bbbbbb02`; a `TIT2` of `tagged song` + `别的名字.mp3` → `tagged song`. The server from RAM through
   the real hook: `kmyobpbz` TAB `小星星.mp3`; and with no name sent, `63k4logh` alone, no tab (a page
   from before this batch). The library on the flash the same before and after.
+- **The batches that carry the helper were refilled, and the suite found the one I had left.** I
+  refilled this feature's own (`music-1`, `music-4`: one file each, `lib_once.sh`) and meant to leave
+  the other features' alone. The first whole run on the final tree, 12:36 to 12:48: **1441 passed,
+  1 failed**, `tests/test_store.py::test_the_batch_carries_the_sources_and_the_hashes_come_from_git`:
+  `storage-1` carries the helper too, cut from the source by its own `make.sh`, and its copy must be
+  the source's. Its `make.sh` was run (one file; its pre-flight and its four hashes pinned to `1c292dd`
+  untouched), `tests/test_store.py` 9 passed. The batches of the recorder and of the memos carry the
+  server and the page of their own time, not the helper, and are not held to the source by any test:
+  left as they were. The rule, the third time now: **a helper shared with other batches is refilled in
+  every batch that carries it, whoever cut it.**
 
 **Checked, not a defect:** the helper reads a text frame's whole length after its encoding byte, so
 the frame's closing zero (ID3v2.3 asks for one) comes along and is dropped on the way to the table. A
