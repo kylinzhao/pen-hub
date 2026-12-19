@@ -10,6 +10,7 @@
 #   voices | voices-pick            voices_once.sh (音色; the body of voices-pick is a speaker id)
 #   tr-start | tr-stop                translate_once.sh (对话翻译; the body is "zh>en" or "en>zh")
 #   rec-*                           recorder_once.sh (录音笔: start, stop, state, list, delete, share-on, share-off)
+#   ap-on | ap-off | ap-state        hotspot_once.sh (the pen as a hotspot of its own)
 #   game-start | game-stop | game-calib | game-db   games_once.sh (the games: a round of pengame, its calibration, the best results)
 #   lib-*                           lib_once.sh (我的音乐: list, state, play, pause, resume, stop, seek, step, mode, add, delete, share-on, share-off)
 #   stop-tts                        silence the pen
@@ -69,6 +70,7 @@ case "$verb" in
         sh "$UNIFIED/stop_speech.sh"
         printf '{"ok":true}\n'
         ;;
+    ap-*) exec "$UNIFIED/hotspot_once.sh" "$verb" ;;
     cards-*) exec "$UNIFIED/dict_once.sh" "$verb" ;;
     dict-*) exec "$UNIFIED/dict_once.sh" "$verb" ;;
     game-*) exec "$UNIFIED/games_once.sh" "$verb" ;;

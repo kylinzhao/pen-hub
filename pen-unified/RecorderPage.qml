@@ -1,7 +1,9 @@
 // RecorderPage.qml: 录音笔 inside /oem/bin/dicpen. Tap a volume key (or the
 // big button) once to start, talk, tap again to stop: the sound is an MP3 on
 // the pen, listed for the phone and the computer. Under 传到手机 the page shows the address a phone opens in its browser
-// once it shares the pen's Wi-Fi. Leaving the page does not end a recording.
+// once it shares the pen's Wi-Fi. Where no Wi-Fi is shared, the pen becomes a
+// hotspot of its own and the page shows its name, its password and the address.
+// Leaving the page does not end a recording.
 import QtQuick 2.9
 
 import "qrc:/sogou/qmls/AppUI"
@@ -26,6 +28,10 @@ Item {
     property string shareUrl: ""
     property string shareError: ""
     property string notice: ""
+    property bool apOn: false          // the pen is a hotspot of its own
+    property bool apBusy: false        // a hotspot is being opened
+    property string apSsid: ""
+    property string apPass: ""
 
     function call(verb, onDone) {
         var xhr = new XMLHttpRequest()
@@ -74,8 +80,28 @@ Item {
         recorder.shareError = data.share && data.share.error ? data.share.error : ""
     }
 
+    function showAp(data) {
+        if (!data || !data.ok)
+            return
+        recorder.apOn = data.ap && data.ap.on === true
+        recorder.apSsid = data.ap && data.ap.ssid ? data.ap.ssid : ""
+        recorder.apPass = data.ap && data.ap.pass ? data.ap.pass : ""
+    }
+
+    // What one tap on 传到手机 asks for. The hotspot is the road where no
+    // Wi-Fi is shared with the pen; with one, the recordings are shared on it.
+    function shareVerb() {
+        if (recorder.apOn)
+            return "ap-off"
+        if (recorder.shareOn)
+            return "rec-share-off"
+        if (recorder.shareError === "no_wifi")
+            return "ap-on"
+        return "rec-share-on"
+    }
+
     function goBack() {
-        if (recorder.shareOn) {
+        if (recorder.shareOn || recorder.apOn) {
             recorder.toggleShare()
             return
         }
@@ -115,9 +141,19 @@ Item {
         if (recorder.busy)
             return
         recorder.busy = true
-        recorder.call(recorder.shareOn ? "rec-share-off" : "rec-share-on", function(status, data) {
+        recorder.notice = ""
+        var opening = recorder.shareVerb() === "ap-on"
+        recorder.apBusy = opening
+        recorder.call(recorder.shareVerb(), function(status, data) {
             recorder.busy = false
-            if (status === 200 && data && data.ok && data.share) {
+            recorder.apBusy = false
+            if (data && data.ap) {
+                // The hotspot answers with its own state; the share server it
+                // started is read by the next refresh.
+                recorder.showAp(data)
+                if (status !== 200 || !data.ok)
+                    recorder.notice = opening ? "开热点没有成功，请再按一次" : "没有关掉热点，请再按一次"
+            } else if (status === 200 && data && data.ok && data.share) {
                 recorder.shareOn = data.share.on === true
                 recorder.shareUrl = data.share.url || ""
             }
@@ -126,6 +162,14 @@ Item {
     }
 
     function refresh() {
+        // The hotspot's name and password come from its own helper, and only
+        // while it runs or the pen has no Wi-Fi to share on.
+        if (recorder.apOn || recorder.shareError === "no_wifi") {
+            recorder.call("ap-state", function(status, data) {
+                if (status === 200)
+                    recorder.showAp(data)
+            })
+        }
         recorder.call("rec-state", function(status, data) {
             if (status === 200)
                 recorder.showState(data)
@@ -282,7 +326,7 @@ Item {
 
         Text {
             anchors.centerIn: parent
-            text: "传到手机"
+            text: recorder.apOn ? "关闭热点" : "传到手机"
             font.pixelSize: 16
             font.bold: true
             color: "#ffe9ad"
@@ -300,10 +344,49 @@ Item {
         x: 126
         y: 104
         width: parent.width - 134
+        height: 20
+        visible: recorder.apOn
+        text: "Wi-Fi  " + recorder.apSsid
+        font.pixelSize: 14
+        color: "#8b94c8"
+        verticalAlignment: Text.AlignVCenter
+    }
+
+    Text {
+        x: 126
+        y: 124
+        width: parent.width - 134
+        height: 20
+        visible: recorder.apOn
+        text: "密码  " + recorder.apPass
+        font.pixelSize: 14
+        color: "#8b94c8"
+        verticalAlignment: Text.AlignVCenter
+    }
+
+    Text {
+        x: 126
+        y: 144
+        width: parent.width - 134
+        height: 20
+        visible: recorder.apOn
+        text: recorder.shareUrl.replace("http://", "")
+        font.pixelSize: 14
+        color: "#ffd35e"
+        elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter
+    }
+
+    Text {
+        x: 126
+        y: 104
+        width: parent.width - 134
         height: 44
         verticalAlignment: Text.AlignVCenter
-        text: recorder.shareError === "no_wifi" ? "笔没有连 Wi-Fi：先让它连上手机的热点"
-              : (recorder.shareError === "no_server" ? "笔上还没有传输功能" : "笔和手机连同一个 Wi-Fi，再点传到手机")
+        visible: !recorder.shareOn
+        text: recorder.apBusy ? "正在开热点，请稍等..."
+              : (recorder.shareError === "no_wifi" ? "笔没有连 Wi-Fi：点传到手机，笔会自己开热点"
+                 : (recorder.shareError === "no_server" ? "笔上还没有传输功能" : "笔和手机连同一个 Wi-Fi，再点传到手机"))
         font.pixelSize: 14
         color: "#fff7df"
         wrapMode: Text.Wrap
@@ -312,7 +395,9 @@ Item {
     ShareQrPanel {
         anchors.fill: parent
         z: 1
-        visible: recorder.shareOn && recorder.shareUrl !== ""
+        // With the hotspot on, the page itself shows what to join: the phone
+        // has to be on the pen's Wi-Fi before the address in the code opens.
+        visible: recorder.shareOn && recorder.shareUrl !== "" && !recorder.apOn
         address: visible ? recorder.shareUrl : ""
         onCloseRequested: recorder.toggleShare()
     }

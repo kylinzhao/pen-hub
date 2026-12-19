@@ -1,5 +1,6 @@
 libqthook.so | /userdata/vibewand/unified/libqthook.so | 755
 pentools | /userdata/vibewand/unified/pentools | 755
+hotspot_once.sh | /userdata/vibewand/unified/hotspot_once.sh | 755
 lib_once.sh | /userdata/vibewand/unified/lib_once.sh | 755
 lib_play.sh | /userdata/vibewand/unified/lib_play.sh | 755
 lib_stop.sh | /userdata/vibewand/unified/lib_stop.sh | 755

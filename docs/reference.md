@@ -435,6 +435,17 @@ Two roads bring the recordings back. Both serve the same page
   Behind it is `sharehttpd`, a static aarch64 program of 16 KB that binds the
   pen's address, serves only under its eight-digit token, and stops by itself
   after fifteen quiet minutes.
+- **Through a hotspot of the pen's own.** Where no Wi‑Fi is shared with the
+  pen, 传到手机 asks `hotspot_once.sh` (`ap-on`) to make the pen a hotspot:
+  it leaves the Wi‑Fi it is on, becomes a WPA2 network named after its address
+  (`TR205-6031`) with a password kept in `/userdata/vibewand/hotspot.key`,
+  hands out addresses from `10.201.126.1`, and the same share server serves
+  on that address. The page shows the name, the password and the address.
+  `ap-off` (the 关闭热点 button, or fifteen quiet minutes) starts again what
+  had the pen on Wi‑Fi, as it ran. Everything but the key is in RAM, and a
+  start that fails leaves the pen as it was. hostapd and dnsmasq were shipped
+  on the pen; its driver runs AP mode, and a Mac on the hotspot opened the
+  page and took a recording (2026-12-16, `docs/research/hotspot.md`, §4).
 
 The pen has one microphone: while it records, AI 聊天 and 语音速记 cannot
 hear, and they no longer end a recording.
@@ -449,6 +460,9 @@ The trunk's `unified-1` has carried these files since `b0dbf43` (2026-12-15).
 `recorder-2` is for a pen that still holds another session's older `unified-1`:
 the five files that are the recorder's own and nothing else
 (`tools/pen_batch.sh check recorder-2`, then `apply`).
+
+`hotspot-1` is the hotspot alone: the helper, the dispatcher and the recorder
+page. Its pre-flight runs in the pen's RAM and never opens the hotspot.
 
 ## The music plays: the engine and the music room
 

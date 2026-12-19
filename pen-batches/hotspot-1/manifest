@@ -1,0 +1,8 @@
+# The hotspot of the pen's own: three files. Its helper, the dispatcher that
+# hands ap-* to it, and the recorder page that opens it where no Wi-Fi is shared.
+# pen_cmd.sh and RecorderPage.qml carry every line merged into the trunk when
+# this batch was filled: read `plan` before `apply` on a pen another session filled.
+# file in this directory | path on the pen | mode
+hotspot_once.sh | /userdata/vibewand/unified/hotspot_once.sh | 755
+pen_cmd.sh | /userdata/vibewand/unified/pen_cmd.sh | 755
+RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644

@@ -11,6 +11,7 @@ capture_once.sh | /userdata/vibewand/unified/capture_once.sh | 755
 dict_once.sh | /userdata/vibewand/unified/dict_once.sh | 755
 games_once.sh | /userdata/vibewand/unified/games_once.sh | 755
 hear_once.sh | /userdata/vibewand/unified/hear_once.sh | 755
+hotspot_once.sh | /userdata/vibewand/unified/hotspot_once.sh | 755
 lib_once.sh | /userdata/vibewand/unified/lib_once.sh | 755
 lib_play.sh | /userdata/vibewand/unified/lib_play.sh | 755
 lib_stop.sh | /userdata/vibewand/unified/lib_stop.sh | 755
