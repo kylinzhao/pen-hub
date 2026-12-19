@@ -1,0 +1,6 @@
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/: do not edit by hand.
+# The id the hold's handler uses: HomeKeys { id: homeKeys } in the
+# home, so onHoldStarted's homeKeys.targetOf(key) resolves. Rides on
+# homekeys-2 (applied 2026-12-19 18:42).
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644

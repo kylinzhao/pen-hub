@@ -479,6 +479,7 @@ Item {
     // coming and how much is left; released early, nothing opens.
     // A tap keeps the factory's volume, as on the home today.
     HomeKeys {
+        id: homeKeys
         page: home
 
         onMemoRequested: home.openAndBegin("memo")
