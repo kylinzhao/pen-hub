@@ -1773,3 +1773,26 @@ The owner asked for a dedicated volume adjuster inside 设置 (“设置里面�
 - **Observed on the pen at 17:27:** `configManager.volume` 3 while `/userdata/databases/dictpen-Cf.ini` keeps `Volume=1` — the factory persists lazily, as with the radio's volume pill.
 
 **Not verified by a person:** RV1–RV3 of `docs/brief.md` §13 — a finger on the 设置 card, − and + heard to change the sound, the keys tapped on this page, 更多设置 in and back, and whether the level survives an app restart (the pen render only proves the page loads and reads the live value).
+
+## 2026-12-19（晚）— 按住直达并直接开始（batch `homekeys-2`）
+
+- 你 18:0x 说：「我需要的是进入功能直接开始录音，不是只是进入功能的快捷键」。
+- 实现：CastleHome 的 `openAndBegin` 在页面推上顶层后调它的 `beginByKey`；
+  MemoPage.beginByKey 直接 startRecording（松开按键走页面自己的
+  onTalkReleased → stopRecording 存稿；start 的 releasePending 接得住提前松手）；
+  RecorderPage.beginByKey 直接开始，再点一下音量键或页面按钮结束。
+- 18:2x，工作树分支全套测试：第三轮全绿（第一、二轮各挂一条不同的计时测试
+  ——radio、games_once，各自单独跑都过，是套件自身负载抖动）；
+  合并 d382278 后主干树一次全绿 **1783 passed, 1 skipped, 0 failed**（ detached
+  运行自身的日志 EXIT=0）。
+- 18:42:52, **homekeys-2 上笔**（USB 传输；三个 QML 各 10–18 KB，一段一次推完）：
+  三文件 sha256 逐一与批内一致（CastleHome 4d7df58a、MemoPage b6f40e19、
+  RecorderPage 16424c35），备份 `pen-hub-bak/homekeys-2`；回滚
+  `tools/pen_batch.sh rollback homekeys-2`。volume 会话的设置卡原样保留。
+- 18:44, wrapper 重启：应用单实例，钩子 `{"ok":true}`，**qml problems: 0**，
+  面板在画（bl_power=0、dpms On、VOP ACTIVE）。
+- 传输注记：Mac 的 en0 已脱离家中 Wi‑Fi（残留 192.168.50.171 地址），笔到
+  Mac 不通，改走 USB——小批次本来就在 USB 的能力内。
+
+**Not done by a person:** 按住音量加约 3 秒 → 语音速记打开即在听（说话，松手即存）；
+按住音量减约 10 秒 → 录音打开即在录（再点一下停）——等真手按过才算数。
