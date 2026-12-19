@@ -36,6 +36,7 @@ import "qrc:/sogou/qmls/settings"
 import "qrc:/sogou/qmls/translator"
 
 import "SpellLook.js" as Look
+import "PenKit.js" as Kit
 
 Item {
     id: home
@@ -46,9 +47,36 @@ Item {
     clip: true
     property bool slidePopEnabled: false
     property bool hideStockStatusBar: true
-    // globalManager.netAvailable only checks tr.teemo.cn (which points at home 203),
-    // so away from home on a phone hotspot it stays false even when Wi-Fi is online.
-    readonly property bool wifiConnected: (wifiManager.connectSsid !== "") || globalManager.netAvailable
+    // The Wi-Fi mark reads our own minute probe first: housekeeping.sh writes
+    // /tmp/vibewand-pen-cmd/net.json and the hook serves it at /state/net. The
+    // factory's own signals stay empty at boot — it fills connectSsid and
+    // netAvailable only inside its manual connect-Wi-Fi flow (measured on the
+    // pen 2026-12-19: the mark sat dim for days while Wi-Fi was up) — so they
+    // are the fallback, not the source: a connect made in the stock settings
+    // lights the mark at once, and globalManager.netAvailable only checks
+    // tr.teemo.cn (which points at home 203), so away from home on a phone
+    // hotspot it stays false even when Wi-Fi is online.
+    readonly property bool wifiConnected: netUp || (wifiManager.connectSsid !== "") || globalManager.netAvailable
+    // hubSeen is the hub's healthz answer from the same probe; the dot beside
+    // the mark is gold when the home hub is reachable, the away colour when
+    // only Wi-Fi is. The factory signal stays as the fallback for the same
+    // reason as above.
+    readonly property bool hubUp: hubSeen || globalManager.netAvailable
+    property bool netUp: false
+    property bool hubSeen: false
+
+    // One read a minute, starting with the first: the file is whatever the last
+    // minute's housekeeping wrote, so the mark is never older than two minutes.
+    Timer {
+        interval: 60000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: Kit.readState("net", function(frame) {
+            home.netUp = frame.wifi === 1 || frame.wifi === true
+            home.hubSeen = frame.hub === 1 || frame.hub === true
+        })
+    }
 
     readonly property var pal: Look.palette
     readonly property string art: "../assets/home/"
@@ -97,6 +125,8 @@ Item {
     property real dragX: 0
     property bool dragging: false
     property string lit: ""
+    // How much of a hold of a side key has gone by (0 when none holds one).
+    property real hold: 0
 
     // The card of the page shown that lies under a point of the home, "" when none does.
     function tileAt(px, py) {
@@ -156,6 +186,15 @@ Item {
 
     function goTo(which) {
         home.page = Math.max(0, Math.min(home.pageCount - 1, which))
+    }
+
+    // The page of the home a card stands on, -1 when no card of that name is.
+    function pageOf(key) {
+        var i
+        for (i = 0; i < home.tiles.length; i++)
+            if (home.tiles[i][0] === key)
+                return home.tiles[i][2]
+        return -1
     }
 
     function open(key) {
@@ -256,7 +295,7 @@ Item {
                 radius: 2
                 x: 11
                 y: 10
-                color: globalManager.netAvailable ? home.pal.hub : home.pal.away
+                color: home.hubUp ? home.pal.hub : home.pal.away
                 visible: home.wifiConnected
             }
         }
@@ -330,6 +369,7 @@ Item {
             HomeTile {
                 tile: modelData
                 lit: home.lit === tile[0]
+                hold: home.lit === tile[0] ? home.hold : 0
                 x: home.width * tile[2] + tile[3]
                 y: tile[4]
                 width: tile[5]
@@ -416,6 +456,27 @@ Item {
                 enabled: home.page < home.pageCount - 1
                 onClicked: home.goTo(home.page + 1)
             }
+        }
+    }
+
+    // The pen's side keys on the home: 音量加 held three seconds opens
+    // 语音速记, 音量减 held ten the 录音 (the owner, 2026-12-19). The hold
+    // turns to the page of the card it opens and lights it, so the child sees
+    // what is coming and how much is left; released early, nothing opens.
+    // A tap keeps the factory's volume, as on the home today.
+    HomeKeys {
+        page: home
+
+        onMemoRequested: home.open("memo")
+        onRecordRequested: home.open("record")
+        onHoldStarted: {
+            home.goTo(home.pageOf(homeKeys.targetOf(key)))
+            home.lit = homeKeys.targetOf(key)
+        }
+        onHoldMoved: home.hold = part
+        onHoldEnded: {
+            home.hold = 0
+            home.lit = ""
         }
     }
 

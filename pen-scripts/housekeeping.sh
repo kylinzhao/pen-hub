@@ -11,6 +11,9 @@
 #  - sync_lookups.sh is started in the background.
 #  - dict_once.sh's sync is started in the background too (听写: the marks
 #    and the words, docs/research/dictation.md, section 9).
+#  - net.json is written in the background: whether Wi-Fi holds an address and
+#    whether the home hub answers healthz. The home's Wi-Fi mark reads it (the
+#    factory's own signals stay empty at boot, 2026-12-19).
 set -u
 
 LOG_DIR=/userdata/vibewand/logs
@@ -37,4 +40,22 @@ done
 
 [ -x "$VW_DIR/sync_lookups.sh" ] && "$VW_DIR/sync_lookups.sh" >"$LOG_DIR/sync_lookups.log" 2>&1 &
 [ -x "$VW_DIR/unified/dict_once.sh" ] && "$VW_DIR/unified/dict_once.sh" dict-sync >/dev/null 2>&1 &
+
+# net.json for the home's Wi-Fi mark: wifi = wlan0 holds an address, hub = the
+# hub URL from config.json answers healthz, the same check the voice path makes
+# before it speaks to the hub. Written in the background (a curl away from home
+# waits up to two seconds) and moved into place at once, so the home never reads
+# half a file. The hook serves it at 127.0.0.1:18791/state/net.
+(
+    wifi_up=0
+    ifconfig wlan0 2>/dev/null | grep -q "inet addr" && wifi_up=1
+    hub_up=0
+    hub_url=$(sed -n "s/.*\"api_url\": *\"\([^\"]*\)\".*/\1/p" "$VW_DIR/config.json" 2>/dev/null | head -1)
+    if [ -n "$hub_url" ] && [ "$(curl -4 -s --connect-timeout 1 -m 2 -o /dev/null -w '%{http_code}' "$hub_url/healthz" 2>/dev/null)" = "200" ]; then
+        hub_up=1
+    fi
+    mkdir -p /tmp/vibewand-pen-cmd 2>/dev/null
+    printf '{"wifi":%s,"hub":%s}\n' "$wifi_up" "$hub_up" >/tmp/vibewand-pen-cmd/net.json.new 2>/dev/null &&
+        mv -f /tmp/vibewand-pen-cmd/net.json.new /tmp/vibewand-pen-cmd/net.json
+) >/dev/null 2>&1 </dev/null &
 exit 0

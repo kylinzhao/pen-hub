@@ -36,6 +36,7 @@ import "qrc:/sogou/qmls/settings"
 import "qrc:/sogou/qmls/translator"
 
 import "SpellLook.js" as Look
+import "PenKit.js" as Kit
 
 Item {
     id: home
@@ -46,9 +47,36 @@ Item {
     clip: true
     property bool slidePopEnabled: false
     property bool hideStockStatusBar: true
-    // globalManager.netAvailable only checks tr.teemo.cn (which points at home 203),
-    // so away from home on a phone hotspot it stays false even when Wi-Fi is online.
-    readonly property bool wifiConnected: (wifiManager.connectSsid !== "") || globalManager.netAvailable
+    // The Wi-Fi mark reads our own minute probe first: housekeeping.sh writes
+    // /tmp/vibewand-pen-cmd/net.json and the hook serves it at /state/net. The
+    // factory's own signals stay empty at boot — it fills connectSsid and
+    // netAvailable only inside its manual connect-Wi-Fi flow (measured on the
+    // pen 2026-12-19: the mark sat dim for days while Wi-Fi was up) — so they
+    // are the fallback, not the source: a connect made in the stock settings
+    // lights the mark at once, and globalManager.netAvailable only checks
+    // tr.teemo.cn (which points at home 203), so away from home on a phone
+    // hotspot it stays false even when Wi-Fi is online.
+    readonly property bool wifiConnected: netUp || (wifiManager.connectSsid !== "") || globalManager.netAvailable
+    // hubSeen is the hub's healthz answer from the same probe; the dot beside
+    // the mark is gold when the home hub is reachable, the away colour when
+    // only Wi-Fi is. The factory signal stays as the fallback for the same
+    // reason as above.
+    readonly property bool hubUp: hubSeen || globalManager.netAvailable
+    property bool netUp: false
+    property bool hubSeen: false
+
+    // One read a minute, starting with the first: the file is whatever the last
+    // minute's housekeeping wrote, so the mark is never older than two minutes.
+    Timer {
+        interval: 60000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: Kit.readState("net", function(frame) {
+            home.netUp = frame.wifi === 1 || frame.wifi === true
+            home.hubSeen = frame.hub === 1 || frame.hub === true
+        })
+    }
 
     readonly property var pal: Look.palette
     readonly property string art: "../assets/home/"
@@ -267,7 +295,7 @@ Item {
                 radius: 2
                 x: 11
                 y: 10
-                color: globalManager.netAvailable ? home.pal.hub : home.pal.away
+                color: home.hubUp ? home.pal.hub : home.pal.away
                 visible: home.wifiConnected
             }
         }
