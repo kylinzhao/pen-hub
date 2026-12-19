@@ -1,12 +1,14 @@
 // CastleHome.qml: the gilt home screen of /oem/bin/dicpen.
-// Four pages under one header, so that every name has room round it (the owner,
+// Six pages under one header, so that every name has room round it (the owner,
 // 2026-12-15: not a screenful of buttons, and nothing cut off). The first page,
 // 常用, holds three tall cards: the three the child reaches for most (the owner,
 // 2026-12-17: “首页 3 个，查词典、AI 聊天、录音”, and every other page four cards,
-// grouped). 说与听 would hold four wide cards but for 朗读, which the owner
-// dropped that day (“这个功能没什么用，删掉”): it holds three tall cards, the pages
-// that talk and read. 记录与设置 has four wide cards, the book of new words beside
-// its 听写, the history and 设置; 音乐 the four plays of docs/research/plays/.
+// grouped). 说与听 has four wide cards: the three pages that talk and read
+// (朗读 left them on 2026-12-17: the owner found it of no use) and 我的音乐
+// last, the music library. 记录与设置 has four wide cards, the book of new words
+// beside its 听写, the history and 设置; 音乐 the four plays of
+// docs/research/plays/; 游戏 the rhythm games and 听算口算; 背一背 the three that
+// are learnt by ear (docs/research/plays/games.md).
 // Stock functions open on PenSettings.pageStack with no mode switch; our own
 // pages (对话翻译 and 听写 among them) on the same stack.
 // A finger dragged along the cards turns the page, and so does the pager at the
@@ -72,13 +74,22 @@ Item {
         ["tuner",   "调音器", 3, 8,   24, 148, 58, "tuner",   "page", "TunerPage.qml"],
         ["octave",  "音乐工具箱", 3, 160, 24, 148, 58, "octave",  "page", "OctaveHome.qml"],
         ["voicefx", "变声魔法", 3, 8,   88, 148, 58, "voicefx", "page", "VoiceFxPage.qml"],
-        ["radio",   "城市电台",    3, 160, 88, 148, 58, "radio",   "page", "RadioPage.qml"]
+        ["radio",   "城市电台",    3, 160, 88, 148, 58, "radio",   "page", "RadioPage.qml"],
+        // 游戏: four wide cards, the games of keys and ears.
+        ["copycat", "节奏闯关", 4, 8,   24, 148, 58, "copycat", "page", "CopycatPage.qml"],
+        ["lanes",   "节奏大师", 4, 160, 24, 148, 58, "lanes",   "page", "LanesPage.qml"],
+        ["line",    "跳舞的线", 4, 8,   88, 148, 58, "line",    "page", "DancingLinePage.qml"],
+        ["sums",    "听算口算", 4, 160, 88, 148, 58, "sums",    "page", "MentalSumsPage.qml"],
+        // 背一背: three tall cards, the ones learnt by ear.
+        ["cards", "单词卡",   5, 10,  24, 96, 124, "cards", "page", "WordCardsPage.qml"],
+        ["poem",  "古诗接句", 5, 112, 24, 96, 124, "poem",  "page", "PoemChainPage.qml"],
+        ["idiom", "成语接龙", 5, 214, 24, 96, 124, "idiom", "page", "IdiomChainPage.qml"]
     ]
 
     // The page shown; where a finger went down and how far it has carried the
     // pages from their place; and the card under the finger, which lights while
     // the finger rests on it.
-    readonly property int pageCount: 4
+    readonly property int pageCount: 6
     property int page: 0
     property real pressX: 0
     property real dragX: 0

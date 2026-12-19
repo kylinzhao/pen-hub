@@ -21,5 +21,5 @@ grep -q "HomeKeys {" "$b/CastleHome.qml" || { echo "the staged home declares no 
 grep -q 'onMemoRequested: home.open("memo")' "$b/CastleHome.qml" || { echo "the staged home holds no 语音速记"; exit 1; }
 grep -q 'onRecordRequested: home.open("record")' "$b/CastleHome.qml" || { echo "the staged home holds no 录音"; exit 1; }
 grep -q "property real hold: 0" "$b/HomeTile.qml" || { echo "the staged card has no gold line of the hold"; exit 1; }
-grep -q "readonly property int pageCount: 4" "$b/CastleHome.qml" || { echo "the staged home has not four pages"; exit 1; }
+grep -q "readonly property int pageCount: 6" "$b/CastleHome.qml" || { echo "the staged home has not four pages"; exit 1; }
 echo "the home holds a key for 语音速记 and one for 录音, four pages kept"
