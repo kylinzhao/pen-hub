@@ -95,6 +95,8 @@ Item {
     property real dragX: 0
     property bool dragging: false
     property string lit: ""
+    // How much of a hold of a side key has gone by (0 when none holds one).
+    property real hold: 0
 
     // The card of the page shown that lies under a point of the home, "" when none does.
     function tileAt(px, py) {
@@ -154,6 +156,15 @@ Item {
 
     function goTo(which) {
         home.page = Math.max(0, Math.min(home.pageCount - 1, which))
+    }
+
+    // The page of the home a card stands on, -1 when no card of that name is.
+    function pageOf(key) {
+        var i
+        for (i = 0; i < home.tiles.length; i++)
+            if (home.tiles[i][0] === key)
+                return home.tiles[i][2]
+        return -1
     }
 
     function open(key) {
@@ -328,6 +339,7 @@ Item {
             HomeTile {
                 tile: modelData
                 lit: home.lit === tile[0]
+                hold: home.lit === tile[0] ? home.hold : 0
                 x: home.width * tile[2] + tile[3]
                 y: tile[4]
                 width: tile[5]
@@ -414,6 +426,27 @@ Item {
                 enabled: home.page < home.pageCount - 1
                 onClicked: home.goTo(home.page + 1)
             }
+        }
+    }
+
+    // The pen's side keys on the home: 音量加 held three seconds opens
+    // 语音速记, 音量减 held ten the 录音 (the owner, 2026-12-19). The hold
+    // turns to the page of the card it opens and lights it, so the child sees
+    // what is coming and how much is left; released early, nothing opens.
+    // A tap keeps the factory's volume, as on the home today.
+    HomeKeys {
+        page: home
+
+        onMemoRequested: home.open("memo")
+        onRecordRequested: home.open("record")
+        onHoldStarted: {
+            home.goTo(home.pageOf(homeKeys.targetOf(key)))
+            home.lit = homeKeys.targetOf(key)
+        }
+        onHoldMoved: home.hold = part
+        onHoldEnded: {
+            home.hold = 0
+            home.lit = ""
         }
     }
 

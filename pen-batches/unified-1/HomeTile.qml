@@ -6,12 +6,17 @@
 // plate and a breath of gold round the medallion. Nothing moves here at rest.
 import QtQuick 2.9
 
+import "SpellLook.js" as Look
+
 Item {
     id: tileItem
 
     // key, name, page, x, y, w, h, kind of sigil, actionKind, target
     property var tile
     property bool lit: false
+    // How much of a hold of a side key that opens this card has gone by
+    // (0 when none holds one).
+    property real hold: 0
 
     readonly property bool tall: tile[6] > 100
     readonly property string art: "../assets/home/"
@@ -60,5 +65,18 @@ Item {
         y: tileItem.tall ? 81 : 21
         opacity: tileItem.lit ? 1.0 : 0.86
         source: Qt.resolvedUrl(tileItem.art + "label-" + tileItem.tile[7] + ".png")
+    }
+
+    // The gold line that runs along the foot of the card while a side key is
+    // held to open it: how much of the hold has gone by. It shows only while
+    // a hold lasts, so nothing moves here at rest.
+    Rectangle {
+        visible: tileItem.hold > 0
+        x: 6
+        y: tileItem.height - 9
+        width: Math.round((tileItem.width - 12) * tileItem.hold)
+        height: 4
+        radius: 2
+        color: Look.palette.gold
     }
 }
