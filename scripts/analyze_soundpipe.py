@@ -31,32 +31,34 @@ import sys
 from pathlib import Path
 
 MIC_RATE = 16000
+HEAD_MS = 100  # the capture opens with a transient of its own: full scale on 2026-12-19
 REFRACTORY_S = 0.3  # two clicks closer than this are one
 PEAK_FRACTION = 0.2  # a click rises above a fifth of the loudest one
-PEAK_FLOOR = 2000  # a take quieter than this, in counts of full scale 32767, is a silent room
+PEAK_FLOOR = 200  # counts of full scale 32767; the pen's own clicks peaked near 1600 at its mic
+NOISE_RISE = 8  # a click stands eight times above the take's middle loudness, which is its room
 
 
 def clicks(samples: list[int], rate: int = MIC_RATE) -> list[float]:
     """Where the recording's clicks begin, in seconds: the first rise of each."""
-    if not samples:
-        return []
-    peak = max(abs(x) for x in samples)
-    if peak < PEAK_FLOOR:
-        return []
     window = max(1, rate // 1000)  # a millisecond
+    first = HEAD_MS * window
+    if len(samples) <= first:
+        return []
     loud = [
         max(abs(x) for x in samples[start : start + window])
-        for start in range(0, len(samples), window)
+        for start in range(first, len(samples), window)
     ]
-    threshold = peak * PEAK_FRACTION
+    peak = max(loud)
+    threshold = max(PEAK_FLOOR, NOISE_RISE * statistics.median(loud), peak * PEAK_FRACTION)
     out: list[float] = []
     quiet = True
     for index, value in enumerate(loud):
         if value < threshold:
             quiet = True
             continue
-        if quiet and (not out or index / 1000 - out[-1] >= REFRACTORY_S):
-            out.append(index / 1000)
+        at = (first // window + index) / 1000
+        if quiet and (not out or at - out[-1] >= REFRACTORY_S):
+            out.append(at)
         quiet = False
     return out
 

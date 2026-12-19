@@ -471,7 +471,7 @@ def test_while_a_round_runs_a_second_start_is_busy_and_a_calibration_takes_its_p
     assert games.state("game-calib") == {"ok": True, "done": False}
     assert set(games.pids()) == {"g", "a", "w"}
     assert games.words()[-1].startswith(
-        f"calib bpm=100 seconds=10 latency=150 o={games.work / 'game-calib.json'} grab=1 keys="
+        f"calib bpm=100 seconds=10 latency=456 o={games.work / 'game-calib.json'} grab=1 keys="
     )
     assert games.run("game-start", A_ROUND) == {"ok": False, "error": "busy"}
     assert games.run("game-stop") == {"ok": True}

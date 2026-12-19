@@ -219,7 +219,8 @@ case "$verb" in
         known="$(sqlite3 :memory: "select count(*) from json_each(cast(readfile('$UNIFIED/games/index.json') as text)) where json_extract(value, '\$.id') = '$id'" 2>/dev/null)"
         [ "$known" = 1 ] && [ -r "$UNIFIED/games/scores/$id.json" ] || refuse no_score
         latency="$(field '$.latency')"
-        [ -n "$latency" ] || latency=150
+        # 456 is how long the sound took on the pen (games.md §13, P2).
+        [ -n "$latency" ] || latency=456
         whole "$latency" -300 600 || refuse bad_latency
         hint="$(field '$.hint')"
         [ -n "$hint" ] || hint=light
@@ -251,7 +252,7 @@ case "$verb" in
         whole "$seconds" 3 30 || refuse bad_seconds
         latency="$(field '$.latency')"
         if [ -z "$latency" ]; then
-            latency=150
+            latency=456
             if [ -r "$DB" ]; then
                 kept="$(sqlite3 "$DB" "select val from kv where name = 'latency'" 2>/dev/null)"
                 whole "${kept:-}" -300 600 && latency="$kept"

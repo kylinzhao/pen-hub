@@ -1,11 +1,14 @@
 #!/bin/bash
-# tools/pen_sound_pipe.sh OUT_DIR [take-only] — how long a sound takes from the
-# engine's clock to the pen's microphone (docs/research/plays/games.md, P2).
+# tools/pen_sound_pipe.sh OUT_DIR [take-only | play] [aplay's own words] — how
+# long a sound takes from the engine's clock to the pen's microphone
+# (docs/research/plays/games.md, P2).
 #
 # The pen's volume must be above zero: at 0 % the relay never opens the codec
 # and nothing reaches the speaker or the microphone. Put the pen on a table.
 # With `take-only` nothing is played: only the take and the clock lines come
-# back, to see that the plumbing works at any volume.
+# back, to see that the plumbing works at any volume. The third argument is
+# given to aplay as it is, to measure what its buffers cost:
+#   tools/pen_sound_pipe.sh OUT play "--buffer-time=60000 --period-time=15000"
 #
 # pen-unified/pengame and a score of one click a beat (100 BPM, sixteen beats)
 # go to the pen's RAM. The microphone records at 16 kHz in periods of 64 frames;
@@ -26,7 +29,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 OUT="${1:?a directory for what comes back}"
 MODE="${2:-play}"
-ENGINE="$ROOT/pen-unified/pengame"
+EXTRA="${3:-}"
+case "$EXTRA" in *[!A-Za-z0-9=.\ _-]*) echo "the third argument is aplay's words, not '$EXTRA'" >&2; exit 2 ;; esac
+ENGINE="$ROOT/pen-unified/pengame/pengame"
 R=/tmp/soundpipe
 PIECE=32768
 
@@ -88,16 +93,19 @@ arecord -q -D default -f S16_LE -r 16000 -c 1 --period-size=64 -d 13 "$D/mic.raw
 AR=$!
 sh "$D/watch.sh" 13 >"$D/watch.log" 2>&1 </dev/null &
 WK=$!
+# An early exit must not leave the microphone open.
+trap 'kill $AR $WK 2>/dev/null' EXIT
 sleep 1.5
 if [ "$1" != take-only ]; then
     "$D/pengame" health || exit 5
     "$D/pengame" run "score=$D/score.json" latency=0 "o=$D/state.json" keys=adc grab=0 2>"$D/engine.err" \
-      | aplay -q -D default -f S16_LE -r 16000 -c 1
+      | aplay -q -D default -f S16_LE -r 16000 -c 1 $2
     echo "the engine ended with $?"
 fi
 wait $AR 2>/dev/null
 kill $WK 2>/dev/null
 wait $WK 2>/dev/null
+trap '' EXIT
 ls -la "$D" | awk '{print $5, $9}'
 SH
 
@@ -112,7 +120,7 @@ for f in score.json watch.sh run.sh; do
   "$ADB" -s "$SERIAL" push "$OUT/$f" "$R/$f" </dev/null >/dev/null 2>&1 || { echo "push failed: $f" >&2; exit 3; }
 done
 quiet
-sh_ "chmod 755 $R/pengame $R/watch.sh $R/run.sh 2>/dev/null; sh $R/run.sh $MODE"
+sh_ "chmod 755 $R/pengame $R/watch.sh $R/run.sh 2>/dev/null; sh $R/run.sh $MODE $EXTRA"
 size=$(sh_ "wc -c < $R/mic.raw" | tr -d ' ')
 case "$size" in ''|*[!0-9]*) echo "no take came back (size '$size')" >&2; exit 4 ;; esac
 echo "the take: $size bytes"

@@ -498,14 +498,14 @@ def test_the_state_has_the_fields_of_the_contract_in_their_order(host, tmp_path)
 
 def test_both_keys_held_for_quit_ms_end_the_round_as_quit(host, tmp_path):
     held = lines((100, DOWN, 1), (110, UP, 1))
-    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held)
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "latency=150")
     assert rc == 0 and last["ended"] == "quit" and last["notes"] == "3300000", last
     assert (last["acc"], last["grade"]) == (0.0, "D"), "acc and grade come once it has ended"
     # both keys from 110 ms, a second of that, then a fade of 60 ms; by then the
     # ear is 170 ms past the first two notes, which are misses like any other
     assert 1.30 < len(x) / FS < 1.45, len(x) / FS
     assert np.abs(x[-4:]).max() <= 8 / 32768, "the end is silence: it faded"
-    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "quit_ms=500")
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "quit_ms=500", "latency=150")
     assert rc == 0 and last["ended"] == "quit" and 0.80 < len(x) / FS < 0.95, len(x) / FS
 
 
@@ -523,20 +523,22 @@ def test_a_key_held_for_hold_ms_ends_the_round_as_quit(host, tmp_path):
     """One key held long is the way out of a round for a hand on this pen: its two
     keys sit on one resistive ladder, and both down may read as a third voltage."""
     held = lines((100, DOWN, 1))
-    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held)
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "latency=150")
     assert rc == 0 and last["ended"] == "quit" and last["notes"] == "3300000", last
     # held from 100 ms, a second and a half of that, a fade of 60 ms, and the
     # pace of 200 ms that a fast run writes ahead
     assert 1.80 < len(x) / FS < 1.95, len(x) / FS
-    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "hold_ms=800")
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "hold_ms=800", "latency=150")
     assert rc == 0 and last["ended"] == "quit" and 1.10 < len(x) / FS < 1.25, len(x) / FS
-    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "hold_ms=0")
+    rc, x, last = play(host, tmp_path, FIX / "lanes.json", held, "hold_ms=0", "latency=150")
     assert rc == 0 and last["ended"] == "ok" and len(x) == 5 * FS, last
 
 
 def test_a_key_held_under_hold_ms_is_one_press_and_no_exit(host, tmp_path):
     """A press of 900 ms from 20 ms before its note: that note's press, and the round goes on."""
-    rc, x, last = play(host, tmp_path, FIX / "lanes.json", lines((480, DOWN, 1), (1380, DOWN, 0)))
+    rc, x, last = play(
+        host, tmp_path, FIX / "lanes.json", lines((480, DOWN, 1), (1380, DOWN, 0)), "latency=150"
+    )
     assert rc == 0 and last["ended"] == "ok" and last["notes"][0] == "1" and len(x) == 5 * FS, last
 
 
@@ -551,6 +553,7 @@ def test_a_quit_says_which_phase_the_round_was_in(host, tmp_path):
         lines((100, DOWN, 1), (110, UP, 1)),
         "quit_ms=2000",
         "hold_ms=0",
+        "latency=150",
     )
     assert rc == 0 and last["ended"] == "quit" and last["phase"] == "listen", last
     assert 0 < last["t"] < 1, last["t"]
@@ -658,7 +661,7 @@ def test_in_real_time_the_verdicts_are_those_of_the_fast_run(host, tmp_path):
     """quick.json runs at 240 bpm: its notes are at 250, 500, 750 and 1000 ms."""
     pressed = taps(
         *[
-            (250 + i * 250 + offset + 150 - 200, key)
+            (250 + i * 250 + offset + 456 - 200, key)
             for i, (offset, key) in enumerate([(0, DOWN), (-50, UP), (130, DOWN)])
         ]
     )
@@ -767,9 +770,9 @@ def test_the_calibration_measures_how_far_the_presses_are_from_the_beats(host, t
     assert len(starts) == 4 and list(starts) == [k * BEAT * FS // 1000 + 1 for k in range(4)]
     assert loud[0] > 1.3 * loud[1:].max(), "a bar accent on the first"
     assert len(x) == 2 * FS
-    # with the defaults the engine is 200 ms ahead and the ear 150 ms behind:
-    # a press 20 ms after a click heard at T comes at T + 150 - 200 + 20
-    rc, _, last = calib(host, tmp_path, [(i * BEAT + 150 - 200 + 20, DOWN) for i in range(4)])
+    # with the defaults the engine is 200 ms ahead and the ear 456 ms behind:
+    # a press 20 ms after a click heard at T comes at T + 456 - 200 + 20
+    rc, _, last = calib(host, tmp_path, [(i * BEAT + 456 - 200 + 20, DOWN) for i in range(4)])
     assert rc == 0 and last["n"] == 4 and last["mean"] == pytest.approx(20, abs=0.1), last
     assert last["sd"] < 0.1
     rc, _, last = calib(host, tmp_path, [], "latency=0", "pace=0")
@@ -811,12 +814,12 @@ def test_an_adc_press_is_dated_at_the_first_of_its_three_samples(host, tmp_path)
     before the note at 500 ms: outside the window, so nothing. Dated at the third
     of them it would have been a good hit, as three readings from 360 ms are."""
     for first, notes in ((355, "33"), (360, "23")):
-        readings = [(ms, 300 if first <= ms <= first + 10 else 1018) for ms in range(0, 1000, 5)]
+        readings = [(ms, 170 if first <= ms <= first + 10 else 1018) for ms in range(0, 1000, 5)]
         assert adc_run(host, tmp_path, readings)["notes"] == notes, first
 
 
 def test_two_samples_in_a_row_do_not_make_a_press(host, tmp_path):
-    readings = [(ms, 300 if ms in (500, 505) else 1018) for ms in range(0, 1000, 5)]
+    readings = [(ms, 170 if ms in (500, 505) else 1018) for ms in range(0, 1000, 5)]
     assert adc_run(host, tmp_path, readings)["notes"] == "33"
 
 
@@ -824,27 +827,62 @@ def test_a_change_from_one_key_to_the_other_is_a_release_and_a_press(host, tmp_p
     """音量减 from 500 ms, then 音量加 from 600 ms without a rest between: the second
     lands 100 ms after its note, a good hit."""
     readings = [
-        (ms, 300 if 500 <= ms < 600 else 100 if 600 <= ms <= 700 else 1018)
+        (ms, 170 if 500 <= ms < 600 else 10 if 600 <= ms <= 700 else 1018)
         for ms in range(0, 1000, 5)
     ]
     last = adc_run(host, tmp_path, readings)
     assert last["notes"] == "12" and last["last"]["d"] == 100, last
 
 
+def test_the_keys_as_a_finger_made_them_on_2026_12_19(host, tmp_path):
+    """The pen's channel while tools/pen_key_watch.sh ran (docs/evidence/
+    2026-12-19T1525-keywatch.log). Both notes of pair.json are at 500 ms, the
+    first for 音量减 and the second for 音量加. A finger's 音量减 falls from 195 to
+    165 and rises again through 400, 730, 877, 949 and 989: its own note and
+    not the other key's. With the boundary at 171, 音量减's own voltage in counts,
+    the fall read as the other key and only that one hit. A finger's 音量加 reads
+    9, 10 and 11, then rises through 329, 680, 848, 934, 977 and 1000."""
+    down = {
+        500: 195,
+        505: 180,
+        510: 170,
+        515: 168,
+        520: 165,
+        525: 195,
+        530: 180,
+        535: 170,
+        540: 168,
+        545: 165,
+        550: 400,
+        555: 730,
+        560: 877,
+        565: 949,
+        570: 989,
+    }
+    up = {500: 9, 505: 10, 510: 11, 515: 329, 520: 680, 525: 848, 530: 934, 535: 977, 540: 1000}
+    for held, notes in ((down, "13"), (up, "31")):
+        readings = [(ms, held.get(ms, 1018)) for ms in range(0, 1000, 5)]
+        last = adc_run(host, tmp_path, readings)
+        assert last["notes"] == notes, (notes, last)
+
+
 @pytest.mark.parametrize(
     ("counts", "notes"),
     [
-        (100, "31"),  # below 171 is 音量加
-        (170, "31"),
-        (171, "13"),  # to 354 is 音量减
-        (354, "13"),
-        (355, "33"),  # 中译外, 外译中 and ESC have no lane
-        (560, "33"),
-        (561, "33"),
-        (745, "33"),
-        (746, "33"),
+        (10, "31"),  # to 90 is 音量加: a finger read it at 8 to 11
+        (90, "31"),
+        (91, "13"),  # to 262 is 音量减: a finger read it at 165 to 195
+        (170, "13"),  # its own voltage in counts, once taken for the boundary
+        (195, "13"),
+        (262, "13"),
+        (263, "33"),  # the home key, the menu key and ESC have no lane
+        (458, "33"),
+        (459, "33"),
+        (653, "33"),
+        (654, "33"),
+        (884, "33"),
+        (885, "33"),  # and above is no key
         (1023, "33"),
-        (1024, "33"),  # and above is no key
     ],
 )
 def test_the_bands_of_the_channel_name_the_keys(host, tmp_path, counts, notes):

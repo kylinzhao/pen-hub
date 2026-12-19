@@ -11,11 +11,12 @@
  * that reports at once may be named in keys= instead and is read through poll,
  * at the engine's own CLOCK_MONOTONIC.
  *
- * Open, until probe P1 of games.md §13 has run with a finger: how long a
- * press takes to reach the channel, and what the two volume keys read when
- * they are pressed together (a ladder usually gives a third voltage, and
- * "both keys down" needs both to be told apart). The bands are the device
- * tree's press thresholds; a reading in no volume key's band changes nothing.
+ * Open, until both keys are pressed together by a finger: what the two volume
+ * keys read then (a ladder usually gives a third voltage, and "both keys down"
+ * needs both to be told apart). Measured 2026-12-19 with a finger (P1): the
+ * channel falls in one reading and rises again in about four, so no boundary
+ * is crossed slowly; the input layer told the same presses 0 to 99 ms later.
+ * A reading nearest to no volume key changes nothing.
  *
  * For the tests events=FILE replaces all of that with lines `<ms from the
  * start> <code> <value>`, and adc=FILE with lines `<ms> <counts>`.
@@ -71,20 +72,26 @@ static void push(double ms, int code, int value)
 
 /* ---- the ADC ---- */
 
-/* The key a reading of the channel is in, by counts, from the device tree's
- * press thresholds: a key's band starts at its threshold and ends at the next
- * key's. 115 is 音量加, 114 音量减, 407 中译外, 412 外译中, 1 ESC, 0 no key. */
+/* The key a reading of the channel is nearest to, by counts. The device tree
+ * gives every key one voltage, the one it reads when pressed, in microvolts
+ * (read on the pen 2026-12-19: 音量加 17000, 音量减 300000, the home key 412
+ * 624000, the menu key 407 987000, ESC 1310000; a keyup at 1800000), and the
+ * kernel gives a reading to the key it is nearest to, so the boundaries are
+ * halfway between neighbours. The channel is 1.7578125 mV a count. A finger
+ * read 音量加 at 8 to 11 and 音量减 at 165 to 195, on both sides of 171, which
+ * is 音量减's own voltage in counts: boundaries taken at the voltages
+ * themselves read one key as the other. 115 is 音量加, 114 音量减. */
 static int adc_key(int counts)
 {
-    if (counts < 171)
+    if (counts <= 90)
         return 115;
-    if (counts <= 354)
+    if (counts <= 262)
         return 114;
-    if (counts <= 560)
-        return 407;
-    if (counts <= 745)
+    if (counts <= 458)
         return 412;
-    if (counts <= 1023)
+    if (counts <= 653)
+        return 407;
+    if (counts <= 884)
         return 1;
     return 0;
 }
