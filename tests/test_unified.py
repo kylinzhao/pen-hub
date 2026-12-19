@@ -69,6 +69,7 @@ def c_string_define(source: str, name: str) -> str:
         "CastleRoot.qml",
         "CastleHome.qml",
         "VolumeKeys.qml",
+        "VolumePage.qml",
         "TranslatePage.qml",
         "PenKit.js",
         "CapturePage.qml",
@@ -126,6 +127,7 @@ PAGES_TO_THE_RULE = [
     "RecorderPage.qml",
     "TranslatePage.qml",
     "VoicesPage.qml",
+    "VolumePage.qml",
 ]
 
 
@@ -344,7 +346,7 @@ same(opened.slice(8), ["DictationPage.qml"], "a tap on 听写, our own page")
 home.press(80, 116); home.release(80, 116)
 same(opened.slice(9), ["page_history"], "a tap on 历史记录")
 home.press(240, 116); home.release(240, 116)
-same(opened.slice(10), ["page_sys_settings"], "a tap on 设置")
+same(opened.slice(10), ["VolumePage.qml"], "a tap on 设置, our own volume page")
 // On to 音乐: one card for each play.
 home.press(80, 50); home.move(30, 50); home.release(30, 50)
 same(home.page, 3, "the fourth page")
@@ -488,7 +490,7 @@ def test_each_card_opens_the_stock_page_or_our_own_page():
     assert actions["dictation"] == ("page", '"DictationPage.qml"')
     assert actions["words"] == ("stock", "PenSettings.page_new_words_book")
     assert actions["history"] == ("stock", "PenSettings.page_history")
-    assert actions["settings"] == ("stock", "PenSettings.page_sys_settings")
+    assert actions["settings"] == ("page", '"VolumePage.qml"')
     assert actions["capture"] == ("page", '"CapturePage.qml"')
     assert actions["chat"] == ("page", '"ChatPage.qml"')
     assert actions["memo"] == ("page", '"MemoPage.qml"')

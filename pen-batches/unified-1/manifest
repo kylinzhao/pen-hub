@@ -74,6 +74,7 @@ TunerPage.qml | /userdata/vibewand/unified/TunerPage.qml | 644
 VoiceFxPage.qml | /userdata/vibewand/unified/VoiceFxPage.qml | 644
 VoicesPage.qml | /userdata/vibewand/unified/VoicesPage.qml | 644
 VolumeKeys.qml | /userdata/vibewand/unified/VolumeKeys.qml | 644
+VolumePage.qml | /userdata/vibewand/unified/VolumePage.qml | 644
 WordCardsPage.qml | /userdata/vibewand/unified/WordCardsPage.qml | 644
 Dictation.js | /userdata/vibewand/unified/Dictation.js | 644
 GameKit.js | /userdata/vibewand/unified/GameKit.js | 644

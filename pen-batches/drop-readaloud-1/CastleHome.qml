@@ -1,11 +1,18 @@
 // CastleHome.qml: the gilt home screen of /oem/bin/dicpen.
-// Four pages under one header, three or four cards on each, so that every name
-// has room round it (the owner, 2026-12-15: not a screenful of buttons, and
-// nothing cut off). 学习 holds the pen's own work: 查词典, 对话翻译 and 识图朗读;
-// 说与听 the pages that talk and listen; 记录与设置 the records and 设置; 音乐 the
-// four plays of docs/research/plays/. Stock functions open on
-// PenSettings.pageStack with no mode switch; our own pages (对话翻译 among them)
-// on the same stack.
+// Six pages under one header, so that every name has room round it (the owner,
+// 2026-12-15: not a screenful of buttons, and nothing cut off). The first page,
+// 常用, holds three tall cards: the three the child reaches for most (the owner,
+// 2026-12-17: “首页 3 个，查词典、AI 聊天、录音”, and every other page four cards,
+// grouped). 说与听 has four wide cards: the three pages that talk and read
+// (朗读 left them on 2026-12-17: the owner found it of no use) and 我的音乐
+// last, the music library. 记录与设置 has four wide cards, the book of new words
+// beside its 听写, the history and 设置 — 设置 opens our own VolumePage, a
+// dedicated volume adjuster (the owner, 2026-12-19: “设置里面增加一个专门的调节
+// 音量的功能”), with the stock settings one tap deeper under 更多设置; 音乐 the
+// four plays of docs/research/plays/; 游戏 the rhythm games and 听算口算; 背一背
+// the three that are learnt by ear (docs/research/plays/games.md).
+// Stock functions open on PenSettings.pageStack with no mode switch; our own
+// pages (对话翻译 and 听写 among them) on the same stack.
 // A finger dragged along the cards turns the page, and so does the pager at the
 // foot; a tap on a card opens it. Every card is at least 95 by 44.
 //
@@ -49,30 +56,42 @@ Item {
     // key, name, page, x, y, w, h, kind of sigil, actionKind, target. No card says more
     // than its name (the owner, 2026-12-15: nothing needs explaining).
     readonly property var tiles: [
-        // 学习: three tall cards, the pen's own work.
-        ["dict",      "查词典",   0, 10,  24, 96, 124, "dict",     "stock", PenSettings.page_dictionary_main],
-        ["translate", "对话翻译", 0, 112, 24, 96, 124, "translate", "page",  "TranslatePage.qml"],
-        ["capture",   "识图朗读",   0, 214, 24, 96, 124, "capture",   "page",  "CapturePage.qml"],
-        // 说与听: three tall cards. (朗读, the texts the owner pushed, left on
-        // 2026-12-17: the owner found it of no use.)
-        ["chat",   "AI 聊天", 1, 10,  24, 96, 124, "chat",   "page", "ChatPage.qml"],
-        ["memo",   "语音速记",   1, 112, 24, 96, 124, "memo",   "page", "MemoPage.qml"],
-        ["record", "录音",   1, 214, 24, 96, 124, "record", "page", "RecorderPage.qml"],
-        // 记录与设置: three tall cards.
-        ["words",    "生词本",   2, 10,  24, 96, 124, "words",    "stock", PenSettings.page_new_words_book],
-        ["history",  "历史记录",   2, 112, 24, 96, 124, "history",  "stock", PenSettings.page_history],
-        ["settings", "设置", 2, 214, 24, 96, 124, "settings", "stock", PenSettings.page_sys_settings],
+        // 常用: three tall cards, the three the child reaches for most.
+        ["dict",   "查词典",   0, 10,  24, 96, 124, "dict",   "stock", PenSettings.page_dictionary_main],
+        ["chat",   "AI 聊天", 0, 112, 24, 96, 124, "chat",   "page",  "ChatPage.qml"],
+        ["record", "录音",   0, 214, 24, 96, 124, "record", "page",  "RecorderPage.qml"],
+        // 说与听: four wide cards, the last one the music library (the owner,
+        // 2026-12-16: “音乐播放放到第二页最后一个”; 朗读, the texts the owner pushed,
+        // left on 2026-12-17). Nothing moves to another page.
+        ["translate", "对话翻译", 1, 8,   24, 148, 58, "translate", "page",  "TranslatePage.qml"],
+        ["memo",      "语音速记", 1, 160, 24, 148, 58, "memo",      "page",  "MemoPage.qml"],
+        ["capture",   "识图朗读", 1, 8,   88, 148, 58, "capture",   "page",  "CapturePage.qml"],
+        ["library",   "我的音乐", 1, 160, 88, 148, 58, "library",   "page",  "LibraryPage.qml"],
+        // 记录与设置: four wide cards, the book of new words beside its 听写.
+        ["words",     "生词本",   2, 8,   24, 148, 58, "words",     "stock", PenSettings.page_new_words_book],
+        ["dictation", "听写",  2, 160, 24, 148, 58, "dictation", "page",  "DictationPage.qml"],
+        ["history",   "历史记录", 2, 8,   88, 148, 58, "history",   "stock", PenSettings.page_history],
+        ["settings",  "设置",  2, 160, 88, 148, 58, "settings",  "page",  "VolumePage.qml"],
         // 音乐: four wide cards, the plays.
         ["tuner",   "调音器", 3, 8,   24, 148, 58, "tuner",   "page", "TunerPage.qml"],
         ["octave",  "音乐工具箱", 3, 160, 24, 148, 58, "octave",  "page", "OctaveHome.qml"],
         ["voicefx", "变声魔法", 3, 8,   88, 148, 58, "voicefx", "page", "VoiceFxPage.qml"],
-        ["radio",   "城市电台",    3, 160, 88, 148, 58, "radio",   "page", "RadioPage.qml"]
+        ["radio",   "城市电台",    3, 160, 88, 148, 58, "radio",   "page", "RadioPage.qml"],
+        // 游戏: four wide cards, the games of keys and ears.
+        ["copycat", "节奏闯关", 4, 8,   24, 148, 58, "copycat", "page", "CopycatPage.qml"],
+        ["lanes",   "节奏大师", 4, 160, 24, 148, 58, "lanes",   "page", "LanesPage.qml"],
+        ["line",    "跳舞的线", 4, 8,   88, 148, 58, "line",    "page", "DancingLinePage.qml"],
+        ["sums",    "听算口算", 4, 160, 88, 148, 58, "sums",    "page", "MentalSumsPage.qml"],
+        // 背一背: three tall cards, the ones learnt by ear.
+        ["cards", "单词卡",   5, 10,  24, 96, 124, "cards", "page", "WordCardsPage.qml"],
+        ["poem",  "古诗接句", 5, 112, 24, 96, 124, "poem",  "page", "PoemChainPage.qml"],
+        ["idiom", "成语接龙", 5, 214, 24, 96, 124, "idiom", "page", "IdiomChainPage.qml"]
     ]
 
     // The page shown; where a finger went down and how far it has carried the
     // pages from their place; and the card under the finger, which lights while
     // the finger rests on it.
-    readonly property int pageCount: 4
+    readonly property int pageCount: 6
     property int page: 0
     property real pressX: 0
     property real dragX: 0

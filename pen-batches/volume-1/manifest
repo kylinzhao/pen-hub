@@ -1,0 +1,7 @@
+# The volume page and the home that opens it: a dedicated volume adjuster
+# inside 设置, the stock settings one tap deeper under 更多设置. Both files
+# are ours; nothing shared changes.
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/: do not edit by hand.
+VolumePage.qml | /userdata/vibewand/unified/VolumePage.qml | 644
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
