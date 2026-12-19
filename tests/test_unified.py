@@ -548,7 +548,10 @@ def test_the_home_holds_a_side_key_and_leaves_a_tap_to_the_factory():
     assert "音量减" in keys and "录音" in keys
 
     home = read("CastleHome.qml")
-    assert "HomeKeys {\n        page: home\n" in home
+    # The instance carries the id its handlers use: on 2026-12-19 17:22 the
+    # pen logged `ReferenceError: homeKeys is not defined` from the hold's
+    # own handler, because the id lived only inside HomeKeys.qml.
+    assert "HomeKeys {\n        id: homeKeys\n        page: home\n" in home
     assert 'onMemoRequested: home.openAndBegin("memo")' in home
     assert 'onRecordRequested: home.openAndBegin("record")' in home
     # The hold goes into the function already recording, not merely into the
