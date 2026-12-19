@@ -461,12 +461,23 @@ def _(s: Sigil) -> None:
     s.spark(16, 6.5, 2.6)
 
 
-@sigil("wifi")
-def _(s: Sigil) -> None:
-    # Three arcs over a point.
-    s.line(arc(16, 22, 11, 225, 315))
-    s.line(arc(16, 22, 7, 227, 313))
-    s.dot(16, 21.5, 1.9)
+def svg_wifi_mark() -> str:
+    """The status bar's Wi-Fi mark: three flat cream arcs over a point, drawn
+    at four times and downscaled to the bar's 14 px. The card-sigil machinery
+    (gold metal over a dark ink edge) turns to mush at 14, and the 32-grid
+    arcs clipped to a corner speck there — the owner found the mark empty,
+    2026-12-19."""
+    cream = "#f1e4c0"
+    head = SVG_HEAD.format(w=56, h=56)
+    return (
+        head
+        + f'<path d="{arc(28, 46.4, 22, 225, 315)}" fill="none" stroke="{cream}" '
+        + 'stroke-width="6.4" stroke-linecap="round"/>'
+        + f'<path d="{arc(28, 46.4, 12.6, 227, 313)}" fill="none" stroke="{cream}" '
+        + 'stroke-width="5.6" stroke-linecap="round"/>'
+        + f'<circle cx="28" cy="45.6" r="4.4" fill="{cream}"/>'
+        + "</svg>"
+    )
 
 
 SVG_HEAD = '<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
@@ -805,7 +816,7 @@ def layers() -> dict[str, Layer]:
         out[f"label-{key}"] = (bake(NAMES[key], 16, 1.5, gold, True), None)
     for page, title in enumerate(TITLES):
         out[f"title-{page}"] = (bake(title, 13, 2, gold, True), None)
-    out["sig-wifi"] = (svg_sigil("wifi", 14, 2.6), (14, 14, True))
+    out["sig-wifi"] = (svg_wifi_mark(), (56, 56, True))
     return out
 
 
@@ -814,6 +825,7 @@ def draw(chrome: str, work: Path) -> dict[str, bytes]:
     because headless Chrome now and then hangs on one page."""
     (work / "profile").mkdir()
     made: dict[str, bytes] = {}
+    downscale = {"sig-wifi": 14}  # drawn at four times, delivered at the bar's 14
     for name, (art, size) in layers().items():
         if size is None:
             made[f"{name}.png"] = art  # type: ignore[assignment]
@@ -823,6 +835,10 @@ def draw(chrome: str, work: Path) -> dict[str, bytes]:
         for attempt in range(3):
             try:
                 made[f"{name}.png"] = render(chrome, svg, size, work)  # type: ignore[arg-type]
+                if name in downscale:
+                    side = downscale[name]
+                    image = Image.open(work / f"{name}.png")
+                    image.resize((side, side), Image.LANCZOS).save(work / f"{name}.png")
                 break
             except (RuntimeError, subprocess.TimeoutExpired) as error:
                 if attempt == 2:
