@@ -1545,3 +1545,164 @@ The owner asked for games from the FoloToy AI Passport library (`docs/research/p
 **What this changes.** A rhythm game cannot take the keys from the input layer: a real press would reach it between 0 and 100 ms late. `pengame` reads the channel itself, every 500 µs, and holds event2 with the grab so that the factory app steps no volume (`games.md` §4). The channel's value while each key is held, a press's bounce, and how late the input layer reports a real finger are for the next day: `tools/pen_key_watch.sh 90 /tmp/keywatch.log` while the owner presses every key, then `scripts/analyze_keywatch.py /tmp/keywatch.log`.
 
 **Not measured that evening:** how far a page's estimate of a beat is from the heard click (the pen sat at volume 0); the tip as a key on one of our pages; a clap on the microphone; anything by a hand.
+
+## A song with no tag keeps its file's name (2026-12-18 11:50 to 12:50): found by the owner's eye, fixed in the page, the server and the helper; ON THE PEN'S FLASH, batch `music-5`
+
+The owner uploaded a song from a phone at 11:50 and saw it as `cb0ym81i` in the list. Read on the pen:
+`library.tsv` held `m20261218T115048 … cb0ym81i … 240 … 9632958`, and the hook's own `lib-add.in` still
+held the eight marks `cb0ym81i` alone. The file's ID3 block is 35 bytes with one frame, `TSSE`
+(`Lavf55.19.100`: the song was converted with ffmpeg), no `TIT2`, no `TPE1`, no ID3v1 at its end: the name
+of the song is not in the file. So the helper did what it was written to do, "a song with no tag is
+named after its file", and the file's name was the server's random part. The owner's pick: the name of
+the file **on the phone**.
+
+- The page sends the name as `X-Filename`, percent-encoded (`encodeURIComponent`); the server decodes
+  it (`url_decode`: `%XX` both cases, `+` a space) and hands the hook `lib-add` with the part's name, a
+  tab, the file's name; the helper takes that as the title of a song with no tag, the extension off,
+  tabs and newlines changed to spaces, 200 characters at most. A tag in the file still wins. A song
+  that reaches `lib-add` with no second name (a tool over the cable) is named after its part, as before.
+- A name too long for the server's thousand bytes **ends after a whole mark**: the first cut left
+  half a Chinese mark at the end, and the hook read its body as UTF-8 and answered nothing (`no_hook`).
+  `tests/test_share_music.py::test_a_file_s_name_too_long_ends_after_a_whole_mark` pins both cuts (one
+  inside a mark, one exactly after one); the decoder was run by hand on four shapes (inside a 3-byte
+  mark, after one, inside a 4-byte mark, ASCII only).
+- Tests: `tests/test_library.py::test_a_song_with_no_tag_is_named_after_its_file_on_the_phone`
+  (Chinese name, a name with spaces and a newline, no name, a tag over a name);
+  `tests/test_share_music.py::test_an_upload_carries_the_file_s_name_to_the_hook` and
+  `::test_the_page_sends_the_file_s_name_with_an_upload`. `tests/lib_helper_stub.sh` splits the body
+  the way the helper does. `ruff check` and `ruff format --check` clean.
+- `sharehttpd` rebuilt for aarch64, warning-free: 24,872 → 25,744 bytes (`993ce530…`).
+- 12:21 to 12:33, **on the pen, from RAM, through the pen's real hook**: a server from RAM with a
+  library and a work folder in RAM was given the real hook's port (the old helper on the flash answers
+  `bad_id` to a body with a tab before it touches anything, so the library could not change), and the
+  hook's `lib-add.in` was read after each upload:
+
+  | uploaded as `X-Filename` | the hook was handed |
+  | --- | --- |
+  | `%E5%B0%8F%E6%98%9F%E6%98%9F.mp3` | `kbtxohh4` TAB `小星星.mp3` |
+  | `My+Song+2.MP3` | `fiytj7vy` TAB `My Song 2.MP3` |
+  | (no header) | `fcc0yawt`, no tab |
+  | `%E5%AD%A6%E7%8C%AB%E5%8F%AB+%E7%AC%AC2%E9%A6%96.mp3` | `2dttzk38` TAB `学猫叫 第2首.mp3` |
+
+  The library on the flash: one line, mtime 11:50, before and after.
+- 12:27 to 12:33, the batch's pre-flight (`pen-batches/music-5/check.sh`) run by hand from
+  `/tmp/pen-batch/music-5` on the pen: a tone from sox and lame, a tag written by hand in front of it.
+  The helper from RAM: no tag + `小星星 第二首.MP3` → title `小星星 第二首`; no tag + no name →
+  `bbbbbb02`; a `TIT2` of `tagged song` + `别的名字.mp3` → `tagged song`. The server from RAM through
+  the real hook: `kmyobpbz` TAB `小星星.mp3`; and with no name sent, `63k4logh` alone, no tab (a page
+  from before this batch). The library on the flash the same before and after.
+- **The batches that carry the helper were refilled, and the suite found the one I had left.** I
+  refilled this feature's own (`music-1`, `music-4`: one file each, `lib_once.sh`) and meant to leave
+  the other features' alone. The first whole run on the final tree, 12:36 to 12:48: **1441 passed,
+  1 failed**, `tests/test_store.py::test_the_batch_carries_the_sources_and_the_hashes_come_from_git`:
+  `storage-1` carries the helper too, cut from the source by its own `make.sh`, and its copy must be
+  the source's. Its `make.sh` was run (one file; its pre-flight and its four hashes pinned to `1c292dd`
+  untouched), `tests/test_store.py` 9 passed. The batches of the recorder and of the memos carry the
+  server and the page of their own time, not the helper, and are not held to the source by any test:
+  left as they were. The rule, the third time now: **a helper shared with other batches is refilled in
+  every batch that carries it, whoever cut it.** `ruff check` and `ruff format --check` clean.
+- **The order of the next three lines was wrong, and this is the record of it.** I read “1442 passed,
+  1 skipped, exit 0” at 12:45 and took it for the run on the final tree, fast-forwarded the trunk at
+  12:46 and applied at 12:47:59. That output was the end of the run **begun before `storage-1` was
+  refilled** (the same file had been reused); the run on the final tree, begun 12:38, ended at 12:51
+  with **1 failed, 1442 passed**: `tests/test_octave.py::test_a_stopped_sequence_is_done_under_its_own_t0`
+  (three children still there when the sequence was asked for: `{'w': 35894, 'a': 35897, 's': 35895}`).
+  The octave test reads none of the three files and the helper was not touched by the octave's; alone
+  it passed three times (3.3 s, 1.7 s, 2.2 s) and `tests/test_octave.py` 75 passed on the trunk
+  `ec473ce`; the Mac carried 42 parentless test stubs of 2026-12-16 at the time. A timing test's
+  flake, the same family as the radio one. **But at the moment of the apply the whole suite had not
+  been green on the tree that went to the pen**: the rule is the suite's end on the final tree, read
+  from a file that run alone writes, then the merge, then the apply.
+- 12:53 to 13:05, **the whole suite again, on the trunk as it stands (`ec473ce`), into a file of its
+  own: 1443 passed in 709 s, exit 0** — nothing failed, nothing skipped. So the one failure above was
+  the timing test's flake under load, and the tree on the pen is green as a whole; the record of the
+  broken order stays above it.
+- The trunk `poteto/next` fast-forwarded from `9f5e98e` to `83447a8` at 12:46 (`git merge --ff-only`).
+- 12:46:40, the pen as it was: no share server, the three files the trunk's old ones (`605fcaf2…`,
+  `4bb05e1d…`, `423de156…`), one line in the library, no `music-5` on it yet.
+- 12:47, the pre-flight from the trunk (`TRANSPORT=usb tools/pen_batch.sh check music-5`: the Mac and
+  the pen are on different networks today), the same four looks, passed.
+- 12:47:59, **`tools/pen_batch.sh apply music-5`**: three files verified on the pen — `sharehttpd`
+  `993ce530…` (25,744 bytes), `share-index.html` `ab711d25…` (20,327), `lib_once.sh` `cde87e8f…`
+  (32,562). Backups of the three old ones in `/userdata/vibewand/pen-hub-bak/music-5/` and
+  `pen-backups/music-5/`; **rollback `tools/pen_batch.sh rollback music-5`**, no restart needed: the
+  hook runs the helper afresh and every 传歌 starts the server anew (a server already running keeps
+  what it started with).
+- 12:48 to 12:50, **through the live hook, on the real library, the way a page's upload goes**:
+  `POST /lib-share-on` → `{"ok":true,"share":{"on":true,"url":"http://192.168.118.137/71242271/"}}`,
+  the server on the pen's Wi-Fi address, the page 200 and carrying `X-Filename`; a tone of three
+  seconds from sox and lame (no `TIT2`) uploaded to `<url>/music/api/upload` with
+  `X-Filename: %E5%B0%8F%E6%98%9F%E6%98%9F%EF%BC%88%E9%AA%8C%E8%AF%81%EF%BC%89.MP3` →
+  `{"ok":true,"id":"m20261218T124934","title":"小星星（验证）","artist":"","dur":3}` (whole-width
+  marks, the capital `.MP3` off); `POST /lib-list` → two tracks, the new one `小星星（验证）`; the page's
+  own `music/api/list` the same; `POST /lib-delete` → `{"ok":true}`, `POST /lib-share-off` →
+  `{"ok":true,"share":{"on":false}}`, nothing on port 80. The library is one line again, the owner's
+  `cb0ym81i`.
+
+**Not done by a person:** a song uploaded from a phone after this batch and seen in the pen's list.
+**Waiting for the owner:** the name of the song already on the pen (`m20261218T115048`, shown as
+`cb0ym81i`): it is in no file on the pen, so the line is to be changed by hand once the owner says
+what the song is called, or the song uploaded again.
+
+**Checked, not a defect:** the helper reads a text frame's whole length after its encoding byte, so
+the frame's closing zero (ID3v2.3 asks for one) comes along and is dropped on the way to the table. A
+frame written **without** that zero gives one byte of the audio as the last mark of the title (seen
+once in the pre-flight above before its hand-made frame got its zero). Every writer in reach ends the
+text with the zero (`tests/test_library.py::id3_text`, and the files a phone sends), so nothing is
+changed; a song from a writer that leaves it out would show a broken mark at the end of its name.
+
+## The free room on the share page is in bytes (2026-12-18 13:31 to 13:56): “剩余 2.9 MB” on a pen with 2.86 GB free; fixed in the helper; ON THE PEN'S FLASH, batch `music-6`
+
+The owner uploaded a song after `music-5` and read on the music tab “剩余 2.9 MB”. Read on the pen at
+13:31: `df -k /mnt/sdcard` 3,010,902 KB in all, 2,998,105 KB free (1% used); the hook's `lib-list` said
+`"free":2998105`; the library one line, `m20261218T133048 … 明天会更好 范唱 … 9632958` (the owner had
+taken `cb0ym81i` off and uploaded again: the file's name on the phone is what the list shows now).
+
+- **The cause, in three places that agree:** the page's one `size()` (shared by both tabs) divides by
+  1,048,576; the recorder's list gives `"free"` in bytes from the server (`s_free_bytes`), so that tab
+  is right; `docs/research/music.md` writes `"free":bytes` for `lib-list`. The helper sent what `df -k`
+  says (`free_kb`): 2,998,105 kilobytes read as bytes are 2.9 MB. `tests/test_library.py` held it to
+  `> 0` only, against the Mac's own `df`, so KB and bytes both passed. A unit mismatch of mine from the
+  first day of the feature; not the space, not the upload.
+- **Who else reads it:** the pen's own pages show no free room (`LibraryPage.qml`, `TrackListPage.qml`);
+  `free_kb` beside this serves the room check `[ "$(free_kb)" -ge "$FREE_MIN" ]`, which is the helper's
+  own comparison in kilobytes and is unchanged.
+- The fix: `free_bytes()` beside `free_kb()` (the room × 1024), and `lib-list` tells that. **The pen's
+  `busybox sh` does 64-bit arithmetic**, read on the pen before the fix was trusted: `2998105 * 1024` =
+  `3070059520`, `9223372036854775807` whole — above the 2,147,483,647 a 32-bit shell would overflow at.
+- The test, `tests/test_library.py::test_the_list_s_free_is_in_bytes_as_the_design_and_the_page_say`:
+  a `df` of the test's own through the helper's `DF`, 2,000,000 KB free → `free == 2_000_000 * 1024`;
+  10,000 KB free → `10_000 * 1024`. Red first: `2000000 != 2048000000`. `tests/test_library.py` 27
+  passed; `tests/test_share_music.py` and `tests/test_share_httpd.py` 120 passed; `ruff check` and
+  `ruff format --check` clean.
+- **Every batch that carries the helper was refilled before the suite this time** (`cmp` against the
+  source: `music-1`, `music-2`, `music-4`, `music-5`, `storage-1`, `unified-1`, the new `music-6` —
+  all the same). `music-2` had been left with the server and the page of before `music-5` as well: its
+  `make.sh` filled them from `unified-1` too.
+- 13:49, the batch's pre-flight (`pen-batches/music-6/check.sh`) by hand from `/tmp/pen-batch/music-6`
+  on the pen, the helper from RAM against the real library: `df` 2,998,105 KB free → the helper says
+  `free = 3070059520`, **“剩余 2927 MB”** on the page; `library.tsv` the same before and after.
+- 13:38 to 13:51, the whole suite on `6b8afc2`, into a file of its own (`/tmp/fu-probe/suite-free-unit.txt`):
+  **1444 passed in 756 s, exit 0** — nothing failed, nothing skipped; one test more than the trunk's
+  1443 (the new one). The run's own completion notice (`exec_55ce0d13`) and the file's time were matched
+  before anything was merged.
+- The trunk `poteto/next` fast-forwarded from `6786765` to `ec34291` at 13:52. The pen as it was at
+  13:52:33: the helper the one of `music-5` (`cde87e8f…`), no `music-6` on it, one line in the library.
+- 13:53, the pre-flight from the trunk (`TRANSPORT=usb tools/pen_batch.sh check music-6`): the same
+  numbers, passed.
+- 13:53:44, **`apply music-6`** (tied to the check with `&&`): one file verified on the pen, `lib_once.sh`
+  `533e30f8…`. The old one in `/userdata/vibewand/pen-hub-bak/music-6/` and `pen-backups/music-6/`;
+  **rollback `tools/pen_batch.sh rollback music-6`**, no restart.
+- **The server the owner had opened at 13:29 was gone before the apply**, and not because of it: the
+  hook's last requests are `lib-add.in` and `lib-delete.in` at 13:30 (the upload and a delete), no
+  `lib-share-off` ever came, and `sharehttpd` leaves after ten minutes without a request (its idle
+  time, 600 s): it went at about 13:40. Seen alive at 13:39, gone at 13:55.
+- 13:55 to 13:56, **through the live hook, over the pen's Wi-Fi address**: `POST /lib-share-on` →
+  `{"ok":true,"share":{"on":true,"url":"http://192.168.118.137/15616403/"}}`, the page 200; the music
+  tab's `music/api/list` → `"free":3070059520` = **“剩余 2927 MB”** by the page's own sum
+  (`free / 1048576`); the recorder tab's `api/list` on the same page → `"free":3070059520`; both equal
+  `df`'s 2,998,105 KB × 1024. `POST /lib-share-off` → `{"ok":true,"share":{"on":false}}`, nothing on
+  port 80. The library one line before and after, the owner's `明天会更好 范唱`.
+
+**Not done by a person:** the figure seen on a phone's screen after this batch (the page's sum was
+done by hand from the same number the page is given).

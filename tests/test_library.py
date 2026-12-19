@@ -732,3 +732,59 @@ def test_the_share_verbs_reach_the_recorder_as_its_own(pen: Pen, tmp_path: Path)
     assert seen.read_text().splitlines() == ["rec-share-on"], "the recorder hears its own verb"
     assert pen.run("lib-share-off")["ok"] is True
     assert seen.read_text().splitlines() == ["rec-share-off"]
+
+
+def test_a_song_with_no_tag_is_named_after_its_file_on_the_phone(pen: Pen, songs: dict[str, bytes]):
+    """The owner uploaded a song on 2026-12-18 and its name came out as cb0ym81i:
+    the file had no TIT2 (only TSSE), the helper fell back to "the file's name",
+    and the name it was given was the part's, made up by the server. The page
+    now sends the file's name along, the server hands it to lib-add after a
+    tab, and that is the fallback (the owner's pick: the name on the phone)."""
+    pen.upload("aaaabbbb", songs["bare"])
+    # the body as the server sends it since 2026-12-18: the part, a tab, the file's name
+    answer = pen.post("lib-add", "aaaabbbb\t小星星.mp3")
+    assert answer["ok"] and answer["title"] == "小星星", answer
+    assert answer["artist"] == "", "no artist in the file, none invented"
+    time.sleep(1.1)
+    # a name with the marks a line cannot hold, and spaces to spare
+    pen.upload("ccccdddd", songs["bare"])
+    answer = pen.post("lib-add", "ccccdddd\t  我的 歌\t名.mp3 \n")
+    assert answer["ok"] and answer["title"] == "我的 歌 名", answer
+    time.sleep(1.1)
+    # the body without the name, as an older server sends it: the part's name, as before
+    pen.upload("eeeeffff", songs["bare"])
+    answer = pen.post("lib-add", "eeeeffff")
+    assert answer["ok"] and answer["title"] == "eeeeffff", answer
+    time.sleep(1.1)
+    # a tag in the file wins over the file's name
+    pen.upload("gggghhhh", songs["long"])
+    answer = pen.post("lib-add", "gggghhhh\tsome other name.mp3")
+    assert answer["ok"] and answer["title"] == "小星星", answer
+
+
+def test_the_list_s_free_is_in_bytes_as_the_design_and_the_page_say(pen: Pen, tools: Path):
+    """`free` in lib-list is BYTES (docs/research/music.md: `"free":bytes`): the
+    page's one `size()` divides by 1,048,576 and the recorder's list gives
+    bytes from the server. The helper's `df -k` gives kilobytes, and that is
+    what it sent: on 2026-12-18 the owner read “剩余 2.9 MB” on a pen with
+    2.86 GB free (2,998,105 taken as bytes). The room check against FREE_MIN
+    stays in kilobytes: it is the helper's own comparison."""
+    df = tools / "df"
+    df.write_text(
+        f"#!{sys.executable}\nprint('Filesystem 1K-blocks Used Available Use% Mounted on')\n"
+        "print('/dev/mmcblk1p12 3010902 10902 2000000 1% /mnt/sdcard')\n",
+        encoding="utf-8",
+    )
+    df.chmod(0o755)
+    pen.env["DF"] = str(df)
+    listed = pen.run("lib-list")
+    assert listed["free"] == 2_000_000 * 1024, listed["free"]
+    # and the room a song needs is still judged in kilobytes: 20 MB must stay
+    df.write_text(
+        f"#!{sys.executable}\nprint('Filesystem 1K-blocks Used Available Use% Mounted on')\n"
+        "print('/dev/mmcblk1p12 3010902 2990902 10000 99% /mnt/sdcard')\n",
+        encoding="utf-8",
+    )
+    listed = pen.run("lib-list")
+    assert listed["free"] == 10_000 * 1024, listed["free"]
+    pen.env.pop("DF")

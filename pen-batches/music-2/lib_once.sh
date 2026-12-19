@@ -80,6 +80,9 @@ free_kb() {
     v=$("$DF" -k "$LIB_DIR" 2>/dev/null | awk 'NR == 2 { print $4 + 0 }')
     printf '%s' "${v:-0}"
 }
+free_bytes() {   # the same room in bytes: the unit lib-list's "free" is written in (the page divides by 1,048,576)
+    printf '%s' "$(( $(free_kb) * 1024 ))"
+}
 
 # ---- the table ----
 # The line is <id>\t<file>\t<title>\t<artist>\t<dur>\t<bytes>\t<added>, oldest
@@ -419,10 +422,19 @@ adopt() {
 file_track() {
     ft_file="$1"
     ft_name="$2"
+    # The third argument is the name the file had on the phone, when the
+    # server knows it (2026-12-18: a song with no tag was filed as cb0ym81i,
+    # the part's name, which the owner read as "the song's name changed").
+    ft_given="${3:-}"
     probe_file "$ft_file" || return 1
     ft_title=$(id3_text "$ft_file" TIT2 | head -1 | tr '\t\n' '  ' | sed 's/^ *//;s/ *$//')
     ft_artist=$(id3_text "$ft_file" TPE1 | head -1 | tr '\t\n' '  ' | sed 's/^ *//;s/ *$//')
     [ -n "$ft_title" ] || ft_title="$ft_name"
+    if [ -z "$(id3_text "$ft_file" TIT2)" ] && [ -n "$ft_given" ]; then
+        # the file's own name, without the extension, without marks a line cannot hold
+        ft_title=$(printf '%s' "$ft_given" | tr '\t\n\r' '   ' | sed 's/ *$//; s/\.[Mm][Pp]3$//')
+        [ -n "$ft_title" ] || ft_title="$ft_name"
+    fi
     # a title is cut by characters, not bytes: a cut byte would end as a broken mark
     [ "${#ft_title}" -gt 120 ] && ft_title=$(printf '%s' "$ft_title" | cut -c1-120)
     [ "${#ft_artist}" -gt 120 ] && ft_artist=$(printf '%s' "$ft_artist" | cut -c1-120)
@@ -498,7 +510,9 @@ chain_stop() {   # ends the watcher, the decoder and the player, each by its pid
 verb="${1:-lib-state}"
 body="${2:-}"
 if [ -z "$body" ] && [ -r "$WORK/$verb.in" ]; then
-    body=$(tr -d '\n\r\t' <"$WORK/$verb.in")
+    # A body is one line. lib-add's holds a tab since 2026-12-18 (the part's
+    # name and the file's name on the phone), so only the line's ends go.
+    body=$(tr -d '\r' <"$WORK/$verb.in" | head -1)
 fi
 
 mkdir -p "$WORK" 2>/dev/null
@@ -509,7 +523,7 @@ case "$verb" in
         case "$body" in '') ;; *[!0-9]*) first=1 ;; *) first=$body ;; esac
         [ "$first" -ge 1 ] || first=1
         set -- $(filed)
-        ok "\"count\":${1:-0},\"free\":$(free_kb),\"total_bytes\":${2:-0},\"mode\":\"$(prefs_mode)\",\"tracks\":[$(rows_json "$first" "$LIST_MAX")]"
+        ok "\"count\":${1:-0},\"free\":$(free_bytes),\"total_bytes\":${2:-0},\"mode\":\"$(prefs_mode)\",\"tracks\":[$(rows_json "$first" "$LIST_MAX")]"
         ;;
     lib-state)
         # the state file is the answer, as lib_play.sh writes it
@@ -669,12 +683,19 @@ case "$verb" in
         ok "\"mode\":\"$body\""
         ;;
     lib-add)
-        name="$body"
+        # The body is the part's name, or that and the file's name on the
+        # phone, separated by a tab (the server sends both since 2026-12-18).
+        name="${body%%"$TAB"*}"
+        given=""
+        if [ "$body" != "$name" ]; then
+            given="${body#*"$TAB"}"
+            given=$(printf '%s' "$given" | tr -d '\n\r' | sed 's/^ *//;s/ *$//' | cut -c1-200)
+        fi
         check_part "$name" || err bad_id
         [ -e "$INCOMING/$name.mp3" ] || err no_such_part
         [ "$(size_of "$INCOMING/$name.mp3")" -le "$ADD_MAX" ] || err too_large
         [ "$(free_kb)" -ge "$FREE_MIN" ] || err no_room
-        id=$(file_track "$INCOMING/$name.mp3" "$name")
+        id=$(file_track "$INCOMING/$name.mp3" "$name" "$given")
         rc=$?
         if [ "$rc" -eq 1 ]; then
             rm -f "$INCOMING/$name.mp3"

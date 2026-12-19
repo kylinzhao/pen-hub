@@ -614,6 +614,8 @@ static char g_page_buf[PAGE_MAX];
 static char g_file_buf[FILE_BUF];
 static char g_json[ROWS_MAX * (ID_MAX + NAME_MAX_X + 128) + 128]; /* a row is 41 marks and three numbers */
 static char g_hook[HOOK_MAX];  /* the hook's last answer, as its body */
+#define UPLOAD_NAME_MAX 1024
+static char g_upload_name[UPLOAD_NAME_MAX]; /* the file's name on the phone, as X-Filename of an upload, decoded */
 
 static u64 xlen(const char *s)
 {
@@ -1628,9 +1630,21 @@ static void do_upload(int cli, long content_length, const char *body, u64 body_n
         say(cli, 0, 200, "{\"ok\":false,\"error\":\"incomplete\"}");
         return;
     }
-    if (ask_hook("lib-add", name)) {
-        respond(cli, 0, 200, "application/json", xlen(g_hook), "", g_hook);
-        return;
+    /* The body is the part's name, and after a tab the file's name on the
+     * phone when the page sent it: the helper names a song with no tag after it. */
+    {
+        char hand[ID_MAX + 1 + UPLOAD_NAME_MAX];
+        u64 h = 0;
+        put(hand, &h, name);
+        if (g_upload_name[0]) {
+            put(hand, &h, "\t");
+            putn(hand, &h, g_upload_name, xlen(g_upload_name));
+        }
+        hand[h] = 0;
+        if (ask_hook("lib-add", hand)) {
+            respond(cli, 0, 200, "application/json", xlen(g_hook), "", g_hook);
+            return;
+        }
     }
     /* no hook: the whole file stays in incoming/ for the next lib-list to adopt */
     n = 0;
@@ -1654,6 +1668,51 @@ static void forward(int cli, int head_only, const char *verb, const char *body)
         say(cli, head_only, 200, NO_HOOK);
 }
 
+/* A header's value as the page sends a file's name: percent-encoded (a header
+ * line is ASCII, a name is not), with + for a space. Decoded into `out`, at
+ * most `cap` bytes and always ended; a %-pair that is not hex is copied as it
+ * is. A name too long for `out` ends after a whole UTF-8 mark: half a mark at
+ * the end is a broken character to whoever reads the name. Returns the length. */
+static u64 url_decode(const char *in, u64 n, char *out, u64 cap)
+{
+    static const char hex[] = "0123456789abcdef";
+    u64 i, o = 0;
+    for (i = 0; i < n && o + 1 < cap; i++) {
+        char c = in[i];
+        if (c == '+')
+            out[o++] = ' ';
+        else if (c == '%' && i + 2 < n) {
+            /* the two hex digits are looked up case-insensitively */
+            int hi = -1, lo = -1, k;
+            for (k = 0; k < 16 && (hi < 0 || lo < 0); k++) {
+                if (hex[k] == (in[i + 1] | 32))
+                    hi = k;
+                if (hex[k] == (in[i + 2] | 32))
+                    lo = k;
+            }
+            if (hi >= 0 && lo >= 0) {
+                out[o++] = (char)((hi << 4) | lo);
+                i += 2;
+            } else {
+                out[o++] = c;
+            }
+        } else if (c != '\r' && c != '\n') {
+            out[o++] = c;
+        }
+    }
+    if (i < n) {
+        /* Cut for want of room, inside what may be a mark: the mark that is
+         * not whole goes, its continuation bytes (10xxxxxx) and its start
+         * byte. The last byte written is out[o - 1]; out[o] is not written. */
+        while (o && ((unsigned char)out[o - 1] & 0xc0) == 0x80)
+            o--;
+        if (o && ((unsigned char)out[o - 1] & 0x80))
+            o--;
+    }
+    out[o] = 0;
+    return o;
+}
+
 /* One connection: read the head and what follows it, answer once. */
 static void answer(int cli)
 {
@@ -1667,6 +1726,7 @@ static void answer(int cli)
      * thirty: see send_stream. The socket's own send timeout is set as well. */
     s_timeout(cli, REQUEST_SECONDS / 1000);
     s_send_timeout(cli, STALL_SECONDS);
+    g_upload_name[0] = 0;
     while (!head_end) {
         /* The head ends at its first empty line: CRLF CRLF, or LF LF. */
         for (i = 1; i < len; i++)
@@ -1737,6 +1797,18 @@ static void answer(int cli)
             break;
         if (xheader(g_head + i, "range"))
             range = g_head + i + 6, range_n = line_len - 6;
+        if (xheader(g_head + i, "x-filename")) {
+            const char *v = g_head + i + 11;
+            u64 vn = line_len >= 11 ? line_len - 11 : 0;
+            while (vn && *v == ' ') {
+                v++;
+                vn--;
+            }
+            while (vn && v[vn - 1] == ' ') {
+                vn--;
+            }
+            url_decode(v, vn, g_upload_name, sizeof(g_upload_name));
+        }
         if (xheader(g_head + i, "content-length")) {
             const char *v = g_head + i + 15;
             u64 vn = line_len >= 15 ? line_len - 15 : 0;
