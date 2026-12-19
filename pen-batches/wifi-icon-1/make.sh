@@ -22,16 +22,23 @@ adb_sha() {  # adb_sha <path on the pen>: the first 16 hex of its sha256
         shell "sha256sum $1" 2>/dev/null | cut -d' ' -f1 | cut -c1-16
 }
 
+# The pen must carry the tree this batch was cut FROM (8590ffd: the trunk with
+# the homekeys id fix, before this feature's two files changed) — not the tree
+# with the feature, which is what the batch itself is about to bring. A pen
+# that differs from the base carries another session's unmerged change, and the
+# batch must never replace it.
+BASE=${BASE:-8590ffd}
+
 for f in $PEN_FILES; do
     case "$f" in
         unified/CastleHome.qml) pen=/userdata/vibewand/unified/CastleHome.qml; git_path=pen-unified/CastleHome.qml ;;
         housekeeping.sh) pen=/userdata/vibewand/housekeeping.sh; git_path=pen-scripts/housekeeping.sh ;;
     esac
-    trunk_sha=$(git -C "$ROOT" show "$TRUNK:$git_path" | sha256sum | cut -c1-16)
+    base_sha=$(git -C "$ROOT" show "$BASE:$git_path" | sha256sum | cut -c1-16)
     pen_sha=$(adb_sha "$pen")
     [ -n "$pen_sha" ] || { echo "cannot read $pen on the pen (adb up?)" >&2; exit 1; }
-    if [ "$pen_sha" != "$trunk_sha" ]; then
-        echo "the pen's $pen differs from the trunk's ($pen_sha vs $trunk_sha):" >&2
+    if [ "$pen_sha" != "$base_sha" ]; then
+        echo "the pen's $pen differs from the batch's base $BASE ($pen_sha vs $base_sha):" >&2
         echo "another session's change is not merged yet — merge it first, never replace it" >&2
         exit 1
     fi
