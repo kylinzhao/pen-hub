@@ -1,12 +1,13 @@
 // HomeKeys.qml: the pen's side keys on the castle home. Held, a key opens a
 // page with no tap on the small screen (the owner, 2026-12-19: on the home,
-// 音量加 held three seconds opens 语音速记, 音量减 held ten the 录音).
+// 音量加 held three seconds opens 语音速记, 音量减 held five the 录音 — the
+// first ten the owner shortened the same evening).
 //
 // The keys reach QML as DevManager's signals, never as key events, and it
 // calls a press long after about 0.48 s (VolumeKeys.qml has the measurement).
 // The hold is counted from there, so the goal is the rest of the hold, in
-// hundreds of a second: 25 more make about three seconds in the hand, 95 more
-// about ten. While a key is down, the home turns to the page of the card the
+// hundreds of a second: 25 more make about three seconds in the hand, 50 more
+// about five. While a key is down, the home turns to the page of the card the
 // hold opens, lights the card and runs a gold line along its foot (HomeTile's
 // hold): what will open, and how much is left.
 //
@@ -47,7 +48,7 @@ Item {
     // The rest of the hold, in hundreds of a second, counted from the moment
     // DevManager calls the press long.
     function goalOf(key) {
-        return key === "up" ? 25 : 95
+        return key === "up" ? 25 : 50
     }
 
     // The card a hold of a key opens.

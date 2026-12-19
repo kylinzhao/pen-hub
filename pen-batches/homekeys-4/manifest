@@ -1,0 +1,5 @@
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/: do not edit by hand.
+# The recorder's hold is five seconds (the owner, 2026-12-19 evening:
+# 音量减 95→50 hundredths). Rides on homekeys-3 (applied 19:04).
+HomeKeys.qml | /userdata/vibewand/unified/HomeKeys.qml | 644
