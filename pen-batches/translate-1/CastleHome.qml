@@ -6,11 +6,9 @@
 // grouped). 说与听 has four wide cards: the three pages that talk and read
 // (朗读 left them on 2026-12-17: the owner found it of no use) and 我的音乐
 // last, the music library. 记录与设置 has four wide cards, the book of new words
-// beside its 听写, the history and 设置 — 设置 opens our own VolumePage, a
-// dedicated volume adjuster (the owner, 2026-12-19: “设置里面增加一个专门的调节
-// 音量的功能”), with the stock settings one tap deeper under 更多设置; 音乐 the
-// four plays of docs/research/plays/; 游戏 the rhythm games and 听算口算; 背一背
-// the three that are learnt by ear (docs/research/plays/games.md).
+// beside its 听写, the history and 设置; 音乐 the four plays of
+// docs/research/plays/; 游戏 the rhythm games and 听算口算; 背一背 the three that
+// are learnt by ear (docs/research/plays/games.md).
 // Stock functions open on PenSettings.pageStack with no mode switch; our own
 // pages (对话翻译 and 听写 among them) on the same stack.
 // A finger dragged along the cards turns the page, and so does the pager at the
@@ -99,7 +97,7 @@ Item {
         ["words",     "生词本",   2, 8,   24, 148, 58, "words",     "stock", PenSettings.page_new_words_book],
         ["dictation", "听写",  2, 160, 24, 148, 58, "dictation", "page",  "DictationPage.qml"],
         ["history",   "历史记录", 2, 8,   88, 148, 58, "history",   "stock", PenSettings.page_history],
-        ["settings",  "设置",  2, 160, 88, 148, 58, "settings",  "page",  "VolumePage.qml"],
+        ["settings",  "设置",  2, 160, 88, 148, 58, "settings",  "stock", PenSettings.page_sys_settings],
         // 音乐: four wide cards, the plays.
         ["tuner",   "调音器", 3, 8,   24, 148, 58, "tuner",   "page", "TunerPage.qml"],
         ["octave",  "音乐工具箱", 3, 160, 24, 148, 58, "octave",  "page", "OctaveHome.qml"],

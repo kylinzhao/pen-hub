@@ -40,12 +40,6 @@ Item {
 
     // The page these keys belong to; null while the page is not on the stack.
     property Item page: null
-    // A page whose taps adjust something of its own (the volume page turns a
-    // tap of 音量减 into quieter and of 音量加 into louder) sets adjusts: true:
-    // the level the factory stepped as the short press ended is then left to
-    // the page, which sets an absolute value of its own, and nothing is put
-    // back. The slider stays away while the page is shown, as ever.
-    property bool adjusts: false
     // Shown, as the factory page stack shows a page: it keeps the pages under
     // the top one invisible.
     readonly property bool active: page !== null && page.visible
@@ -89,8 +83,7 @@ Item {
     function _announced(key) {
         if (!keys.active || keys._downHeld || keys._upHeld)
             return
-        if (!keys.adjusts)
-            devManager.setVolume(keys._level)
+        devManager.setVolume(keys._level)
         keys.tapped(key)
     }
 
