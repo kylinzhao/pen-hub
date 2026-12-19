@@ -69,7 +69,6 @@ HUES = {
     "capture": "#4fe0a0",
     "chat": "#b08cff",
     "memo": "#ff86a6",
-    "read": "#ffa24f",
     "words": "#4fdcd0",
     "history": "#d79cff",
     "settings": "#9cc4ff",
@@ -78,16 +77,42 @@ HUES = {
     "octave": "#7cc8ff",
     "voicefx": "#ffe08a",
     "radio": "#ff9fb8",
+    "dictation": "#8fe6ff",
+    "library": "#ffc35a",
+    "copycat": "#ff9f6e",
+    "lanes": "#7cf2cf",
+    "line": "#9fb8ff",
+    "sums": "#ffd76e",
+    "cards": "#ff9ccf",
+    "poem": "#b6f07a",
+    "idiom": "#c9a6ff",
 }
-TALL = ("dict", "translate", "capture", "words", "history", "settings")
-WIDE = ("chat", "memo", "read", "record", "tuner", "octave", "voicefx", "radio")
+# 常用 and 背一背 stand tall cards. 对话翻译, 语音速记 and 识图朗读 keep their tall
+# pictures on the wide cards of 说与听 (the trunk, 2026-12-17: their names at 20 px
+# fit the 90 px a wide card gives); every other card of a page of four is wide.
+TALL = ("dict", "chat", "record", "translate", "memo", "capture", "cards", "poem", "idiom")
+WIDE = (
+    "library",
+    "words",
+    "dictation",
+    "history",
+    "settings",
+    "tuner",
+    "octave",
+    "voicefx",
+    "radio",
+    "copycat",
+    "lanes",
+    "line",
+    "sums",
+)
 NAMES = {
     "dict": "查词典",
     "translate": "对话翻译",
     "capture": "识图朗读",
     "chat": "AI 聊天",
     "memo": "语音速记",
-    "read": "朗读",
+    "library": "我的音乐",
     "words": "生词本",
     "history": "历史记录",
     "settings": "设置",
@@ -96,8 +121,16 @@ NAMES = {
     "octave": "音乐工具箱",
     "voicefx": "变声魔法",
     "radio": "城市电台",
+    "dictation": "听写",
+    "copycat": "节奏闯关",
+    "lanes": "节奏大师",
+    "line": "跳舞的线",
+    "sums": "听算口算",
+    "cards": "单词卡",
+    "poem": "古诗接句",
+    "idiom": "成语接龙",
 }
-TITLES = ("学习", "说与听", "记录与设置", "音乐")
+TITLES = ("常用", "说与听", "记录与设置", "音乐", "游戏", "背一背")
 
 
 def f(value: float) -> str:
@@ -237,19 +270,6 @@ def _(s: Sigil) -> None:
     s.spark(19.5, 24.6, 1.3)
 
 
-@sigil("read")
-def _(s: Sigil) -> None:
-    # A scroll that speaks: its voice is the spell.
-    s.line("M7 13.5C3.2 13.5 3.2 25.5 7 25.5")
-    s.line("M7 13.5H23")
-    s.line("M7 25.5H23")
-    s.line("M23 13.5C26.8 13.5 26.8 25.5 23 25.5")
-    s.line("M10.5 17.5H19.5")
-    s.line("M10.5 21H16.5")
-    s.enchant(arc(23, 12.5, 3.8, -80, 10))
-    s.enchant(arc(23, 12.5, 6.4, -78, 8))
-
-
 @sigil("words")
 def _(s: Sigil) -> None:
     # A closed book with a jewel on its cover and a ribbon.
@@ -271,8 +291,21 @@ def _(s: Sigil) -> None:
     s.jewels.append("M12.6 26H19.4L16 21.6Z")
     s.dot(16, 18.6, 0.55, True)
     s.dot(16, 20.2, 0.55, True)
-    s.spark(26.5, 9, 2.4)
-    s.spark(5.5, 23.5, 1.6)
+
+
+@sigil("library")
+def _(s: Sigil) -> None:
+    # A lyre: two arms rising from one foot to a yoke, and the strings between.
+    # A wide card's sigil is drawn at 26 px, so everything stays within 8..24.
+    s.line("M11.5 25.5H20.5")
+    s.line("M12.5 25.5C10 23.5 9 20 9.5 16.5C10 13.5 11 10.5 12.5 8.5")
+    s.line("M19.5 25.5C22 23.5 23 20 22.5 16.5C22 13.5 21 10.5 19.5 8.5")
+    s.line("M11.5 8.5H20.5")
+    s.line("M13.5 8.5V21.5")
+    s.line("M16 8.5V21.5")
+    s.line("M18.5 8.5V21.5")
+    s.line("M13.5 21.5H18.5")
+    s.spark(16, 15, 2.2)
 
 
 @sigil("settings")
@@ -347,12 +380,104 @@ def _(s: Sigil) -> None:
     s.spark(16, 16, 4.2)
 
 
-@sigil("wifi")
+@sigil("dictation")
 def _(s: Sigil) -> None:
-    # Three arcs over a point.
-    s.line(arc(16, 22, 11, 225, 315))
-    s.line(arc(16, 22, 7, 227, 313))
-    s.dot(16, 21.5, 1.9)
+    # A pencil at work on a ruled sheet: the lines it has written.
+    s.line("M19.5 22.5L22.78 19.71L29.91 6.25L27.09 4.75L19.96 18.21Z")
+    s.line("M22.78 19.71L19.96 18.21")
+    s.line("M28.74 8.46L25.92 6.96")
+    s.line("M5 12.5H14.5")
+    s.line("M5 17.5H11.5")
+    s.line("M5 22.5H17")
+    s.spark(5.5, 5.5, 2.4)
+
+
+@sigil("copycat")
+def _(s: Sigil) -> None:
+    # A call that goes out from the left, and the answer that comes back from the right.
+    s.line(arc(5.5, 16, 9, -62, 62))
+    s.line(arc(5.5, 16, 5, -62, 62))
+    s.dot(5.5, 16, 1.6)
+    s.line(arc(26.5, 16, 6.5, 118, 242))
+    s.dot(26.5, 16, 1.6)
+    s.spark(16, 16, 2.6)
+
+
+@sigil("lanes")
+def _(s: Sigil) -> None:
+    # Two lanes, a bar falling in each, and the line they land on.
+    s.line("M10.5 4V24")
+    s.line("M21.5 4V24")
+    s.line("M7.5 10.5H13.5")
+    s.line("M18.5 17.5H24.5")
+    s.line("M4.5 27.5H27.5")
+    s.spark(16, 20.5, 2.4)
+
+
+@sigil("line")
+def _(s: Sigil) -> None:
+    # The line that turns at each corner of its track.
+    s.line("M4.5 25L12.5 17H19.5L26.5 10")
+    s.dot(4.5, 25, 1.8)
+    s.dot(12.5, 17, 1.2)
+    s.dot(19.5, 17, 1.2)
+    s.spark(26.5, 10, 2.8)
+
+
+@sigil("sums")
+def _(s: Sigil) -> None:
+    # A sum heard, not read: a ring round a plus, and the answer as a jewel.
+    s.line(circle(16, 17, 10.5))
+    s.line("M16 11.5V22.5")
+    s.line("M10.5 17H21.5")
+    s.spark(25.5, 6.5, 2.6)
+
+
+@sigil("cards")
+def _(s: Sigil) -> None:
+    # Two word cards, one behind the other, and what is remembered as a jewel.
+    s.line(round_rect(5, 10, 14, 16, 2.5))
+    s.line(round_rect(13, 6, 14, 16, 2.5))
+    s.line("M16.5 11.5H23.5")
+    s.line("M16.5 15H21.5")
+    s.spark(25.5, 26.5, 2.4)
+
+
+@sigil("poem")
+def _(s: Sigil) -> None:
+    # A scroll with its lines, and the moon over it.
+    s.line(round_rect(6.5, 8.5, 19, 17, 2))
+    s.line("M10.5 13.5H21.5")
+    s.line("M10.5 17.5H18.5")
+    s.line("M10.5 21.5H16")
+    s.spark(26, 5.5, 2.6)
+
+
+@sigil("idiom")
+def _(s: Sigil) -> None:
+    # Four links of a chain, one a character of the idiom.
+    for cx in (6, 12.7, 19.4, 26.1):
+        s.line(circle(cx, 17, 3.6))
+    s.spark(16, 6.5, 2.6)
+
+
+def svg_wifi_mark() -> str:
+    """The status bar's Wi-Fi mark: three flat cream arcs over a point, drawn
+    at four times and downscaled to the bar's 14 px. The card-sigil machinery
+    (gold metal over a dark ink edge) turns to mush at 14, and the 32-grid
+    arcs clipped to a corner speck there — the owner found the mark empty,
+    2026-12-19."""
+    cream = "#f1e4c0"
+    head = SVG_HEAD.format(w=56, h=56)
+    return (
+        head
+        + f'<path d="{arc(28, 46.4, 22, 225, 315)}" fill="none" stroke="{cream}" '
+        + 'stroke-width="6.4" stroke-linecap="round"/>'
+        + f'<path d="{arc(28, 46.4, 12.6, 227, 313)}" fill="none" stroke="{cream}" '
+        + 'stroke-width="5.6" stroke-linecap="round"/>'
+        + f'<circle cx="28" cy="45.6" r="4.4" fill="{cream}"/>'
+        + "</svg>"
+    )
 
 
 SVG_HEAD = '<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
@@ -691,7 +816,7 @@ def layers() -> dict[str, Layer]:
         out[f"label-{key}"] = (bake(NAMES[key], 16, 1.5, gold, True), None)
     for page, title in enumerate(TITLES):
         out[f"title-{page}"] = (bake(title, 13, 2, gold, True), None)
-    out["sig-wifi"] = (svg_sigil("wifi", 14, 2.6), (14, 14, True))
+    out["sig-wifi"] = (svg_wifi_mark(), (56, 56, True))
     return out
 
 
@@ -700,6 +825,7 @@ def draw(chrome: str, work: Path) -> dict[str, bytes]:
     because headless Chrome now and then hangs on one page."""
     (work / "profile").mkdir()
     made: dict[str, bytes] = {}
+    downscale = {"sig-wifi": 14}  # drawn at four times, delivered at the bar's 14
     for name, (art, size) in layers().items():
         if size is None:
             made[f"{name}.png"] = art  # type: ignore[assignment]
@@ -709,6 +835,10 @@ def draw(chrome: str, work: Path) -> dict[str, bytes]:
         for attempt in range(3):
             try:
                 made[f"{name}.png"] = render(chrome, svg, size, work)  # type: ignore[arg-type]
+                if name in downscale:
+                    side = downscale[name]
+                    image = Image.open(work / f"{name}.png")
+                    image.resize((side, side), Image.LANCZOS).save(work / f"{name}.png")
                 break
             except (RuntimeError, subprocess.TimeoutExpired) as error:
                 if attempt == 2:

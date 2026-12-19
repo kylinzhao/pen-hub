@@ -16,11 +16,16 @@
 # arecord and lame. The line is <id>\t<file>\t<start>\t<dur>\t<bytes>, oldest
 # first, and index.tsv is only ever replaced whole. Everything that outlives a
 # call runs detached from its stdio, so libqthook.so's popen() never waits on it.
+#
+# The recordings live on /mnt/sdcard, the 2.9 GB partition of the pen's 8 GB;
+# /userdata, where everything else of pen-hub is, holds 504 MB (batch storage-1,
+# 2026-12-17). /userdata/vibewand/recordings stayed behind as a link to it, so
+# anything that still names the old path finds the files.
 set -u
 
 UNIFIED="${UNIFIED:-$(cd "$(dirname "$0")" && pwd)}"
 WORK="${WORK:-/tmp/vibewand-pen-cmd}"
-REC_DIR="${REC_DIR:-/userdata/vibewand/recordings}"
+REC_DIR="${REC_DIR:-/mnt/sdcard/vibewand/recordings}"
 MEMO_DIR="${MEMO_DIR:-/userdata/vibewand/memos}"   # 语音速记 keeps its marks here
 ARECORD="${ARECORD:-arecord}"
 LAME="${LAME:-lame}"
@@ -32,6 +37,7 @@ SHAREHTTPD="${SHAREHTTPD:-$UNIFIED/sharehttpd}"
 SHARE_PAGE="${SHARE_PAGE:-$UNIFIED/share-index.html}"
 SHARE_PORT="${SHARE_PORT:-80}"
 SHARE_IDLE="${SHARE_IDLE:-900}"
+MUSIC_LIB="${MUSIC_LIB:-/mnt/sdcard/vibewand/music}"   # 我的音乐's folder: given to the server when it is there
 SPACE_WATCH="${SPACE_WATCH:-10}"   # seconds between two looks at the room left
 PROC="${PROC:-/proc}"           # where a pid says which program it is
 PIDOF="${PIDOF:-pidof}"
@@ -73,6 +79,7 @@ is_ours() {   # is_ours <pid> <program>: a live pid whose first word names our p
 now() { "$DATE" +%s; }
 size_of() { wc -c 2>/dev/null <"$1" | tr -d ' '; }
 free_kb() { v=$("$DF" -k "$REC_DIR" 2>/dev/null | awk 'NR == 2 { print $4 + 0 }'); printf '%s' "${v:-0}"; }
+on_root_fs() { [ "$("$DF" -k "$REC_DIR" 2>/dev/null | awk 'NR == 2 { print $1 }')" = "/dev/root" ]; }
 wlan_ip() {   # wlan0's IPv4 address, the field after "inet"; nothing when it is off Wi-Fi
     "$IPCMD" -4 -o addr show wlan0 2>/dev/null \
         | awk '{ for (i = 1; i < NF; i++) if ($i == "inet") { split($(i + 1), a, "/"); print a[1]; exit } }'
@@ -165,7 +172,14 @@ share_on() {   # the server on the pen's Wi-Fi address: 0 it serves, 1 no addres
     token=$(printf '%08d' $(( $(head -c 4 "$URANDOM" | cksum | cut -d' ' -f1) % 100000000 )))
     printf '%s' "$ip" >"$SHARE_IP"
     printf '%s' "$token" >"$SHARE_TOKEN"
+    # The library's folder goes to the server as MUSIC_DIR when it is there,
+    # and the one page then carries the 音乐 tab beside the recordings
+    # (docs/research/music.md section 5); without it the recordings are
+    # served alone, as before.
+    music_dir="$MUSIC_LIB"
+    [ -d "$music_dir" ] || music_dir=""
     ( trap '' HUP
+      MUSIC_DIR="$music_dir" \
       exec "$SHAREHTTPD" "$ip" "$SHARE_PORT" "$token" "$REC_DIR" "$SHARE_PAGE" "$SHARE_IDLE" ) \
         >/dev/null 2>&1 </dev/null &
     printf '%s\n' "$!" >"$SHARE_PID"
@@ -199,6 +213,10 @@ mkdir -p "$WORK" 2>/dev/null
 # a recordings directory that cannot be made is answered, not run into.
 mkdir -p "$REC_DIR" 2>/dev/null
 [ -d "$REC_DIR" ] || answer '{"ok":false,"error":"no_disk"}'
+# A boot that did not mount /mnt/sdcard leaves that path a folder of the root
+# filesystem, where 227 MB is free and nothing written is seen again once it is
+# mounted: a recording never goes there. The same stands in memo_once.sh.
+on_root_fs && answer '{"ok":false,"error":"no_disk"}'
 [ -f "$INDEX" ] || { : >>"$INDEX" 2>/dev/null || answer '{"ok":false,"error":"no_disk"}'; }
 
 # One that ended without rec-stop is filed from what the pen still holds of it;

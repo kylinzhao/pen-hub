@@ -1,0 +1,70 @@
+games-1 on the pen's flash with the corrected engine, 2026-12-19 16:38 to 16:41
+
+== the suite on the tree that was merged (f0e055b), /tmp/games-apply/suite-f0e055b.txt
+start 2026-12-19 16:22:04
+All checks passed!
+ruff exit 0
+175 files already formatted
+ruff-format exit 0
+..........................................                               [100%]
+1769 passed, 1 skipped in 828.49s (0:13:48)
+pytest exit 0
+end 2026-12-19 16:35:53
+
+== the pre-flight of this batch on the pen's RAM, 15:39 (182 files; the engine f321d27d)
+staged CastleHome.qml: c2b89a26ecbe0b83, 15853 bytes
+the home's other pictures and its melody are on flash; 23 pictures are staged
+the engine runs on this pen: {"ok":true,"pengame":"0.1"}
+the engine plays lanes-auldlangsyne-easy.json to its end on this pen with no press: {"seq":650,"t":32.040,"w":1797665961969,"phase":"done","notes":"3333333333333333333333","combo":0,"max_combo": ... "perfect":0,"good":0,"miss":22,"early":0,"late":0,"last":{"i":21,"j":3,"d":0},"hits":[],"x
+the sums helper answers from RAM: {"ok":true,"grade":2,"sums":[{"q":"59*4","a":236},{"q":"33*9","a":297},{"q":"41*4","a":164},{"q":"59*5","a":29
+the rhythm helper answers from RAM: {"ok":true,"values":{"latency":null,"best:lanes-auldlangsyne-easy":null}}
+staged pengame: f321d27df3d7ea2b 22720 bytes; on flash: 
+staged pen_cmd.sh: e3cbab0203fc10f6; on flash: 68810245e768ba08
+PEN-BATCH-DONE
+check exit 0
+
+== 16:36:37, the first attempt, over USB: refused, nothing written
+/userdata/vibewand/unified/dict_once.sh is 62940 bytes on the pen, over the USB limit: the pen and this Mac need one network. Nothing was written
+apply exit 1
+
+== 16:38:47 to 16:40:26, applied over Wi-Fi
+verified lines in the output: 182
+PEN-BATCH-DONE
+[16:40:26] applied games-1: 182 file(s) verified on the pen
+apply exit 0
+1 ff676bdc9e17142b8e607bc8500260df076cba8128c64162f9f706f030f8ce04
+2 50a1c99bd25d1eab4e06292ad9e316b3861e29e573faffb162e675be616b43a2
+3 0e6c55c54eb77c84b77ed1274d3d032089c39f7c18e72dda139dfb1b4c4009f1
+4 fcc844d71d38c0af9f09b858221a61181e5ddc1fa59a219abc1d3eae247e6ef7
+5 c8bcdb8dcda7cd827ce53aa64d0afbdc1323f7f0391933db1a718b8b6cc1a819
+16 d279e1bf38efee5926bb5c78395235089ab3efc3dc5fd296a5797a3892e5943e
+17 1cff6132a506fe38faee4765a48833dc2767145578cd92ff31d2bdfcd35967a6
+
+== 16:40:45 to 16:40:54, the stock app restarted through its wrapper (tools/pen_restart.sh)
+restarted through the wrapper in 9 s: app x1 (28347 28344), hook {"ok":true}
+preload: d -> file:///userdata/vibewand/unified/CastleRoot.qml; server listening on 127.0.0.1:18791;
+qml problems: 0
+panel: bl_power=0 dpms=On enabled=enabled vop=ACTIVE
+
+== the engine on the flash, given the owner's finger traces (docs/evidence/2026-12-19T1540-finger-trace-on-the-pen.txt)
+flash engine: f321d27df3d7ea2b
+flash engine, the finger's down: 13
+flash engine, the finger's up: 31
+
+== what is on the flash after it (sha256, first 16)
+f321d27df3d7  pengame            ff676bdc9e17  games_once.sh     d0fc331edb39  LanesPage.qml
+5d7d2732f9f6  CopycatPage.qml    991e153adab2  DancingLinePage.qml
+e8207e3894b1  CastleHome.qml     e3cbab0203fc  pen_cmd.sh        fcc844d71d38  dict_once.sh
+cb0433200ddc  HomeKeys.qml       477cae0a5cbd  HomeTile.qml
+latency=456 in the helper on the flash: 2 places
+app 28347 (28344, 881, 759: the wrapper under sg_launch.sh), all in state S
+hook {"ok":true}; game-db latency 456 (kept at 16:21 through the hook, while the first engine was still on)
+screen: bl_power=0 dpms=On vop=ACTIVE; volume 60 %; /userdata 495595 KB free
+
+== backups
+pen-hub-bak/games-1: 182 files. The three from before the games (CastleHome.qml b30ea6cd, pen_cmd.sh 68810245,
+  dict_once.sh 19e83ed1) and, since this was the batch's second apply, the first version of the 179 others
+  (pengame 62dfea11, the engine that read a held 音量减 as the other key).
+pen-hub-bak/homekeys-1: 2 files (CastleHome.qml, HomeTile.qml).
+rollback games-1: the home, the dispatcher and the dictation helper as before the games, and the games' files
+  back to their first version. The pen as it was at 16:17 comes back with `rollback games-1` and then `apply homekeys-1`.

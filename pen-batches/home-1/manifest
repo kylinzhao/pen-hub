@@ -2,8 +2,9 @@
 # Written by make.sh from pen-unified/ and pen-ui/assets/: do not edit by hand.
 # The home alone, for a pen that carries other sessions' batches: a whole
 # unified-1 from this branch would put their pages back. The home has four
-# pages, three or four cards on each, and no card says more than its name
-# (the owner, 2026-12-15): the pictures of the home go with it, and the
+# pages, three cards on the first and four on each of the others (the owner,
+# 2026-12-15 and 2026-12-17), and no card says more than its name: the
+# pictures of the home go with it, and the
 # melody it plays when it first stands (pen-ui/assets/boot-chime.mp3).
 CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
 HomeTile.qml | /userdata/vibewand/unified/HomeTile.qml | 644
@@ -11,15 +12,23 @@ SpellLook.js | /userdata/vibewand/unified/SpellLook.js | 644
 boot-chime.mp3 | /userdata/vibewand/assets/boot-chime.mp3 | 644
 home/frame.png | /userdata/vibewand/assets/home/frame.png | 644
 home/glow-capture.png | /userdata/vibewand/assets/home/glow-capture.png | 644
+home/glow-cards.png | /userdata/vibewand/assets/home/glow-cards.png | 644
 home/glow-chat.png | /userdata/vibewand/assets/home/glow-chat.png | 644
+home/glow-copycat.png | /userdata/vibewand/assets/home/glow-copycat.png | 644
 home/glow-dict.png | /userdata/vibewand/assets/home/glow-dict.png | 644
+home/glow-dictation.png | /userdata/vibewand/assets/home/glow-dictation.png | 644
 home/glow-history.png | /userdata/vibewand/assets/home/glow-history.png | 644
+home/glow-idiom.png | /userdata/vibewand/assets/home/glow-idiom.png | 644
+home/glow-lanes.png | /userdata/vibewand/assets/home/glow-lanes.png | 644
+home/glow-library.png | /userdata/vibewand/assets/home/glow-library.png | 644
+home/glow-line.png | /userdata/vibewand/assets/home/glow-line.png | 644
 home/glow-memo.png | /userdata/vibewand/assets/home/glow-memo.png | 644
 home/glow-octave.png | /userdata/vibewand/assets/home/glow-octave.png | 644
+home/glow-poem.png | /userdata/vibewand/assets/home/glow-poem.png | 644
 home/glow-radio.png | /userdata/vibewand/assets/home/glow-radio.png | 644
-home/glow-read.png | /userdata/vibewand/assets/home/glow-read.png | 644
 home/glow-record.png | /userdata/vibewand/assets/home/glow-record.png | 644
 home/glow-settings.png | /userdata/vibewand/assets/home/glow-settings.png | 644
+home/glow-sums.png | /userdata/vibewand/assets/home/glow-sums.png | 644
 home/glow-translate.png | /userdata/vibewand/assets/home/glow-translate.png | 644
 home/glow-tuner.png | /userdata/vibewand/assets/home/glow-tuner.png | 644
 home/glow-voicefx.png | /userdata/vibewand/assets/home/glow-voicefx.png | 644
@@ -27,15 +36,23 @@ home/glow-words.png | /userdata/vibewand/assets/home/glow-words.png | 644
 home/halo-44.png | /userdata/vibewand/assets/home/halo-44.png | 644
 home/halo-54.png | /userdata/vibewand/assets/home/halo-54.png | 644
 home/label-capture.png | /userdata/vibewand/assets/home/label-capture.png | 644
+home/label-cards.png | /userdata/vibewand/assets/home/label-cards.png | 644
 home/label-chat.png | /userdata/vibewand/assets/home/label-chat.png | 644
+home/label-copycat.png | /userdata/vibewand/assets/home/label-copycat.png | 644
 home/label-dict.png | /userdata/vibewand/assets/home/label-dict.png | 644
+home/label-dictation.png | /userdata/vibewand/assets/home/label-dictation.png | 644
 home/label-history.png | /userdata/vibewand/assets/home/label-history.png | 644
+home/label-idiom.png | /userdata/vibewand/assets/home/label-idiom.png | 644
+home/label-lanes.png | /userdata/vibewand/assets/home/label-lanes.png | 644
+home/label-library.png | /userdata/vibewand/assets/home/label-library.png | 644
+home/label-line.png | /userdata/vibewand/assets/home/label-line.png | 644
 home/label-memo.png | /userdata/vibewand/assets/home/label-memo.png | 644
 home/label-octave.png | /userdata/vibewand/assets/home/label-octave.png | 644
+home/label-poem.png | /userdata/vibewand/assets/home/label-poem.png | 644
 home/label-radio.png | /userdata/vibewand/assets/home/label-radio.png | 644
-home/label-read.png | /userdata/vibewand/assets/home/label-read.png | 644
 home/label-record.png | /userdata/vibewand/assets/home/label-record.png | 644
 home/label-settings.png | /userdata/vibewand/assets/home/label-settings.png | 644
+home/label-sums.png | /userdata/vibewand/assets/home/label-sums.png | 644
 home/label-translate.png | /userdata/vibewand/assets/home/label-translate.png | 644
 home/label-tuner.png | /userdata/vibewand/assets/home/label-tuner.png | 644
 home/label-voicefx.png | /userdata/vibewand/assets/home/label-voicefx.png | 644
@@ -50,15 +67,23 @@ home/plate-tall.png | /userdata/vibewand/assets/home/plate-tall.png | 644
 home/plate-wide-lit.png | /userdata/vibewand/assets/home/plate-wide-lit.png | 644
 home/plate-wide.png | /userdata/vibewand/assets/home/plate-wide.png | 644
 home/sig-capture.png | /userdata/vibewand/assets/home/sig-capture.png | 644
+home/sig-cards.png | /userdata/vibewand/assets/home/sig-cards.png | 644
 home/sig-chat.png | /userdata/vibewand/assets/home/sig-chat.png | 644
+home/sig-copycat.png | /userdata/vibewand/assets/home/sig-copycat.png | 644
 home/sig-dict.png | /userdata/vibewand/assets/home/sig-dict.png | 644
+home/sig-dictation.png | /userdata/vibewand/assets/home/sig-dictation.png | 644
 home/sig-history.png | /userdata/vibewand/assets/home/sig-history.png | 644
+home/sig-idiom.png | /userdata/vibewand/assets/home/sig-idiom.png | 644
+home/sig-lanes.png | /userdata/vibewand/assets/home/sig-lanes.png | 644
+home/sig-library.png | /userdata/vibewand/assets/home/sig-library.png | 644
+home/sig-line.png | /userdata/vibewand/assets/home/sig-line.png | 644
 home/sig-memo.png | /userdata/vibewand/assets/home/sig-memo.png | 644
 home/sig-octave.png | /userdata/vibewand/assets/home/sig-octave.png | 644
+home/sig-poem.png | /userdata/vibewand/assets/home/sig-poem.png | 644
 home/sig-radio.png | /userdata/vibewand/assets/home/sig-radio.png | 644
-home/sig-read.png | /userdata/vibewand/assets/home/sig-read.png | 644
 home/sig-record.png | /userdata/vibewand/assets/home/sig-record.png | 644
 home/sig-settings.png | /userdata/vibewand/assets/home/sig-settings.png | 644
+home/sig-sums.png | /userdata/vibewand/assets/home/sig-sums.png | 644
 home/sig-translate.png | /userdata/vibewand/assets/home/sig-translate.png | 644
 home/sig-tuner.png | /userdata/vibewand/assets/home/sig-tuner.png | 644
 home/sig-voicefx.png | /userdata/vibewand/assets/home/sig-voicefx.png | 644
@@ -68,3 +93,5 @@ home/title-0.png | /userdata/vibewand/assets/home/title-0.png | 644
 home/title-1.png | /userdata/vibewand/assets/home/title-1.png | 644
 home/title-2.png | /userdata/vibewand/assets/home/title-2.png | 644
 home/title-3.png | /userdata/vibewand/assets/home/title-3.png | 644
+home/title-4.png | /userdata/vibewand/assets/home/title-4.png | 644
+home/title-5.png | /userdata/vibewand/assets/home/title-5.png | 644

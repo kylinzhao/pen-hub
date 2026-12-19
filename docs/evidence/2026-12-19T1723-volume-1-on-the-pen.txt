@@ -1,0 +1,4 @@
+applied volume-1 17:23:24: 2 file(s) verified (VolumePage.qml d85d4cbd…, CastleHome.qml 2557afdc…)
+restart 17:24 through the wrapper: app x1, hook ok, qml problems: 0, panel on
+pen render 17:26 (render_pen.sh, RAM only): VolumePage.qml drawn, the level reads the live configManager.volume = 3
+dictpen-Cf.ini Volume=1 while configManager holds 3: the factory persists lazily (radio pill mechanism)

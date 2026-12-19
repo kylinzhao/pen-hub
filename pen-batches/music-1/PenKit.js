@@ -36,6 +36,11 @@ function post(verb, body, onDone) {
     xhr.ontimeout = function() {
         onDone(0, null)
     }
+    // No hook to reach (the app is starting, or is gone): the page must hear
+    // it, or it waits for an answer that never comes.
+    xhr.onerror = function() {
+        onDone(0, null)
+    }
     if (body === undefined)
         body = ""
     xhr.send(body)
@@ -61,6 +66,10 @@ function readState(name, onFrame, onMissing) {
         }
     }
     xhr.ontimeout = function() {
+        if (onMissing)
+            onMissing()
+    }
+    xhr.onerror = function() {
         if (onMissing)
             onMissing()
     }

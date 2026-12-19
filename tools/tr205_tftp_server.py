@@ -28,9 +28,15 @@ ACTIVE_LOCK = threading.Lock()
 OP_RRQ, OP_WRQ, OP_DATA, OP_ACK, OP_ERR, OP_OACK = 1, 2, 3, 4, 5, 6
 
 ERR_MSG = {
-    0: "not defined", 1: "file not found", 2: "access violation",
-    3: "disk full", 4: "illegal operation", 5: "unknown transfer id",
-    6: "file already exists", 7: "no such user", 8: "bad option",
+    0: "not defined",
+    1: "file not found",
+    2: "access violation",
+    3: "disk full",
+    4: "illegal operation",
+    5: "unknown transfer id",
+    6: "file already exists",
+    7: "no such user",
+    8: "bad option",
 }
 
 
@@ -124,7 +130,10 @@ def handle_wrq(sock, addr, fname, blksize):
                             data, raddr = sock.recvfrom(blksize + 8)
                         except (socket.timeout, OSError):
                             break
-                        if int.from_bytes(data[0:2], "big") == OP_DATA and int.from_bytes(data[2:4], "big") == block:
+                        if (
+                            int.from_bytes(data[0:2], "big") == OP_DATA
+                            and int.from_bytes(data[2:4], "big") == block
+                        ):
                             send(sock, last_ack, raddr, f"WRQ {fname}")
                     return True
                 # a lost ACK only makes the client retransmit; never fatal here
@@ -226,7 +235,9 @@ def main():
     srv = make_socket()
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind(("0.0.0.0", PORT))
-    log(f"TFTP server on 0.0.0.0:{PORT} base={BASE} rcvbuf={srv.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)}")
+    log(
+        f"TFTP server on 0.0.0.0:{PORT} base={BASE} rcvbuf={srv.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)}"
+    )
     while True:
         try:
             data, addr = srv.recvfrom(2048)
@@ -246,7 +257,9 @@ def main():
             if fname in ACTIVE:
                 continue  # duplicate request; the transfer in flight answers it
             ACTIVE.add(fname)
-        threading.Thread(target=run_transfer, args=(opcode, fname, blksize, addr), daemon=True).start()
+        threading.Thread(
+            target=run_transfer, args=(opcode, fname, blksize, addr), daemon=True
+        ).start()
 
 
 def run_transfer(opcode, fname, blksize, addr):

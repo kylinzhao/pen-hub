@@ -42,8 +42,9 @@ Rectangle {
     readonly property int fontSmall: 12
     readonly property int fontStatus: 11
 
-    // The nine home items on the hit boxes of the V2 prototype, which are the lit gate and the
-    // eight lit windows of assets/castle-bg.png. x, y, w and h are the hit box. labelY is the
+    // The eight home items on the hit boxes of the V2 prototype, which are the lit gate and the
+    // eight lit windows of assets/castle-bg.png; the window at 225, 82 has had no item since
+    // 朗读 left (2026-12-17). x, y, w and h are the hit box. labelY is the
     // centre line of the live label under the window, or over the gate for the hero.
     readonly property var homeItems: [
         { key: "dict",     label: "查词典",   x: 0,   y: 0,   w: 130, h: 82, labelY: 24,  hero: true },
@@ -51,7 +52,6 @@ Rectangle {
         { key: "capture",  label: "识图朗读", x: 225, y: 0,   w: 95,  h: 82, labelY: 73,  hero: false },
         { key: "chat",     label: "AI 聊天",  x: 0,   y: 82,  w: 130, h: 44, labelY: 115, hero: false },
         { key: "memo",     label: "语音速记", x: 130, y: 82,  w: 95,  h: 44, labelY: 115, hero: false },
-        { key: "read",     label: "朗读",     x: 225, y: 82,  w: 95,  h: 44, labelY: 115, hero: false },
         { key: "words",    label: "生词本",   x: 0,   y: 126, w: 130, h: 44, labelY: 159, hero: false },
         { key: "history",  label: "历史记录", x: 130, y: 126, w: 95,  h: 44, labelY: 159, hero: false },
         { key: "settings", label: "设置",     x: 225, y: 126, w: 95,  h: 44, labelY: 159, hero: false }
@@ -62,7 +62,6 @@ Rectangle {
         capture:  { title: "识图朗读" },
         chat:     { title: "AI 聊天",  talk: "agent_chat", prompt: "按住下面的按钮，想问什么就问什么" },
         memo:     { title: "语音速记", talk: "code_input", prompt: "按住下面的按钮，说一句要记的话" },
-        read:     { title: "朗读",     list: "launcher:read" },
         words:    { title: "生词本",   list: "launcher:words" },
         history:  { title: "历史记录", list: "launcher:history" },
         settings: { title: "设置" }
@@ -144,10 +143,10 @@ Rectangle {
         root.page = "home";
     }
 
-    // Page 1 of 朗读 is the bare id. The other pages of 朗读 follow words and history.
+    // Every page of a list is asked for by its number, the first as <list>:1.
     function requestPage(key, pageNo) {
         var base = root.pages[key].list;
-        var id = pageNo > 1 || key !== "read" ? base + ":" + pageNo : base;
+        var id = base + ":" + pageNo;
         root.request = key;
         root.failedRequest = "";
         root.voiceMode = "";
@@ -386,7 +385,7 @@ Rectangle {
         root.animPhase = 1.1;
         if (name === "chat-idle" || name === "chat-answer" || name === "chat-listening" || name === "chat-thinking") {
             root.page = "chat";
-        } else if (name === "memo" || name === "capture" || name === "capture-busy" || name === "read" || name === "words" || name === "history" || name === "settings") {
+        } else if (name === "memo" || name === "capture" || name === "capture-busy" || name === "words" || name === "history" || name === "settings") {
             root.page = name === "capture-busy" ? "capture" : name;
         } else {
             root.page = "home";
@@ -417,7 +416,7 @@ Rectangle {
         } else if (name === "capture-busy") {
             root.request = "capture";
             root.focusText = root.pendingLine;
-        } else if (name === "read" || name === "words" || name === "history") {
+        } else if (name === "words" || name === "history") {
             root.listPage = 1;
             root.listTotal = 3;
             root.listRows = [
@@ -536,7 +535,7 @@ Rectangle {
         }
     }
 
-    // ---- Home: the castle, with the nine labels over its gate and windows ----
+    // ---- Home: the castle, with the eight labels over its gate and windows ----
     Item {
         anchors.fill: parent
         visible: root.page === "home"
@@ -771,7 +770,7 @@ Rectangle {
         }
     }
 
-    // ---- 朗读, 生词本 and 历史记录: four rows of a page ----
+    // ---- 生词本 and 历史记录: four rows of a page ----
     Item {
         anchors.fill: parent
         visible: root.listPageOpen()

@@ -76,6 +76,6 @@ async def test_healthz_reports_whether_hermes_answers(hub):
     assert json.loads(body)["hermes"] == "ok"
 
 
-@pytest.mark.parametrize("path", ["/api/memos", "/api/speak", "/api/status"])
+@pytest.mark.parametrize("path", ["/api/memos", "/api/status"])
 async def test_unknown_routes_are_404_not_crashes(hub, path):
     assert (await asyncio.to_thread(call, f"{hub.http_url}{path}/nope"))[0] == 404

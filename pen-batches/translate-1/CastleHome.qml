@@ -1,11 +1,16 @@
 // CastleHome.qml: the gilt home screen of /oem/bin/dicpen.
-// Four pages under one header, three or four cards on each, so that every name
-// has room round it (the owner, 2026-12-15: not a screenful of buttons, and
-// nothing cut off). 学习 holds the pen's own work: 查词典, 对话翻译 and 识图朗读;
-// 说与听 the pages that talk and listen; 记录与设置 the records and 设置; 音乐 the
-// four plays of docs/research/plays/. Stock functions open on
-// PenSettings.pageStack with no mode switch; our own pages (对话翻译 among them)
-// on the same stack.
+// Six pages under one header, so that every name has room round it (the owner,
+// 2026-12-15: not a screenful of buttons, and nothing cut off). The first page,
+// 常用, holds three tall cards: the three the child reaches for most (the owner,
+// 2026-12-17: “首页 3 个，查词典、AI 聊天、录音”, and every other page four cards,
+// grouped). 说与听 has four wide cards: the three pages that talk and read
+// (朗读 left them on 2026-12-17: the owner found it of no use) and 我的音乐
+// last, the music library. 记录与设置 has four wide cards, the book of new words
+// beside its 听写, the history and 设置; 音乐 the four plays of
+// docs/research/plays/; 游戏 the rhythm games and 听算口算; 背一背 the three that
+// are learnt by ear (docs/research/plays/games.md).
+// Stock functions open on PenSettings.pageStack with no mode switch; our own
+// pages (对话翻译 and 听写 among them) on the same stack.
 // A finger dragged along the cards turns the page, and so does the pager at the
 // foot; a tap on a card opens it. Every card is at least 95 by 44.
 //
@@ -29,6 +34,7 @@ import "qrc:/sogou/qmls/settings"
 import "qrc:/sogou/qmls/translator"
 
 import "SpellLook.js" as Look
+import "PenKit.js" as Kit
 
 Item {
     id: home
@@ -39,9 +45,36 @@ Item {
     clip: true
     property bool slidePopEnabled: false
     property bool hideStockStatusBar: true
-    // globalManager.netAvailable only checks tr.teemo.cn (which points at home 203),
-    // so away from home on a phone hotspot it stays false even when Wi-Fi is online.
-    readonly property bool wifiConnected: (wifiManager.connectSsid !== "") || globalManager.netAvailable
+    // The Wi-Fi mark reads our own minute probe first: housekeeping.sh writes
+    // /tmp/vibewand-pen-cmd/net.json and the hook serves it at /state/net. The
+    // factory's own signals stay empty at boot — it fills connectSsid and
+    // netAvailable only inside its manual connect-Wi-Fi flow (measured on the
+    // pen 2026-12-19: the mark sat dim for days while Wi-Fi was up) — so they
+    // are the fallback, not the source: a connect made in the stock settings
+    // lights the mark at once, and globalManager.netAvailable only checks
+    // tr.teemo.cn (which points at home 203), so away from home on a phone
+    // hotspot it stays false even when Wi-Fi is online.
+    readonly property bool wifiConnected: netUp || (wifiManager.connectSsid !== "") || globalManager.netAvailable
+    // hubSeen is the hub's healthz answer from the same probe; the dot beside
+    // the mark is gold when the home hub is reachable, the away colour when
+    // only Wi-Fi is. The factory signal stays as the fallback for the same
+    // reason as above.
+    readonly property bool hubUp: hubSeen || globalManager.netAvailable
+    property bool netUp: false
+    property bool hubSeen: false
+
+    // One read a minute, starting with the first: the file is whatever the last
+    // minute's housekeeping wrote, so the mark is never older than two minutes.
+    Timer {
+        interval: 60000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: Kit.readState("net", function(frame) {
+            home.netUp = frame.wifi === 1 || frame.wifi === true
+            home.hubSeen = frame.hub === 1 || frame.hub === true
+        })
+    }
 
     readonly property var pal: Look.palette
     readonly property string art: "../assets/home/"
@@ -49,35 +82,49 @@ Item {
     // key, name, page, x, y, w, h, kind of sigil, actionKind, target. No card says more
     // than its name (the owner, 2026-12-15: nothing needs explaining).
     readonly property var tiles: [
-        // 学习: three tall cards, the pen's own work.
-        ["dict",      "查词典",   0, 10,  24, 96, 124, "dict",     "stock", PenSettings.page_dictionary_main],
-        ["translate", "对话翻译", 0, 112, 24, 96, 124, "translate", "page",  "TranslatePage.qml"],
-        ["capture",   "识图朗读",   0, 214, 24, 96, 124, "capture",   "page",  "CapturePage.qml"],
-        // 说与听: four wide cards.
-        ["chat",   "AI 聊天", 1, 8,   24, 148, 58, "chat",   "page", "ChatPage.qml"],
-        ["memo",   "语音速记",   1, 160, 24, 148, 58, "memo",   "page", "MemoPage.qml"],
-        ["read",   "朗读", 1, 8,   88, 148, 58, "read",   "page", "ReadaloudPage.qml"],
-        ["record", "录音",   1, 160, 88, 148, 58, "record", "page", "RecorderPage.qml"],
-        // 记录与设置: three tall cards.
-        ["words",    "生词本",   2, 10,  24, 96, 124, "words",    "stock", PenSettings.page_new_words_book],
-        ["history",  "历史记录",   2, 112, 24, 96, 124, "history",  "stock", PenSettings.page_history],
-        ["settings", "设置", 2, 214, 24, 96, 124, "settings", "stock", PenSettings.page_sys_settings],
+        // 常用: three tall cards, the three the child reaches for most.
+        ["dict",   "查词典",   0, 10,  24, 96, 124, "dict",   "stock", PenSettings.page_dictionary_main],
+        ["chat",   "AI 聊天", 0, 112, 24, 96, 124, "chat",   "page",  "ChatPage.qml"],
+        ["record", "录音",   0, 214, 24, 96, 124, "record", "page",  "RecorderPage.qml"],
+        // 说与听: four wide cards, the last one the music library (the owner,
+        // 2026-12-16: “音乐播放放到第二页最后一个”; 朗读, the texts the owner pushed,
+        // left on 2026-12-17). Nothing moves to another page.
+        ["translate", "对话翻译", 1, 8,   24, 148, 58, "translate", "page",  "TranslatePage.qml"],
+        ["memo",      "语音速记", 1, 160, 24, 148, 58, "memo",      "page",  "MemoPage.qml"],
+        ["capture",   "识图朗读", 1, 8,   88, 148, 58, "capture",   "page",  "CapturePage.qml"],
+        ["library",   "我的音乐", 1, 160, 88, 148, 58, "library",   "page",  "LibraryPage.qml"],
+        // 记录与设置: four wide cards, the book of new words beside its 听写.
+        ["words",     "生词本",   2, 8,   24, 148, 58, "words",     "stock", PenSettings.page_new_words_book],
+        ["dictation", "听写",  2, 160, 24, 148, 58, "dictation", "page",  "DictationPage.qml"],
+        ["history",   "历史记录", 2, 8,   88, 148, 58, "history",   "stock", PenSettings.page_history],
+        ["settings",  "设置",  2, 160, 88, 148, 58, "settings",  "stock", PenSettings.page_sys_settings],
         // 音乐: four wide cards, the plays.
         ["tuner",   "调音器", 3, 8,   24, 148, 58, "tuner",   "page", "TunerPage.qml"],
         ["octave",  "音乐工具箱", 3, 160, 24, 148, 58, "octave",  "page", "OctaveHome.qml"],
         ["voicefx", "变声魔法", 3, 8,   88, 148, 58, "voicefx", "page", "VoiceFxPage.qml"],
-        ["radio",   "城市电台",    3, 160, 88, 148, 58, "radio",   "page", "RadioPage.qml"]
+        ["radio",   "城市电台",    3, 160, 88, 148, 58, "radio",   "page", "RadioPage.qml"],
+        // 游戏: four wide cards, the games of keys and ears.
+        ["copycat", "节奏闯关", 4, 8,   24, 148, 58, "copycat", "page", "CopycatPage.qml"],
+        ["lanes",   "节奏大师", 4, 160, 24, 148, 58, "lanes",   "page", "LanesPage.qml"],
+        ["line",    "跳舞的线", 4, 8,   88, 148, 58, "line",    "page", "DancingLinePage.qml"],
+        ["sums",    "听算口算", 4, 160, 88, 148, 58, "sums",    "page", "MentalSumsPage.qml"],
+        // 背一背: three tall cards, the ones learnt by ear.
+        ["cards", "单词卡",   5, 10,  24, 96, 124, "cards", "page", "WordCardsPage.qml"],
+        ["poem",  "古诗接句", 5, 112, 24, 96, 124, "poem",  "page", "PoemChainPage.qml"],
+        ["idiom", "成语接龙", 5, 214, 24, 96, 124, "idiom", "page", "IdiomChainPage.qml"]
     ]
 
     // The page shown; where a finger went down and how far it has carried the
     // pages from their place; and the card under the finger, which lights while
     // the finger rests on it.
-    readonly property int pageCount: 4
+    readonly property int pageCount: 6
     property int page: 0
     property real pressX: 0
     property real dragX: 0
     property bool dragging: false
     property string lit: ""
+    // How much of a hold of a side key has gone by (0 when none holds one).
+    property real hold: 0
 
     // The card of the page shown that lies under a point of the home, "" when none does.
     function tileAt(px, py) {
@@ -139,6 +186,15 @@ Item {
         home.page = Math.max(0, Math.min(home.pageCount - 1, which))
     }
 
+    // The page of the home a card stands on, -1 when no card of that name is.
+    function pageOf(key) {
+        var i
+        for (i = 0; i < home.tiles.length; i++)
+            if (home.tiles[i][0] === key)
+                return home.tiles[i][2]
+        return -1
+    }
+
     function open(key) {
         var i, tile
         chime.stop()
@@ -153,6 +209,19 @@ Item {
                 return
             }
         }
+    }
+
+    // A hold opens the page AND the function begins at once (the owner,
+    // 2026-12-19: 进入功能直接开始录音，不是只是进入功能的快捷键): the page
+    // the card opens is told to begin, once the stack has put it on top.
+    // A page without a beginByKey (the stock pages, a tap) is opened only.
+    function openAndBegin(key) {
+        home.open(key)
+        Qt.callLater(function () {
+            var top = PenSettings.pageStack.currentItem
+            if (top && top.beginByKey)
+                top.beginByKey()
+        })
     }
 
     // The ground: midnight blue, lighter at the top; a soft light, and the frame
@@ -237,7 +306,7 @@ Item {
                 radius: 2
                 x: 11
                 y: 10
-                color: globalManager.netAvailable ? home.pal.hub : home.pal.away
+                color: home.hubUp ? home.pal.hub : home.pal.away
                 visible: home.wifiConnected
             }
         }
@@ -311,6 +380,7 @@ Item {
             HomeTile {
                 tile: modelData
                 lit: home.lit === tile[0]
+                hold: home.lit === tile[0] ? home.hold : 0
                 x: home.width * tile[2] + tile[3]
                 y: tile[4]
                 width: tile[5]
@@ -397,6 +467,29 @@ Item {
                 enabled: home.page < home.pageCount - 1
                 onClicked: home.goTo(home.page + 1)
             }
+        }
+    }
+
+    // The pen's side keys on the home: 音量加 held three seconds opens
+    // 语音速记 already listening, 音量减 held ten the 录音 already recording
+    // (the owner, 2026-12-19: 进入功能直接开始录音). The hold turns to the
+    // page of the card it opens and lights it, so the child sees what is
+    // coming and how much is left; released early, nothing opens.
+    // A tap keeps the factory's volume, as on the home today.
+    HomeKeys {
+        id: homeKeys
+        page: home
+
+        onMemoRequested: home.openAndBegin("memo")
+        onRecordRequested: home.openAndBegin("record")
+        onHoldStarted: {
+            home.goTo(home.pageOf(homeKeys.targetOf(key)))
+            home.lit = homeKeys.targetOf(key)
+        }
+        onHoldMoved: home.hold = part
+        onHoldEnded: {
+            home.hold = 0
+            home.lit = ""
         }
     }
 

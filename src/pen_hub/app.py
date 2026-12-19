@@ -11,8 +11,13 @@ State and its single owners:
   writer of that file, touched only from the loop;
 - the lookup log — a `JsonlLookupStore` on `settings.lookups_path`, its only
   writer, touched only from the loop;
-- the read-aloud log — a `JsonlReadAloudStore` on `settings.readaloud_path`,
+- the word books the parent imports — a `JsonlWordBookStore` on
+  `settings.wordbooks_path`, its only writer, touched only from the loop;
+- the marks of every 听写 round — a `JsonlMarkStore` on `settings.dictation_path`,
   its only writer, touched only from the loop;
+- the word book drafts between the check page and the book — a
+  `wordbooks.Drafts` on the hub, in memory and touched only from the loop, so
+  each ends with the run or after thirty minutes without a look;
 - the captures waiting for their photo — `Hub._captures`, a `CaptureQueue`,
   touched only from the loop;
 - idempotency keys for `POST /api/memos` — `Hub._memo_keys_this_run`, at the HTTP
@@ -44,22 +49,27 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from typing import TypeVar
 from urllib.parse import parse_qs, quote
 
-from pen_hub import capture, launcher, owner, pages, webtext
+from pen_hub import capture, dictation, launcher, owner, pages, wordbooks
 from pen_hub.camera import FRAME_BYTES
 from pen_hub.config import Settings
 from pen_hub.contracts import wand
+from pen_hub.dictation import JsonlMarkStore, Mark
 from pen_hub.discovery import DiscoveryResponder
 from pen_hub.exports import (
     LOOKUP_COLUMNS,
+    MARK_COLUMNS,
     MEMO_COLUMNS,
     WORD_COLUMNS,
+    WORDBOOK_COLUMNS,
     Column,
     csv_file,
     xlsx_file,
@@ -67,7 +77,6 @@ from pen_hub.exports import (
 from pen_hub.http import Gate, HttpServer, Request, Response, Router, bearer_matches
 from pen_hub.memos import JsonlMemoStore
 from pen_hub.ports import Agent, ChatTurn, Memo, PhotoToText, SpeechToText
-from pen_hub.readaloud import JsonlReadAloudStore, ReadAloud
 from pen_hub.records import (
     JsonlLookupStore,
     Lookup,
@@ -82,6 +91,7 @@ from pen_hub.turns import (
     run_memo_turn,
     run_voice_turn,
 )
+from pen_hub.wordbooks import JsonlWordBookStore
 
 log = logging.getLogger(__name__)
 
@@ -103,7 +113,7 @@ KEY_BINDINGS = {"vol_up": "ptt_code_input", "vol_down": "ptt_agent_chat", "power
 MAX_LINE_BYTES = 32 * 1024 * 1024
 
 TurnHandler = Callable[["PenSession", bytes], Awaitable[None]]
-_Row = TypeVar("_Row", Lookup, Word, Memo)
+_Row = TypeVar("_Row", Lookup, Word, Memo, Mark, wordbooks.WordBook)
 
 
 class PenSession:
@@ -145,7 +155,11 @@ class Hub:
         self._memos = JsonlMemoStore(settings.memos_path)
         self._memo_keys_this_run: dict[str, asyncio.Task[Memo]] = {}
         self._lookups = JsonlLookupStore(settings.lookups_path)
-        self._readalouds = JsonlReadAloudStore(settings.readaloud_path)
+        self._wordbooks = JsonlWordBookStore(settings.wordbooks_path)
+        # A mark of a word book is taken only while the hub has that book, so
+        # the mark store reads the word book store.
+        self._marks = JsonlMarkStore(settings.dictation_path, books=self._wordbooks)
+        self._drafts = wordbooks.Drafts()
         self._captures = capture.CaptureQueue()
         # The conversation of the unified pen pages' /api/pen/ask, as /api/pen/ask left it.
         self._unified_history: list[ChatTurn] = []
@@ -177,10 +191,13 @@ class Hub:
         self._router.add("GET", "/words", self._page_words)
         self._router.add("GET", "/history", self._page_history)
         self._router.add("GET", "/memos", self._page_memos)
-        self._router.add("GET", "/readaloud", self._page_readaloud)
-        self._router.add("POST", "/readaloud/text", self._page_speak_text)
-        self._router.add("POST", "/readaloud/link", self._page_preview)
-        self._router.add("POST", "/readaloud/again", self._page_speak_again)
+        self._router.add("GET", "/wordbooks", self._page_wordbooks)
+        self._router.add("GET", "/dictation", self._page_dictation)
+        self._router.add("POST", "/wordbooks/preview", self._page_wordbooks_preview)
+        self._router.add("POST", "/wordbooks/more", self._page_wordbooks_more)
+        self._router.add("POST", "/wordbooks/back", self._page_wordbooks_back)
+        self._router.add("POST", "/wordbooks/save", self._page_wordbooks_save)
+        self._router.add("POST", "/wordbooks/delete", self._page_wordbooks_delete)
         self._router.add("GET", "/status", self._page_status)
         self._router.add("GET", "/healthz", self._api_healthz)
         self._router.add("GET", "/api/status", self._api_status)
@@ -188,7 +205,6 @@ class Hub:
         self._router.add("GET", "/api/memos/export.csv", self._api_memos_csv)
         self._router.add("GET", "/api/memos/export.xlsx", self._api_memos_xlsx)
         self._router.add("POST", "/api/memos", self._api_memos_post)
-        self._router.add("POST", "/api/speak", self._api_speak)
         self._router.add("POST", "/api/lookups", self._api_lookups_post)
         self._router.add("POST", "/api/pen/lookups", self._api_pen_lookups_post)
         self._router.add("GET", "/api/pen/capture/wait", self._api_capture_wait)
@@ -200,13 +216,20 @@ class Hub:
         self._router.add("POST", "/api/pen/voice-ask", self._api_voice_ask)
         self._router.add("POST", "/api/pen/translate", self._api_translate)
         self._router.add("POST", "/api/pen/voice-translate", self._api_voice_translate)
+        self._router.add("GET", "/api/pen/wordbooks", self._api_pen_wordbooks)
+        self._router.add("GET", "/api/pen/wordbooks/*", self._api_pen_wordbook)
+        self._router.add("POST", "/api/pen/dictation/results", self._api_pen_dictation_results)
         self._router.add("GET", "/api/words", self._api_words)
         self._router.add("GET", "/api/history", self._api_history)
+        self._router.add("GET", "/api/wordbooks/export.csv", self._api_wordbooks_csv)
+        self._router.add("GET", "/api/wordbooks/export.xlsx", self._api_wordbooks_xlsx)
+        self._router.add("GET", "/api/dictation", self._api_dictation)
+        self._router.add("GET", "/api/dictation/export.csv", self._api_dictation_csv)
+        self._router.add("GET", "/api/dictation/export.xlsx", self._api_dictation_xlsx)
         self._router.add("GET", "/api/words/export.csv", self._api_words_csv)
         self._router.add("GET", "/api/words/export.xlsx", self._api_words_xlsx)
         self._router.add("GET", "/api/history/export.csv", self._api_history_csv)
         self._router.add("GET", "/api/history/export.xlsx", self._api_history_xlsx)
-        self._router.add("GET", "/api/readaloud", self._api_readaloud)
         self._http = HttpServer(self._router)
         self._tcp_server: asyncio.AbstractServer | None = None
         self._discovery_transport: asyncio.DatagramTransport | None = None
@@ -239,7 +262,8 @@ class Hub:
         )
         await hub._memos.load()
         await hub._lookups.load()
-        await hub._readalouds.load()
+        await hub._wordbooks.load()
+        await hub._marks.load()
         await hub._http.start(settings.bind_host, settings.http_port)
         log.info(
             "hub up: tcp=%d discovery=%d http=%s", hub.tcp_port, hub.discovery_port, hub.http_url
@@ -360,7 +384,7 @@ class Hub:
             look = await self._captures.open()
             session.turn_task = asyncio.create_task(self._capture_turn(session, look))
             return
-        stores = {"readalouds": self._readalouds, "lookups": self._lookups}
+        stores = {"lookups": self._lookups}
         if isinstance(intent, launcher.ReadEntry):
             text = await launcher.entry_text(intent, **stores)
             if text is None:
@@ -480,38 +504,6 @@ class Hub:
         _, offset = _window(request.query)
         return pages.memos(await self._memos.matching(), offset=offset)
 
-    async def _page_readaloud(self, request: Request) -> Response:
-        pen = self._latest_pen()
-        return pages.read_aloud(
-            connected=pen is not None,
-            battery=pen.battery if pen else None,
-            pushed=await self._readalouds.recent(),
-            outcome=request.query.get("result", ""),
-        )
-
-    async def _page_speak_text(self, request: Request) -> Response:
-        text = _form(request.body).get("text", "").strip()
-        if not text:
-            return Response.redirect("/readaloud?result=empty")
-        return _after_reading(await self._pushed(text))
-
-    async def _page_preview(self, request: Request) -> Response:
-        url = _form(request.body).get("url", "").strip()
-        try:
-            text = await webtext.fetch(url)
-        except webtext.Unreadable:
-            return Response.redirect("/readaloud?result=bad-link")
-        return pages.preview(
-            url=url, text=text[: webtext.MAX_CHARS], cut=len(text) > webtext.MAX_CHARS
-        )
-
-    async def _page_speak_again(self, request: Request) -> Response:
-        wanted = _form(request.body).get("id", "")
-        kept = [item for item in await self._readalouds.recent() if item.id == wanted]
-        if not kept:
-            return Response.redirect("/readaloud?result=gone")
-        return _after_reading(await self._speak_on_pen(kept[0].text))
-
     async def _page_status(self, request: Request) -> Response:
         agent = self._agent
         pen = self._latest_pen()
@@ -522,6 +514,170 @@ class Hub:
             gateway=await _answered(self.settings.gateway_test_url),
         )
 
+    async def _page_wordbooks(self, request: Request) -> Response:
+        return pages.wordbooks(
+            await self._wordbooks.list(), outcome=request.query.get("result", "")
+        )
+
+    async def _page_wordbooks_preview(self, request: Request) -> Response:
+        """The box a parent pasted: parsed into a draft of the session's, with
+        the first meanings the brain gives. A box that cannot start a draft comes
+        back in the form, with the reason and what was typed."""
+        form = _kept_form(request.body)
+        name, text = form.get("name", "").strip(), form.get("text", "")
+        if len(text.encode("utf-8")) > wordbooks.MAX_BODY_BYTES:
+            # Not shown again: what came is more than the box holds.
+            return await self._wordbooks_again(
+                name, f"词表太长了，最多 {wordbooks.MAX_BODY_BYTES // 1024} KB。"
+            )
+        parsed = wordbooks.parse_lines(text)
+        if problem := wordbooks.check(name, parsed.entries):
+            return await self._wordbooks_again(name, problem, text=text, parsed=parsed)
+        # From here the box stays on the hub: only the draft's id and the
+        # meanings go through the browser.
+        draft = self._drafts.open(
+            _cookie(request, owner.COOKIE), name, parsed, now=time.monotonic()
+        )
+        return self._check_page(draft, await self._top_up(draft))
+
+    async def _page_wordbooks_more(self, request: Request) -> Response:
+        """再补 50 个释义: the meanings on the page go into the draft, then the
+        brain is asked for the next fifty."""
+        form = _kept_form(request.body)
+        draft = self._draft_of(request, form)
+        if draft is None:
+            return self._no_draft(request, form)
+        _take_meanings(draft, form)
+        return self._check_page(draft, await self._top_up(draft))
+
+    async def _page_wordbooks_back(self, request: Request) -> Response:
+        """返回修改: the meanings on the page go into the draft, and the box comes
+        back with its text rebuilt from it."""
+        form = _kept_form(request.body)
+        draft = self._draft_of(request, form)
+        if draft is None:
+            return self._no_draft(request, form)
+        _take_meanings(draft, form)
+        notice = "核对页上的释义已经带回输入框。"
+        if draft.problems:
+            notice += "原来没有收进来的行没有带回来，要的话请自己补上。"
+        return pages.wordbooks(
+            await self._wordbooks.list(),
+            name=draft.name,
+            text=wordbooks.box_text(draft.entries),
+            notice=notice,
+            omitted=pages.left_out(draft.problems, draft.duplicates),
+        )
+
+    async def _page_wordbooks_save(self, request: Request) -> Response:
+        """保存: the meanings on the page go into the draft, the draft is checked
+        again, and the book is written. The draft is consumed as it is written,
+        so a second POST of it lands on the list and makes no second book."""
+        form = _kept_form(request.body)
+        draft = self._draft_of(request, form)
+        if draft is None:
+            return self._no_draft(request, form)
+        _take_meanings(draft, form)
+        if problem := wordbooks.check(draft.name, draft.entries):
+            return self._check_page(draft, None, error=problem)
+        book = wordbooks.WordBook(
+            id=wordbooks.new_book_id(),
+            name=draft.name,
+            updated=datetime.now(UTC),
+            entries=tuple(draft.entries),
+        )
+        await self._wordbooks.put(book)
+        self._drafts.forget(draft.id, now=time.monotonic())
+        return Response.redirect("/wordbooks?result=saved")
+
+    async def _page_wordbooks_delete(self, request: Request) -> Response:
+        """删除, in two taps: the first asks, and the page it draws carries the
+        second, with `confirm`."""
+        form = _kept_form(request.body)
+        book = await self._wordbooks.get(form.get("id", "").strip())
+        if book is None:
+            return Response.redirect("/wordbooks?result=no-book")
+        if form.get("confirm", "") != "yes":
+            return pages.wordbook_delete(book)
+        await self._wordbooks.delete(book.id)
+        return Response.redirect("/wordbooks?result=deleted")
+
+    async def _page_dictation(self, request: Request) -> Response:
+        _, offset = _window(request.query)
+        marks = await self._marks.recent()
+        wanted = {mark.source[5:] for mark in marks if mark.source.startswith("book:")}
+        names = {book.id: book.name for book in await self._wordbooks.list() if book.id in wanted}
+        return pages.dictation(
+            sources=dictation.by_source(marks),
+            words=await self._marks.by_word(),
+            rounds=dictation.rounds_of(marks),
+            names=names,
+            offset=offset,
+        )
+
+    async def _wordbooks_again(
+        self,
+        name: str,
+        notice: str,
+        *,
+        text: str = "",
+        parsed: wordbooks.Parsed | None = None,
+    ) -> Response:
+        """The 词书 page with the form as the parent left it, and why the box
+        could not become a draft."""
+        omitted = pages.left_out(parsed.problems, parsed.duplicates) if parsed is not None else ""
+        return pages.wordbooks(
+            await self._wordbooks.list(), name=name, text=text, notice=notice, omitted=omitted
+        )
+
+    async def _top_up(self, draft: wordbooks.Draft) -> wordbooks.Topped:
+        return await wordbooks.top_up(draft, self._meanings_brain())
+
+    def _check_page(
+        self, draft: wordbooks.Draft, topped: wordbooks.Topped | None, *, error: str = ""
+    ) -> Response:
+        # 再补 is offered while the brain is configured and has words left to be asked.
+        more = self._fallback_set() and any(
+            not entry.hint for entry in draft.entries[draft.asked :]
+        )
+        return pages.wordbook_check(draft, topped, more=more, error=error)
+
+    def _draft_of(self, request: Request, form: Mapping[str, str]) -> wordbooks.Draft | None:
+        """The draft the check page named, for the session that posted it."""
+        return self._drafts.get(
+            _cookie(request, owner.COOKIE), form.get("id", "").strip(), now=time.monotonic()
+        )
+
+    def _no_draft(self, request: Request, form: Mapping[str, str]) -> Response:
+        """Where a POST about a draft the session no longer holds lands. One that
+        became a book says so, so a second tap on 保存 is not read as a save that
+        failed; any other is gone."""
+        saved = self._drafts.was_saved(
+            _cookie(request, owner.COOKIE), form.get("id", "").strip(), now=time.monotonic()
+        )
+        return Response.redirect(f"/wordbooks?result={'saved' if saved else 'gone'}")
+
+    def _fallback_set(self) -> bool:
+        return bool(
+            self.settings.fallback_base_url.strip() and self.settings.fallback_api_key.strip()
+        )
+
+    def _meanings_brain(self) -> Agent | None:
+        """GLM alone, for the meanings of a word book (design 4.2): the fallback's
+        address, key and model, with no tool, since no search key is given. None
+        when no fallback is configured, and then nobody is asked."""
+        from pen_hub.fallback import AnthropicAgent
+
+        if not self._fallback_set():
+            return None
+        return AnthropicAgent(
+            base_url=self.settings.fallback_base_url,
+            api_key=self.settings.fallback_api_key,
+            model=self.settings.fallback_model,
+            system_prompt=wordbooks.MEANINGS_PROMPT,
+            timeout_s=wordbooks.BATCH_S,
+        )
+
     async def _api_status(self, request: Request) -> Response:
         pen = self._latest_pen()
         return Response.json(
@@ -530,7 +686,7 @@ class Hub:
 
     async def _api_healthz(self, request: Request) -> Response:
         """200 whenever the hub answers: Hermes being down is a field, not a
-        failure, because memos and read-aloud keep working without it."""
+        failure, because the memos keep working without it."""
         agent = self._agent
         state = "ok" if agent is not None and await agent.healthy() else "down"
         return Response.json(200, {"hermes": state})
@@ -546,36 +702,6 @@ class Hub:
         key = request.headers.get("idempotency-key")
         memo = await (self._file_once(key, text) if key else self._memos.add(text, source="api"))
         return Response.json(201, _memo_json(memo))
-
-    async def _api_speak(self, request: Request) -> Response:
-        text = _usable_text(request.body)
-        if text is None:
-            return Response.json(422, {"error": 'the body needs a non-empty "text" string'})
-        chunks = await self._pushed(text)
-        if chunks is None:
-            return Response.json(409, {"error": "no pen is connected"})
-        return Response.json(202, {"chunks": chunks})
-
-    async def _speak_on_pen(self, text: str) -> int | None:
-        """Have the pen read `text`. Answers how many pieces it took, or None when no
-        pen is connected."""
-        pen = self._latest_pen()
-        if pen is None:
-            return None
-        # The pen is half-duplex with no barge-in, so a read-aloud joins the
-        # same one-voice-at-a-time rule a push-to-talk turn is admitted by.
-        if pen.turn_task is not None:
-            await pen.turn_task
-        return await self._speak_to(pen, text)
-
-    async def _pushed(self, text: str) -> int | None:
-        """Have the pen read `text`, and keep it once its last piece is sent, so a push
-        that failed on the way is not in the 朗读 page. Reading a kept text again
-        is not a push."""
-        chunks = await self._speak_on_pen(text)
-        if chunks is not None:
-            await self._readalouds.add(text)
-        return chunks
 
     async def _api_capture_wait(self, request: Request) -> Response:
         """The helper's long poll: held until a capture is waiting for its photo, or
@@ -761,9 +887,41 @@ class Hub:
         memo = await self._memos.add(text, source="pen", key=key or None)
         return Response.json(200, {"ok": True, "id": memo.id, "text": memo.text})
 
-    async def _api_readaloud(self, request: Request) -> Response:
-        pushed = await self._readalouds.recent()
-        return Response.json(200, {"readalouds": [_readaloud_json(item) for item in pushed]})
+    async def _api_pen_wordbooks(self, request: Request) -> Response:
+        """The pen's 听写 list: every book by id, name, when it last changed and
+        how many words it holds (design 4.1)."""
+        books = await self._wordbooks.list()
+        return Response.json(200, {"ok": True, "books": [_book_summary(book) for book in books]})
+
+    async def _api_pen_wordbook(self, request: Request) -> Response:
+        """One book, whole, for the pen to dictate. What follows the route must be
+        one book id: anything else, and a book the hub does not have, is 404,
+        which the pen reads as "not yet" rather than as an error."""
+        book = (
+            await self._wordbooks.get(request.rest) if wordbooks.is_book_id(request.rest) else None
+        )
+        if book is None:
+            return Response.json(404, {"error": "no such word book"})
+        return Response.json(200, {"ok": True, "book": _book_json(book)})
+
+    async def _api_pen_dictation_results(self, request: Request) -> Response:
+        """The marks of the rounds heard since the pen's last sync, in batches of
+        50. As /api/pen/lookups, one bad line never refuses the batch: the pen
+        moves its results cursor only over the lines named in `taken` and
+        `rejected`, and would post a refused batch again for good."""
+        try:
+            lines = dictation.marks_of(_json_body(request.body))
+        except ValueError as problem:
+            return Response.json(422, {"error": str(problem)})
+        batch = await self._marks.add_many(lines)
+        return Response.json(
+            200,
+            {
+                "ok": True,
+                "taken": batch.taken,
+                "rejected": [{"id": one.id, "error": one.error} for one in batch.rejected],
+            },
+        )
 
     async def _file_once(self, key: str, text: str) -> Memo:
         task = self._memo_keys_this_run.get(key)
@@ -802,6 +960,9 @@ class Hub:
 
     async def _api_history(self, request: Request) -> Response:
         return await self._listed(request, "history", self._lookups.history, _lookup_json)
+
+    async def _api_dictation(self, request: Request) -> Response:
+        return await self._listed(request, "dictation", self._marks.matching, _mark_json)
 
     async def _listed(
         self,
@@ -853,6 +1014,26 @@ class Hub:
     async def _api_history_xlsx(self, request: Request) -> Response:
         return await self._exported(
             request, self._lookups.history, LOOKUP_COLUMNS, xlsx_file, "history.xlsx"
+        )
+
+    async def _api_wordbooks_csv(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._wordbooks.list, WORDBOOK_COLUMNS, csv_file, "wordbooks.csv"
+        )
+
+    async def _api_wordbooks_xlsx(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._wordbooks.list, WORDBOOK_COLUMNS, xlsx_file, "wordbooks.xlsx"
+        )
+
+    async def _api_dictation_csv(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._marks.matching, MARK_COLUMNS, csv_file, "dictation.csv"
+        )
+
+    async def _api_dictation_xlsx(self, request: Request) -> Response:
+        return await self._exported(
+            request, self._marks.matching, MARK_COLUMNS, xlsx_file, "dictation.xlsx"
         )
 
     async def _exported(
@@ -963,14 +1144,9 @@ def _status_of(url: str) -> int:
         return failure.code
 
 
-def _after_reading(sent: int | None) -> Response:
-    """Back to the 推送朗读 page, which says how the reading went."""
-    return Response.redirect(f"/readaloud?result={'sent' if sent is not None else 'no-pen'}")
-
-
 def _let_in(then: str, token: str) -> Response:
     # SameSite=Strict keeps the cookie off a request another site's page makes
-    # with this browser, which is what stops one from pushing a read-aloud.
+    # with this browser.
     return Response(
         303,
         headers=(
@@ -1010,6 +1186,36 @@ def _form(body: bytes) -> dict[str, str]:
     return {name: values[0] for name, values in fields.items()}
 
 
+def _kept_form(body: bytes) -> dict[str, str]:
+    """The fields of a form the word book pages posted, blanks kept. `_form`
+    drops a blank; on the check page a blank is a meaning cleared on purpose."""
+    fields = parse_qs(body.decode("utf-8", errors="replace"), keep_blank_values=True)
+    return {name: values[0] for name, values in fields.items()}
+
+
+# The check page's inputs: `m_<n>` is the meaning of the nth word. Seven digits
+# is more than any row, and keeps a longer string of them from being read.
+_MEANING = re.compile(r"m_(\d{1,7})")
+
+
+def _take_meanings(draft: wordbooks.Draft, form: Mapping[str, str]) -> None:
+    """Put the meanings the check page posted into the draft, a row at a time. A
+    row posted empty is a meaning cleared on purpose and stays empty; a row the
+    page did not post is left as it is."""
+    for name, value in form.items():
+        found = _MEANING.fullmatch(name)
+        if found is None:
+            continue
+        number = int(found.group(1))
+        if 1 <= number <= len(draft.entries):
+            hint = wordbooks.tidy(value, wordbooks.MAX_HINT_CHARS)
+            if draft.entries[number - 1].hint and not hint:
+                draft.cleared.add(number - 1)
+            draft.entries[number - 1] = wordbooks.Entry(
+                text=draft.entries[number - 1].text, hint=hint
+            )
+
+
 def _window(query: Mapping[str, str]) -> tuple[str, int]:
     """A page's search and offset. A window that makes no sense is the first page."""
     try:
@@ -1039,14 +1245,6 @@ def _lookup_json(lookup: Lookup) -> dict[str, object]:
     }
 
 
-def _readaloud_json(item: ReadAloud) -> dict[str, str]:
-    return {
-        "id": item.id,
-        "text": item.text,
-        "created_at": item.created_at.isoformat(),
-    }
-
-
 def _word_json(word: Word) -> dict[str, object]:
     return {
         "id": word.id,
@@ -1055,6 +1253,43 @@ def _word_json(word: Word) -> dict[str, object]:
         "first_seen": word.first_seen.isoformat(),
         "last_seen": word.last_seen.isoformat(),
         "times": word.times,
+    }
+
+
+def _book_json(book: wordbooks.WordBook) -> dict[str, object]:
+    """A word book as the pen takes it (design 3)."""
+    return {
+        "id": book.id,
+        "name": book.name,
+        "updated": book.updated.isoformat(),
+        "entries": [{"text": entry.text, "hint": entry.hint} for entry in book.entries],
+    }
+
+
+def _book_summary(book: wordbooks.WordBook) -> dict[str, object]:
+    """A word book as the pen's list names it: its words are one request away."""
+    return {
+        "id": book.id,
+        "name": book.name,
+        "updated": book.updated.isoformat(),
+        "count": len(book.entries),
+    }
+
+
+def _mark_json(mark: Mark) -> dict[str, object]:
+    """A mark as its line reads (design 2.5)."""
+    return {
+        "id": mark.id,
+        "at": mark.at.isoformat(),
+        "source": mark.source,
+        "scope": mark.scope,
+        "mode": mark.mode,
+        "gap": mark.gap,
+        "round": mark.round,
+        "of": mark.of,
+        "hint": mark.hint,
+        "text": mark.text,
+        "ok": mark.ok,
     }
 
 

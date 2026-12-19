@@ -27,7 +27,14 @@ mkdir -p "$HERE/data"
 while IFS='|' read -r local path mode; do
   case "$local" in \#*|"") continue ;; esac
   n="$(echo "$local" | tr -d ' ')"
-  case "$n" in memo_once.sh | ShareQr.js | ShareQrPanel.qml) continue ;; esac
+  case "$n" in \
+    memo_once.sh | ShareQr.js | ShareQrPanel.qml | \
+      dict_once.sh | DictationPage.qml | DictationRunPage.qml | DictButton.qml | Dictation.js | \
+      pengame | games/* | games_once.sh | sums_once.sh | recite_once.sh | KeyMenu.qml | GameKit.js | VoiceKit.js | \
+      CopycatPage.qml | LanesPage.qml | DancingLinePage.qml | MentalSumsPage.qml | WordCardsPage.qml | \
+      PoemChainPage.qml | IdiomChainPage.qml)
+    continue ;;
+  esac
   mine=0
   case " $SHARED " in *" $n "*) mine=1 ;; esac
   if [ "$mine" = 0 ] && grep -q "^$n |" "$HERE/../recorder-1/manifest"; then continue; fi

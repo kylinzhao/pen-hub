@@ -5,6 +5,24 @@ Every entry below carries its time on the dev Mac's clock (CST), what was measur
 that reproduces it. An entry exists only after the check ran. Evidence files are in `docs/evidence/`, named
 with the time they were taken.
 
+## 朗读 removed, 2026-12-17
+
+The owner's word, after what 朗读 was had been explained (the page of the texts pushed from the backend's 推送朗读 page): “这个功能没什么用，删掉”.
+
+**What was found before the removal (11:20, read on the pen and in the code).** In the one system a push could not reach the pen: the hub speaks to a pen only through the TCP session `vibewandd` holds (`app.py`, `_serve_pen`), the wrapper starts `vibewandd` in wand mode only (`pen-scripts/dicpen`), and a push that does not reach the pen is not kept. No `vibewandd` was on the pen (`ps -ef`), so the page could never have got a new text. The pen had no Wi-Fi at the time (`ip -4 addr show wlan0`: no address; `ping 192.168.50.203`: Network is unreachable), and `readaloud_once.sh list` on the pen answered `{"ok":false,"items":[],"error":"offline"}`, which the page shows as 没有连上家里服务器.
+
+**Removed** (branch `poteto/drop-readaloud`, from the trunk at b39bc1c). On the pen's side: the card 朗读 (说与听 is three tall cards now: AI 聊天, 语音速记 and 录音, with their sigils and names drawn tall), `ReadaloudPage.qml`, `readaloud_once.sh` and the dispatcher's two verbs. In the hub: `readaloud.py`, `webtext.py`, `POST /api/speak`, `GET /api/readaloud`, the backend page `/readaloud` with its three forms, and `readaloud_path`. In the wand-mode launcher and its home (not shown since the castle, still checked): the list `launcher:read`, the tile `read` and the sigil `read`. Their checks went with them: `tests/e2e/test_pushed_read_aloud.py`, `test_backend_read_aloud.py`, `test_read_aloud.py`, `tests/test_speak_api.py` and `tests/test_webtext.py`. `deploy/203/checks.py` no longer expects the page, the API or `readaloud.jsonl`. R7 is out of the brief.
+
+**On the pen** (batch `drop-readaloud-1`, narrow on purpose: the music library's session had put `music-2` on the pen at 11:37 with a dispatcher of its own, which this batch leaves alone).
+
+- About 11:52, `tools/pen_batch.sh check drop-readaloud-1` passed: the home on flash was the trunk's of 2026-12-16 (60faf7de…) and no RAM mount covered `/userdata/vibewand`. A wrong hash in the guard had refused the same check a minute before, as a guard should.
+- 11:53:10, `tools/pen_batch.sh apply drop-readaloud-1`: ten files written and verified (CastleHome.qml bf6d4529… and nine pictures). post.sh took `ReadaloudPage.qml`, `readaloud_once.sh`, `sig-read.png`, `glow-read.png` and `label-read.png` off the pen into `/userdata/vibewand/pen-hub-bak/drop-readaloud-1/`; the fifteen backups are on the Mac too, under `sogou-wand/pen-backups/drop-readaloud-1/`.
+- About 11:55, `tools/pen_restart.sh`: restarted through the wrapper in 8 s, one app, the hook `{"ok":true}`, `pen-hub preload` to `CastleRoot.qml`, 0 QML problems in the new log, `bl_power=1 dpms=On enabled=enabled VOP ACTIVE`. The tool had looked for the wrapper under sg_launch's pid of 2026-12-15 and found nothing after the reboot; it now finds sg_launch by name.
+- The page as the pen's own Qt draws it from the same bytes: `docs/evidence/2026-12-17T1157-pen-home-p2.png` (also the 说与听 panel of the README's `home-pages.png`).
+- Rollback, one command: `tools/pen_batch.sh rollback drop-readaloud-1` (the ten files back, and the five from the backup).
+
+**Not done here.** Nobody has tapped the new page by hand. 203 still runs release 60906e5796b9, whose backend keeps the 推送朗读 page until the next release. The dispatcher on the pen is music-2's and still names the two readaloud verbs: nothing calls them, and the trunk's dispatcher, without them, goes with the next whole batch or with the music library's branch once it is on this trunk. The batch folders keys-1, translate-1, voices-1 and recorder-2 keep the snapshots they were.
+
 ## R6 offline memo update, 2026-12-16
 
 - `TRANSPORT=usb tools/pen_batch.sh check memos-1` passed on the TR205. With an empty hub configuration, the staged helper saved a synthesized 16 kHz WAV as an MP3. The staged share server listed the memo and its downloaded bytes matched the file on the pen.
@@ -25,7 +43,7 @@ with the time they were taken.
 | R4 | Conversation translation | PARTIAL (pen->203->Hermes TLS wire verified) | Real-pen probe via `/etc/hosts` + trusted root CA -> `https://api.zhiyin.sogou.com/apis/mt/v1/translate_text` -> 203 -> Hermes succeeded for zh->en (4 s), zh->ja (3 s), zh->fr (4 s) after fixing session isolation (`60906e5`); TTS MP3 for zh/en/ja/fr all HTTP 200 in 1–6 s; faster-whisper heard French on 203 in 1.9 s (warm 1.3 s). Needs hands on the pen: 5 zh, 5 en, 1 ja, 1 fr spoken translations. |
 | R5 | Word book, history and the backend | PARTIAL (sync, login, search, exports verified) | `sync_lookups.sh` on the pen pushed 10 real SQLite rows (`1..10`) to `192.168.50.203:8790/api/pen/lookups` (07:58:12). Owner passphrase set on 203; real login (`POST /login`), `/words`, `/history`, search (`?q=ove`, `?q=ev`), and CSV/XLSX exports (`/api/{words,history}/export.{csv,xlsx}`) all verified HTTP 200 on 203 (08:03–08:10). Needs hands on the pen: scan 10 fresh words and confirm they appear and export. |
 | R6 | Voice memos and the backend | NOT VERIFIED (backend ready) | `/memos` page and `/api/memos/export.{csv,xlsx}` return HTTP 200 on 203 (08:03). The pen holds the button, records, and would send the WAV to `POST /api/pen/voice-memo`; away from home it says 速记要连上家里服务器才能保存 and answers `offline`. Needs hands on the pen at home: speak 3 memos and check them in the backend. |
-| R7 | Pushed read-aloud | NOT VERIFIED (backend ready) | `/readaloud` page returns HTTP 200 on 203 (08:02). Needs hands on the pen: push a 200-char text from the backend, confirm the pen reads every character and shows it in 朗读, on video. |
+| R7 | Pushed read-aloud | REMOVED (2026-12-17) | The owner dropped 朗读 (“这个功能没什么用，删掉”); the entry at the top says what went. Before that: `/readaloud` page returns HTTP 200 on 203 (08:02). Needs hands on the pen: push a 200-char text from the backend, confirm the pen reads every character and shows it in 朗读, on video. |
 | R8 | Online on the home server | PARTIAL (server + pen wiring verified) | Both services run under launchd on 203 (`release 60906e5796b9`, restart test passed); pen `config.json`, `/etc/hosts`, CA trust, `vibewandd` (`192.168.50.203:8766`), `capture_helper.sh`, and `sync_lookups.sh` all point at 203 with nothing running on the dev Mac (`hub` stopped at 01:39). Since about 10:55 the pen is away from home with no Wi-Fi: none of the hub-backed functions work there, and it connects again by itself on the home network. Needs post-restart spot-check of R1–R7 by hand. |
 | R9 | The brain is down | NOT VERIFIED (e2e verified) | 28 s turn budget in hub and failure sentences in gateway proven in automated tests. Needs live test: stop Hermes on 203, ask once on the pen, confirm graceful failure and recovery after Hermes returns. |
 | R10 | Read a line through the camera | PARTIAL (every link measured on its own; the whole path with printed text not yet) | On the pen: `CapturePage.qml` asks `127.0.0.1:18791`, the helper takes four NV12 frames with the lamp on in about 3.5 s and speaks what it read (since 12-15 in the plan's voice when the pen has a network). Away from home the camera's JPEG goes to GLM-4.6V (5 s on a blank desk, 12-14 20:52); at home to `POST /api/pen/read-photo`, which answered the pen's own fixture in 0.88 s on the development Mac. Still needed, at home: that route on 203, printed Chinese and English under the pen, the time from tap to speech, and how much of a line one frame holds (N8). |
@@ -994,6 +1012,118 @@ with a quiet sine at 10, 30 and 60 percent the speaker device ran each time, and
 of the page, and an ear on the ten voices: which one the owner keeps. 温柔女声 is the one in use, the
 owner's own state of the first round, put back after the checks.
 
+## 我的音乐, steps 1 and 2, on the pen's flash (2026-12-17 11:37): the helper and the road in; the pen's pages are still to come
+
+Batch `music-2` (seven files) applied at 11:37:43 from `poteto/music-library` (`25c36c0` plus the batch):
+`sharehttpd` (24,872 bytes), `share-index.html`, `pen_cmd.sh`, `recorder_once.sh` replaced, and
+`lib_once.sh`, `lib_play.sh`, `lib_stop.sh` new. The four replaced files were, before the write, the
+same bytes on the pen, in the branch's base and on the trunk (read at 11:35: `dc50d519…`,
+`4988eb50…`, `28479287…`, `494cddfe…`), so nothing of another session's was overwritten. Backups of
+the four are in `/userdata/vibewand/pen-hub-bak/music-2/` and `pen-backups/music-2/`; rollback is
+`tools/pen_batch.sh rollback music-2`. The stock app was not restarted (pid 900 before and after):
+the hook runs `pen_cmd.sh` afresh for every request and the share server is started anew by every
+传到手机. Before the batch the pen was looked at: the hotspot session had had `hostapd` up and a
+`sharehttpd` on `10.201.126.1` until 11:31, and its stage `/tmp/pen-batch/hotspot-1` was gone by
+11:33, with the pen back on `192.168.118.137`; no other adb client was on the Mac.
+
+- 11:36, the pre-flight, in the pen's RAM with the pen's own tools (`pen_batch.sh check music-2`):
+  the syntax of the five scripts under ash; `sharehttpd` an aarch64 ELF; the page carrying the
+  music tab; the dispatcher's `lib-*` line; the helper filing two songs made by the pen's `sox` and
+  `lame` (`{"ok":true,"id":"m20261217T113626",…}`), listing them (`"count":2`), playing one
+  (`"phase":"playing","pos":56,"total":231`), silenced by `killall aplay` (`"phase":"stopped","pos":100`),
+  going on from 100, nothing of the chain left after `lib-stop`, and a delete.
+- 11:39, through the real hook (the flash's `pen_cmd.sh`): `POST /lib-list` →
+  `{"ok":true,"count":0,"free":499245,"total_bytes":0,"mode":"list","tracks":[]}` (the evening before
+  it said `unknown_verb`); `POST /lib-add` with `verify01` →
+  `{"ok":true,"id":"m20261217T113914","title":"verify01","artist":"","dur":3}`, the file at
+  `/userdata/vibewand/music/m20261217T113914.mp3`.
+- 11:39, the real server from the flash, started as `rec-share-on` starts it (`MUSIC_DIR` set), bound
+  to the pen's Wi-Fi address `192.168.118.137:18798`, asked from the pen: `api/ping` 200; the page
+  with the music tab; `music/api/list` and `music/api/state` answered through the hook;
+  `music/api/file/<id>` 200 with 49,136 bytes; **`POST music/api/upload` with a 3 s MP3 →
+  `{"ok":true,"id":"m20261217T113917","title":"wg1ghcb6","artist":"","dur":3}` and the list at two**;
+  the recorder's `api/list` as before (its own two recordings).
+- 11:41, the two test songs deleted through the hook (`lib-delete`), the library empty, the hook's
+  working directory without a `lib-*.in` or `player*` file of this feature's.
+
+**Not done by a person:** the page from a phone over the air (this Mac was on another network than
+the pen: `curl` on the pen stood for the phone), a song heard on the speaker (the volume), and the
+pen's own pages (step 3: `LibraryPage.qml`, `TrackListPage.qml`, the home's card).
+
+## 我的音乐's pages on the pen's flash (2026-12-17 22:07): the card, the player and 歌单
+
+Batch `music-3` (eight files) applied at 22:07:27 from `poteto/music-library` (`551b4cf`, the trunk
+merged in at `e3517d1`): `CastleHome.qml` and `PenKit.js` replaced, `LibraryPage.qml` and
+`TrackListPage.qml` new, and four pictures under `/userdata/vibewand/assets/home/` (`sig-library`,
+`glow-library`, `label-library` new; `sig-history` redrawn). The three replaced files were, before
+the write, the same bytes on the pen and on the trunk (`c7aaee26…`, `79cbc7dd…`, `3be882cf…`,
+read at 22:05), so nothing of another session's was overwritten. Backups of the three are in
+`/userdata/vibewand/pen-hub-bak/music-3/` and `pen-backups/music-3/`; rollback is
+`tools/pen_batch.sh rollback music-3`, then `tools/pen_restart.sh`.
+
+**The card.** 说与听 is four wide cards again: 对话翻译, 语音速记, 识图朗读, 我的音乐, the music
+last. This is the owner's “音乐播放放到第二页最后一个” (2026-12-16) on the home as it stood
+after 听写 came and 朗读 left, and it meets “其他页面都是 4 个卡片” (2026-12-17). The earlier
+reading of that word (the music third and 录音 moved to 记录与设置) no longer applied: 录音 is on
+常用 and 记录与设置 holds four.
+
+- 21:58, the pen's own Qt 5.9.4 drew the 说与听 page, the player and the list from RAM
+  (`tools/ui_preview/render_pen.sh`, which now takes a page's name): the card with the lyre in
+  amber, the player with its marks drawn (no glyph of the font), the list reading the real hook
+  and saying 笔里还没有歌. The pictures are in `docs/evidence/` as `2026-12-17T2158-pen-*.png`.
+- 22:06, the pre-flight in the pen's RAM (`pen_batch.sh check music-3`): every page of the stock
+  stack, the two under it with a way back, the home naming the card and opening the player, the
+  player opening the list and reading the state, `PenKit` with its `onerror`, four PNGs under the
+  limit.
+- 22:07, applied: eight sha256 read back as sent; the `.qmlc` caches cleared.
+- 22:07, `tools/pen_restart.sh`: restarted through the wrapper in 8 s, the hook `{"ok":true}`, the
+  home loaded from `CastleRoot.qml`, **0 QML problems**, the panel on (`bl_power=0`, `dpms On`,
+  `vop=ACTIVE`).
+- 22:09, through the live hook after the restart: `lib-add` files a song into the library on
+  `/mnt/sdcard` (`{"ok":true,"id":"m20261217T220922",…}`), `lib-list` shows it,
+  `GET /state/player-state` answers, `lib-delete` removes it. The app ran on (pid 4629, state S).
+
+**Not done by a person:** a tap on the card (the pages inside the app are known by the hook's
+answers and the pen's own draws from RAM, not by a frame of them in the app: there is no
+screenshot on the pen), a song heard on the speaker (the volume), a upload from a phone.
+
+**A finding, not this feature's:** `lame --tt "小星星"` on the pen writes a `TIT2` frame of three
+bytes, the encoding byte and a BOM and no text, so a song made that way is filed under its file's
+name. The helper reads that empty title and falls back, as it should. An MP3 from a phone carries
+its own tag and is not touched by this.
+
+## 传歌 fixed on the pen's flash (2026-12-18 11:32): the share verb's name, and a refusal said
+
+The owner tapped 传歌 on 2026-12-18 before 11:04 and nothing happened. Read on the pen at
+11:04: the hook's working directory held `lib-list.in`, `lib-mode.in` and `lib-step.in` from the
+owner's taps (11:01 to 11:02) and no `lib-share-on.in`; the verb asked by hand of the
+dispatcher, the helper and the recorder in turn answered `unknown_verb`, `unknown_verb`,
+`{"ok":true,"share":{"on":true,…}}`. The helper did `exec "$RECORDER" "${verb#lib-}"`, which
+passes `share-on`: the prefix must change to `rec-`. And the page, on the refusal, set a
+property nothing showed. No test had called the verb (`RECORDER` was `/usr/bin/true` in the
+fixture).
+
+- 11:20, `tests/test_library.py::test_the_share_verbs_reach_the_recorder_as_its_own`, with a
+  recorder that writes the verb it heard: `['share-on'] != ['rec-share-on']` before the fix,
+  green after.
+- 11:25, from RAM on the pen with the pen's recorder and server: `lib-share-on` →
+  `{"ok":true,"url":"http://192.168.118.137/24138944/"}`, the page 200, the music tab's list
+  through the hook, `lib-share-off` → no server. Two false `no_server` before that clean run:
+  a server started by hand during the diagnosis held port 80, and the recorder's
+  `pidof sharehttpd` needs a moment after a kill.
+- 11:31, the pre-flight (`pen_batch.sh check music-4`), the same from the batch's own copy:
+  the address back, the page 200, stopped.
+- 11:32:17, batch `music-4` (two files) applied; `tools/pen_restart.sh`: 6 s, the hook
+  `{"ok":true}`, 0 QML problems.
+- 11:33:57, **through the live hook, as the page's tap reaches it**: `POST /lib-share-on` →
+  `{"ok":true,"share":{"on":true,"url":"http://192.168.118.137/46071499/"}}`, one `sharehttpd`,
+  the page 200, `music/api/list` through the hook; `POST /lib-share-off` →
+  `{"ok":true,"share":{"on":false}}`, no server. The two files on the flash are the trunk's
+  (`605fcaf2…`, `74f4891b…`, `c609d81`); backups in `pen-hub-bak/music-4/` and
+  `pen-backups/music-4/`; rollback `tools/pen_batch.sh rollback music-4` then `pen_restart.sh`.
+
+**Not done by a person:** the tap itself after the fix, and what the QR panel shows.
+
 ## What is on the pen now (2026-12-14 08:15)
 
 4. **`launcher-2` (12:28:58), the V2 城堡夜景 home screen, over the USB cable alone.** The owner confirmed it at 12:2x
@@ -1196,3 +1326,512 @@ if any of it fails. `stage`, `backup`, `verify` and the refusals ran on 203 (`20
 - 问百科 and AI 聊天 share `pen-hub:main` and never start over (answer 4: the owner's word before it changes).
 - The gateway's 对话翻译 answered a reply once in sixteen, stateless as it is.
 - No frame of printed text from the real pen is in the repository.
+
+## 听写's card on the home, the home laid out again (2026-12-17 11:05 to 11:40): drawn by the pen's own Qt from RAM; nothing on flash
+
+**The owner's words.** About 11:00, to the question of 听写's entry (A, a row in the factory's 生词本 page, or
+B, a card on the home): “B”. Three layouts of a fifth page were drawn for a pick (`docs/design/home-dictation/`,
+by Qt 6 on the Mac). 11:23, instead of a pick: “我觉得可以是首页 3 个，查词典、AI 聊天、录音。其他页面都是
+4 个卡片，归归类排就可以了”.
+
+**What stands** (branch `poteto/dictation`): the home keeps four pages. 常用 holds three tall cards, 查词典,
+AI 聊天 and 录音 (96×124 at x 10, 112, 214); each other page four wide cards (148×58): 说与听 (对话翻译,
+语音速记, 识图朗读, 朗读), 记录与设置 (生词本, 听写, 历史记录, 设置) and 音乐 (the four plays, as they were).
+听写's card is at x 160, y 24 of 记录与设置, beside 生词本; a tap opens `DictationPage.qml`. **The grouping of
+the twelve is mine**, for the owner left it to me; the four pages are pinned in `tests/test_unified.py`
+(`test_the_home_opens_with_the_three_the_owner_named_and_groups_the_rest`), with the fifteen hit boxes, and
+the taps and drags of all four pages under Node. `scripts/build_home_art.py`: `--check` said “up to date”
+before the change (the committed pictures redraw byte for byte on the Mac); after it there are 62 pictures:
+three new for 听写 (a pencil over three ruled lines, the light `#8fe6ff`, the name in sixteen pixels), and the
+seven cards that changed between tall and wide redrawn in their new sizes, `title-0` as 常用. Batch `home-1`
+refilled by its `make.sh`: 66 files; its `check.sh` now refuses a pen without the four files of 听写's pages.
+
+**Drawn by the pen's own Qt from RAM** (`tools/ui_preview/render_pen.sh`, 11:33 to 11:34, no QML error, 73
+files pushed to `/tmp/ui-preview` and nothing under `/userdata` touched):
+`docs/evidence/2026-12-17T1133-pen-home-p1.png` to `-p4.png`, and `2026-12-17T1134-pen-home-p3-pressed.png`
+(a finger on 听写: its plate lights and a breath of gold rounds the medallion). `docs/images/home-pages.png`,
+the README's picture, is these four.
+
+**Not verified.** The owner's eye on the grouping. A tap by a finger on any page, 听写's card first of all.
+The home on the pen's flash: still the four pages of 2026-12-15; batch `home-1` is not applied. One reading
+of the render tool: it pushed the same 73 files at each of the five renders, so its “already staged” check
+did not spare them.
+
+## 听写's batch, checked in the pen's RAM (2026-12-17 11:52 to 12:05): `dictation-1` passes, `home-1` waits for it; nothing on flash
+
+**The whole suite: 1423 passed, 1 skipped** (`uv run --offline pytest -q`, 10 min 25 s), the batch test among them.
+
+**Batch `pen-batches/dictation-1/`**, seven files by its `make.sh`: `dict_once.sh`, `DictationPage.qml`,
+`DictationRunPage.qml`, `DictButton.qml`, `Dictation.js`, and two files shared with other sessions,
+`pen_cmd.sh` (the trunk's with the `dict-*` line) and `housekeeping.sh` (the trunk's with the line that
+starts `dict-sync` once a minute, RD6). `unified-1`, `music-1` and `recorder-1` are refilled by their
+makers; `music-1` and `recorder-1` leave 听写's five files to this batch, and `recorder-1` keeps the
+dispatcher of before 听写.
+
+**The tool carries a big file over USB now.** `dict_once.sh` is 60,410 bytes, over the 49,152 that one
+adb push carries (everything shipped before was under 44.9 KB), and the pen was on Wi-Fi `test1`
+(192.168.118.137) while this Mac was on another network, so Wi-Fi was no road. `tools/pen_batch.sh` takes
+a file over the limit in pieces of 40 KB, in the order `split` names them, joins them on the pen, and
+checks the sha256 of the whole as every file's. A backup pulled from the pen must still be under the limit.
+
+**Pre-flight in the pen's RAM, 11:59:** `TRANSPORT=usb tools/pen_batch.sh check dictation-1` passed
+(`docs/evidence/2026-12-17T1159-dictation-1-check-in-ram.txt`): the three shell files parse under the pen's
+ash, and the helper answers `dict-sources` with its directory in RAM: `{"ok":true,"mode":"en","gap":10,
+"sync":"never","running":false,"words":{"today":0,…},"wrong":0,"books":[],"frame":null}`. **12:00:**
+`check home-1` brought its 66 files into the RAM with their hashes, and its `check.sh` stopped at
+`DictationPage.qml` missing on flash, as it should: a home with a 听写 card must not go to a pen without
+the pages the card opens. So the order at the apply is `dictation-1`, then `home-1`.
+
+**Read on the pen, never written:** `pen_cmd.sh` on flash is `16596c94…`, not the trunk's `28479287…`:
+another session's lines are in it (`lib-*` handed to `lib_once.sh`, and `lib_stop.sh` before a
+`voice-start`, `tr-start` or `rec-start`: the music library's work, on the pen and not in the trunk).
+`housekeeping.sh` on flash is the trunk's (`736a9301…`). **At the apply the dispatcher that goes on is
+the pen's copy plus the `dict-*` line**, read again right before the write; the trunk's alone would take
+the other session's lines off the pen.
+
+**Not verified.** The apply itself. The pages inside the app on the pen: sound, the screen kept lit, a
+finger on the card and on every page. The sync against the hub at home (203 still runs the old release).
+
+## The trunk's 朗读 removal merged into 听写 (2026-12-17, 18:55 to 19:25): the home without 朗读, `dictation-1` carries the home; nothing on flash yet
+
+**What met.** While the home was being laid out (11:23 to 12:10), another session dropped 朗读 on the
+owner's word and put `drop-readaloud-1` on the pen (11:53); the trunk went to `08f6db1`. The owner, at
+about 18:50: “可以，合主干，合完了推笔”.
+
+**The merge** (`poteto/next` into `poteto/dictation`; twelve files conflicted). `CastleHome.qml`: 常用
+keeps its three tall cards; 说与听, which was to hold four wide cards with 朗读, holds three tall cards
+(对话翻译, 语音速记, 识图朗读), like the first page; 记录与设置 and 音乐 as laid out. `build_home_art.py`:
+six tall cards, eight wide, no picture of 朗读. The hub keeps 听写's stores, routes and pages and has
+none of 推送朗读's. The tests state fourteen cards, `[3, 3, 4, 4]` and the taps of every page. The art is
+redrawn (59 pictures, `--check` “up to date”) and the batches refilled in order: `home-1` 63 files,
+`unified-1` 70 lines, `music-1` 37, `recorder-1` 27, and **`dictation-1` now 21**: the helper, the pages,
+the dispatcher and housekeeping, the home with its card and the fourteen pictures that differ from the
+trunk before it (the three of 听写, the nine of the three cards that became wide, the first page's name),
+so that one apply puts the card and the pages it opens on the pen together and one rollback takes both off.
+
+**The suite on the merged tree:** first run 1368 passed and 2 failed (my nav test still named the page
+`/readaloud`: fixed; a tuner timing test), second run **1371 passed and 1 failed**: the radio scope's
+frame timing, which passes and fails by turns alone on the untouched trunk too.
+
+**Drawn by the pen's own Qt from RAM, 19:00:** `docs/evidence/2026-12-17T1900-pen-home-p1.png` to
+`-p4.png` and `-p3-pressed.png`; `docs/images/home-pages.png`, the README's, is made of them. The
+README has a row and a section for 生词听写.
+
+**Read on the pen at 19:01, never written.** Its home is `drop-readaloud-1`'s (`bf6d4529…`), its
+dispatcher music-2's (`16596c94…`: the music library's `lib-*` lines and the dead `readaloud-*` ones), its
+housekeeping the old trunk's (`736a9301…`). Of the home's pictures the pen has 56 of the trunk's 59: the
+three of 听写 are missing, and nine differ (生词本, 历史记录 and 设置 tall where the trunk has them wide,
+and the first page's name). **The dispatcher that goes on the pen is built for it: the trunk's merged
+dispatcher with the music library's lines and without the dead 朗读 ones (`68810245…`)**: the trunk's
+alone would take the music feature's verbs off the pen.
+
+## 听写 and the home laid out again, ON THE PEN'S FLASH (2026-12-17 19:25): batch `dictation-1`, the app restarted through its wrapper
+
+**The owner's word, about 18:50: “可以，合主干，合完了推笔”.** The trunk took the branch
+(fast-forward to `e5fd343`, pushed to `kylinzhao/pen-hub` after the secret scan), then the batch.
+
+**Looked at the pen first (19:24).** No other adb client; the newest backup `drop-readaloud-1` (11:53),
+nobody had written since; staged in RAM by other sessions: `drop-readaloud-1`, `hotspot-1`. The wrapper
+(pid 882) in state `S`, the app its child.
+
+**The dispatcher that went on is the one built for the pen, `68810245…`:** the trunk's merged
+dispatcher, with the music library's lines (its batch `music-2` is on the pen, its branch not in the
+trunk) and without the dead `readaloud-*` ones. The trunk's own copy would have taken the music
+feature's verbs off the pen. In the batch directory it stood for the write only; the committed copy is
+the trunk's.
+
+**`tools/pen_batch.sh check dictation-1 && apply dictation-1` over USB, 19:25:50: 21 files verified on
+the pen** (`docs/evidence/2026-12-17T1925-dictation-1-apply.txt`): the helper, its two pages, their
+button, the hand-over file, the dispatcher, housekeeping with its tick, the home and the fourteen
+pictures. The pre-flight's first two runs stopped on its own lists (it asked for pictures that are on
+flash, not in the batch) and wrote nothing. Backups: 13 files under `/userdata/vibewand/pen-hub-bak/
+dictation-1` and in `pen-backups/dictation-1` on the Mac. **Rollback: `tools/pen_batch.sh rollback
+dictation-1`** (the home of `drop-readaloud-1`, the dispatcher of `music-2`, the old housekeeping and the
+ten pictures back; the helper, the pages and the three pictures of 听写 away).
+
+**Restarted through the wrapper, 19:26** (`tools/pen_restart.sh`: 8 s, “qml problems: 0”, panel
+`bl_power=0 dpms=On enabled vop ACTIVE`).
+
+**Through the pen's own hook, curl on the pen** (`docs/evidence/2026-12-17T1928-dictation-on-the-pen.txt`):
+`dict-sources`, `dict-state` and `dict-sync` answer; `dict-prefs` keeps what it is given;
+`dict-open` of the 生词本 answers `no_words`, for the pen's own lookups are seven failed scans
+(`ove`, `wenocont天`, `J4`, `Tbarley`, `xiaomi`, `GHe`, `2`) and not one word; an unknown verb answers
+`unknown_verb`; the music library's `lib-list` still answers. **The tick works:** housekeeping started the
+sync at 19:26:40 and again at 19:27:38, and each said `away` (the pen is on Wi-Fi `test1`, the hub at home
+out of reach). The stock log since the restart has nothing of ours.
+
+**Not verified, and it needs a person at the pen.** A finger on the 听写 card and on the pages; the
+pages drawn in the app; a word heard (English through `ttsManager`, Chinese through the plan or the pen's
+own voice); the screen kept lit through a round; the home's four pages under a finger. **No round can
+open on the pen until a real English word is scanned** (or a word book comes from the hub: 203 still runs
+the old release, without the 词书 pages). The volumes: read `Volume=` in `dictpen-Cf.ini` and
+`amixer sget MasterP` before blaming a sound path.
+
+## 录音 and 我的音乐 on the pen's big partition, ON THE PEN'S FLASH (2026-12-17 21:55): batch `storage-1`
+
+The owner asked at 20:03 why the recorder's page says 剩余 485.7 MB when “不是还有 2GB 吗”, and said
+at 20:47 “肯定要挪啊，音乐和录音都应该用那 2GB”. `/userdata` is a 504 MB partition; `/mnt/sdcard`
+is 2.87 GiB and held nothing of ours (`docs/research/recorder.md` section 2 has the partitions, what
+was read about the stock app's use of it, and the owner's word). The work went through a worktree of
+its own (`.worktrees/pen-hub-storage`, branch `poteto/storage`), and in the order the owner named at
+21:24 (“跑完合主干啊，合完再上”): the suite, the trunk, the pen.
+
+Before, read on the pen at 21:22:51: `rec-state` `free 507424768`; three recordings, sha256
+`73a0545d…`, `d39163b3…`, `63a63507…`, and `index.tsv` `152c8507…`; the library's folder empty
+(`library.tsv` 0 bytes, `prefs.json` 25 bytes).
+
+`check storage-1` in RAM at 21:54:51, from the trunk `af74aa3`: the four helpers on the flash are the
+ones the batch was cut from (`a6f15416`, `45fd7595`, `aff43f13`, `cadbaced`, hashes that make.sh
+writes into check.sh from git); `/mnt/sdcard` mounted read-write, 3,007,557 KB free against 22,071
+needed; no recording, no song, the share server off; `to_store.sh` moved a sample tree in RAM twice
+with the pen's own BusyBox and left the old folders where they were when a copy differed.
+
+`apply storage-1` at 21:55:53: five files verified (`recorder_once.sh` `15cf67b6`, `memo_once.sh`
+`e7484493`, `lib_once.sh` `11c0918f`, `lib_play.sh` `24cba0df`, `to_store.sh` `4a23d4e7`), and
+post.sh moved the folders: `STORE-MOVED: recordings -> /mnt/sdcard/vibewand/recordings (5 files)` and
+`music -> /mnt/sdcard/vibewand/music (3 files)`. The old names are links to the new ones. Nothing was
+restarted: the hook runs `pen_cmd.sh` afresh for every request.
+
+Through the pen's hook (`POST 127.0.0.1:18791/<verb>`) at 21:57: `rec-state` `free 3078108160` (was
+`507078656`), `count 3`; `rec-list` the three recordings; `lib-list` `free 3005965` (KB); `lib-state`
+idle; `rec-memo-state` ok. Then a recording of three seconds through the hook: `rec-start`
+`20261217T215746`, `rec-state` while it ran (`rec true`, `sec 3`), `rec-stop` `dur 4`, `bytes 16416`,
+the file under `/mnt/sdcard/vibewand/recordings/` with its line in `index.tsv`, `rec-list` `count 4`;
+`rec-delete` with the bare id, `count 3`, the file gone. The sha256 of the three recordings and of
+`index.tsv` are as before.
+
+The first move left `/mnt/sdcard/vibewand` and its two folders 777: a batch is installed under adb's
+umask, 000. `5c74017` makes `to_store.sh` create them 755 before anything is copied. The suite: on
+`b84cd55` 1425 passed and `music-1` failed (its copies of `lib_once.sh` and `lib_play.sh` were stale;
+refilled in `af74aa3`); on `af74aa3` 1425 passed and the radio timing test
+`test_radio_state_goes_buffering_then_playing_and_the_sound_flows` failed once under load, passing
+three times alone; on `5c74017` **1427 passed in 720 s**; `ruff check` and `ruff format --check`
+clean. The trunk `poteto/next` was fast-forwarded to `af74aa3` at 21:54 and to `5c74017` at 22:11;
+with them the music library's commits up to `6749c0f` are in the trunk. The first `to_store.sh` was
+taken off the pen by hand at 22:12:15, so that a second apply would not keep it as a pre-batch
+original; `apply storage-1` again at 22:13:17: `to_store.sh` `6ef67ffc`, both names “already a
+link”, the three folders `drwxr-xr-x`. Backups: `/userdata/vibewand/pen-hub-bak/storage-1/` holds
+the four helpers of before, with the old default; `tools/pen_batch.sh rollback storage-1` puts them
+back and removes `to_store.sh`, and nothing moves: the old helpers find the files through the links.
+Between the two applies the music session's batch `music-3` went on (the home's card and the two
+pages); it touched none of the five files.
+
+What the page says is worked out from `rec-state`'s answer by its own arithmetic: “剩余 2935.5 MB”
+and “约还能录 12524 分钟”. **Not done:** a finger on the page and a look at the screen (there is no
+screenshot of the pen's framebuffer); a song uploaded after the move; what a computer sees of
+`/mnt/sdcard` over MTP (`mtp-server` runs on the pen and its binary names `Sogou-sdcard`).
+
+The record: `docs/evidence/2026-12-17T2155-storage-1-on-the-pen.txt` (check, apply, the hook's
+answers, the second apply).
+
+## The games, the first evening (2026-12-17 21:00 to 22:40): the keys measured from RAM, two pages of the home drawn by the pen; nothing on flash, no hand yet
+
+The owner asked for games from the FoloToy AI Passport library (`docs/research/plays/games.md` §0), chose 节奏闯关 and 节奏大师, asked for more songs, and then set the rule that a game is played with the pen's keys and ears, not its small screen. At 22:08: “你先开发，具体的测试数据明天我上班了跟你一起测试”.
+
+**On the real pen, over the USB cable, from RAM only, at volume 0 (the volume was `MasterP` 0 % and `Volume=0` in `dictpen-Cf.ini` before and after).**
+
+| What | State | Evidence |
+| --- | --- | --- |
+| The pen's key devices | READ | `/dev/input/event2` `adc-keys`: `KEY_VOLUMEDOWN` (114), `KEY_VOLUMEUP` (115), `KEY_ESC` (1), `KEY_NEXT` (407), `KEY_PREVIOUS` (412); in the device tree the last two are labelled `trans:ch->for` and `trans:for->ch`; `event3` `gpio-keys`: `KEY_CAMERA` (212), the tip. Whether the body has more than the two volume keys: **not known, a finger is needed** |
+| The side keys are an ADC the kernel polls every 100 ms | MEASURED | `poll-interval` is 100 in the device tree; a press written into event2 by `tools/keyprobe` (through the probe's own handle, which is the only one the kernel serves while the probe holds the grab) was handed to the reader only at the next tick of a 100 ms grid: fifteen presses in as many runs, each stamped at one phase of the second (`.300`, then `.055`, then `.970`), 5 to 87 ms after the write |
+| A reader that polls sees an event soon after its stamp | MEASURED | the same runs: read 0.12 to 4.2 ms after the event's time, 8 of 10 under 2 ms |
+| The keys' channel can be read directly | MEASURED | `/sys/bus/iio/devices/iio:device0/in_voltage2_raw`: 52 µs a read (36 to 56; one in some thousands at 3 to 5 ms), 1015 to 1023 at rest, scale 1.7578125 mV a count; a loop that reads and sleeps 500 µs turns 1412 times a second (1434 in a second run) |
+| The event's own time | MEASURED | the wall clock: 1797515971.63 s, while the monotonic clock read 87003 s; the pen's wall clock was stepped by about a minute between 21:01 and 21:55 |
+| `EVIOCGRAB` beside the factory app | MEASURED | granted (ioctl 0) four times while `/oem/bin/dicpen` ran with the hook; with it held the app's log grew only by its `wifiportal` lines every two seconds: no `Key Press`, no `setvolumn` |
+| A press written by another process while the grab holds | MEASURED | dropped: neither the grabbing reader nor the factory app saw it (three runs with `evtest --grab`, one with `keyprobe g`). The kernel's `input_inject_event` serves the handle that holds the grab or nobody |
+| `evtest` on the pen as a logger | FOUND | it buffers what it prints and loses it when it is ended, by SIGTERM or SIGINT: two runs with no event in the file. `tools/keyprobe` writes each line with a system call instead |
+| The home's pages 5 and 6 | RENDERED OFF SCREEN BY THE PEN'S QT, NOT TOUCHED | `tools/ui_preview/render_pen.sh 4` and `5` from RAM: `docs/evidence/2026-12-17T2210-home-games.png` (游戏: 节奏闯关, 节奏大师, 跳舞的线, 听算口算) and `docs/evidence/2026-12-17T2212-home-recite.png` (背一背: 单词卡, 古诗接句, 成语接龙), six diamonds in the pager; the pages they open are being built |
+
+**What this changes.** A rhythm game cannot take the keys from the input layer: a real press would reach it between 0 and 100 ms late. `pengame` reads the channel itself, every 500 µs, and holds event2 with the grab so that the factory app steps no volume (`games.md` §4). The channel's value while each key is held, a press's bounce, and how late the input layer reports a real finger are for the next day: `tools/pen_key_watch.sh 90 /tmp/keywatch.log` while the owner presses every key, then `scripts/analyze_keywatch.py /tmp/keywatch.log`.
+
+**Not measured that evening:** how far a page's estimate of a beat is from the heard click (the pen sat at volume 0); the tip as a key on one of our pages; a clap on the microphone; anything by a hand.
+
+## A song with no tag keeps its file's name (2026-12-18 11:50 to 12:50): found by the owner's eye, fixed in the page, the server and the helper; ON THE PEN'S FLASH, batch `music-5`
+
+The owner uploaded a song from a phone at 11:50 and saw it as `cb0ym81i` in the list. Read on the pen:
+`library.tsv` held `m20261218T115048 … cb0ym81i … 240 … 9632958`, and the hook's own `lib-add.in` still
+held the eight marks `cb0ym81i` alone. The file's ID3 block is 35 bytes with one frame, `TSSE`
+(`Lavf55.19.100`: the song was converted with ffmpeg), no `TIT2`, no `TPE1`, no ID3v1 at its end: the name
+of the song is not in the file. So the helper did what it was written to do, "a song with no tag is
+named after its file", and the file's name was the server's random part. The owner's pick: the name of
+the file **on the phone**.
+
+- The page sends the name as `X-Filename`, percent-encoded (`encodeURIComponent`); the server decodes
+  it (`url_decode`: `%XX` both cases, `+` a space) and hands the hook `lib-add` with the part's name, a
+  tab, the file's name; the helper takes that as the title of a song with no tag, the extension off,
+  tabs and newlines changed to spaces, 200 characters at most. A tag in the file still wins. A song
+  that reaches `lib-add` with no second name (a tool over the cable) is named after its part, as before.
+- A name too long for the server's thousand bytes **ends after a whole mark**: the first cut left
+  half a Chinese mark at the end, and the hook read its body as UTF-8 and answered nothing (`no_hook`).
+  `tests/test_share_music.py::test_a_file_s_name_too_long_ends_after_a_whole_mark` pins both cuts (one
+  inside a mark, one exactly after one); the decoder was run by hand on four shapes (inside a 3-byte
+  mark, after one, inside a 4-byte mark, ASCII only).
+- Tests: `tests/test_library.py::test_a_song_with_no_tag_is_named_after_its_file_on_the_phone`
+  (Chinese name, a name with spaces and a newline, no name, a tag over a name);
+  `tests/test_share_music.py::test_an_upload_carries_the_file_s_name_to_the_hook` and
+  `::test_the_page_sends_the_file_s_name_with_an_upload`. `tests/lib_helper_stub.sh` splits the body
+  the way the helper does. `ruff check` and `ruff format --check` clean.
+- `sharehttpd` rebuilt for aarch64, warning-free: 24,872 → 25,744 bytes (`993ce530…`).
+- 12:21 to 12:33, **on the pen, from RAM, through the pen's real hook**: a server from RAM with a
+  library and a work folder in RAM was given the real hook's port (the old helper on the flash answers
+  `bad_id` to a body with a tab before it touches anything, so the library could not change), and the
+  hook's `lib-add.in` was read after each upload:
+
+  | uploaded as `X-Filename` | the hook was handed |
+  | --- | --- |
+  | `%E5%B0%8F%E6%98%9F%E6%98%9F.mp3` | `kbtxohh4` TAB `小星星.mp3` |
+  | `My+Song+2.MP3` | `fiytj7vy` TAB `My Song 2.MP3` |
+  | (no header) | `fcc0yawt`, no tab |
+  | `%E5%AD%A6%E7%8C%AB%E5%8F%AB+%E7%AC%AC2%E9%A6%96.mp3` | `2dttzk38` TAB `学猫叫 第2首.mp3` |
+
+  The library on the flash: one line, mtime 11:50, before and after.
+- 12:27 to 12:33, the batch's pre-flight (`pen-batches/music-5/check.sh`) run by hand from
+  `/tmp/pen-batch/music-5` on the pen: a tone from sox and lame, a tag written by hand in front of it.
+  The helper from RAM: no tag + `小星星 第二首.MP3` → title `小星星 第二首`; no tag + no name →
+  `bbbbbb02`; a `TIT2` of `tagged song` + `别的名字.mp3` → `tagged song`. The server from RAM through
+  the real hook: `kmyobpbz` TAB `小星星.mp3`; and with no name sent, `63k4logh` alone, no tab (a page
+  from before this batch). The library on the flash the same before and after.
+- **The batches that carry the helper were refilled, and the suite found the one I had left.** I
+  refilled this feature's own (`music-1`, `music-4`: one file each, `lib_once.sh`) and meant to leave
+  the other features' alone. The first whole run on the final tree, 12:36 to 12:48: **1441 passed,
+  1 failed**, `tests/test_store.py::test_the_batch_carries_the_sources_and_the_hashes_come_from_git`:
+  `storage-1` carries the helper too, cut from the source by its own `make.sh`, and its copy must be
+  the source's. Its `make.sh` was run (one file; its pre-flight and its four hashes pinned to `1c292dd`
+  untouched), `tests/test_store.py` 9 passed. The batches of the recorder and of the memos carry the
+  server and the page of their own time, not the helper, and are not held to the source by any test:
+  left as they were. The rule, the third time now: **a helper shared with other batches is refilled in
+  every batch that carries it, whoever cut it.** `ruff check` and `ruff format --check` clean.
+- **The order of the next three lines was wrong, and this is the record of it.** I read “1442 passed,
+  1 skipped, exit 0” at 12:45 and took it for the run on the final tree, fast-forwarded the trunk at
+  12:46 and applied at 12:47:59. That output was the end of the run **begun before `storage-1` was
+  refilled** (the same file had been reused); the run on the final tree, begun 12:38, ended at 12:51
+  with **1 failed, 1442 passed**: `tests/test_octave.py::test_a_stopped_sequence_is_done_under_its_own_t0`
+  (three children still there when the sequence was asked for: `{'w': 35894, 'a': 35897, 's': 35895}`).
+  The octave test reads none of the three files and the helper was not touched by the octave's; alone
+  it passed three times (3.3 s, 1.7 s, 2.2 s) and `tests/test_octave.py` 75 passed on the trunk
+  `ec473ce`; the Mac carried 42 parentless test stubs of 2026-12-16 at the time. A timing test's
+  flake, the same family as the radio one. **But at the moment of the apply the whole suite had not
+  been green on the tree that went to the pen**: the rule is the suite's end on the final tree, read
+  from a file that run alone writes, then the merge, then the apply.
+- 12:53 to 13:05, **the whole suite again, on the trunk as it stands (`ec473ce`), into a file of its
+  own: 1443 passed in 709 s, exit 0** — nothing failed, nothing skipped. So the one failure above was
+  the timing test's flake under load, and the tree on the pen is green as a whole; the record of the
+  broken order stays above it.
+- The trunk `poteto/next` fast-forwarded from `9f5e98e` to `83447a8` at 12:46 (`git merge --ff-only`).
+- 12:46:40, the pen as it was: no share server, the three files the trunk's old ones (`605fcaf2…`,
+  `4bb05e1d…`, `423de156…`), one line in the library, no `music-5` on it yet.
+- 12:47, the pre-flight from the trunk (`TRANSPORT=usb tools/pen_batch.sh check music-5`: the Mac and
+  the pen are on different networks today), the same four looks, passed.
+- 12:47:59, **`tools/pen_batch.sh apply music-5`**: three files verified on the pen — `sharehttpd`
+  `993ce530…` (25,744 bytes), `share-index.html` `ab711d25…` (20,327), `lib_once.sh` `cde87e8f…`
+  (32,562). Backups of the three old ones in `/userdata/vibewand/pen-hub-bak/music-5/` and
+  `pen-backups/music-5/`; **rollback `tools/pen_batch.sh rollback music-5`**, no restart needed: the
+  hook runs the helper afresh and every 传歌 starts the server anew (a server already running keeps
+  what it started with).
+- 12:48 to 12:50, **through the live hook, on the real library, the way a page's upload goes**:
+  `POST /lib-share-on` → `{"ok":true,"share":{"on":true,"url":"http://192.168.118.137/71242271/"}}`,
+  the server on the pen's Wi-Fi address, the page 200 and carrying `X-Filename`; a tone of three
+  seconds from sox and lame (no `TIT2`) uploaded to `<url>/music/api/upload` with
+  `X-Filename: %E5%B0%8F%E6%98%9F%E6%98%9F%EF%BC%88%E9%AA%8C%E8%AF%81%EF%BC%89.MP3` →
+  `{"ok":true,"id":"m20261218T124934","title":"小星星（验证）","artist":"","dur":3}` (whole-width
+  marks, the capital `.MP3` off); `POST /lib-list` → two tracks, the new one `小星星（验证）`; the page's
+  own `music/api/list` the same; `POST /lib-delete` → `{"ok":true}`, `POST /lib-share-off` →
+  `{"ok":true,"share":{"on":false}}`, nothing on port 80. The library is one line again, the owner's
+  `cb0ym81i`.
+
+**Not done by a person:** a song uploaded from a phone after this batch and seen in the pen's list.
+**Waiting for the owner:** the name of the song already on the pen (`m20261218T115048`, shown as
+`cb0ym81i`): it is in no file on the pen, so the line is to be changed by hand once the owner says
+what the song is called, or the song uploaded again.
+
+**Checked, not a defect:** the helper reads a text frame's whole length after its encoding byte, so
+the frame's closing zero (ID3v2.3 asks for one) comes along and is dropped on the way to the table. A
+frame written **without** that zero gives one byte of the audio as the last mark of the title (seen
+once in the pre-flight above before its hand-made frame got its zero). Every writer in reach ends the
+text with the zero (`tests/test_library.py::id3_text`, and the files a phone sends), so nothing is
+changed; a song from a writer that leaves it out would show a broken mark at the end of its name.
+
+## The free room on the share page is in bytes (2026-12-18 13:31 to 13:56): “剩余 2.9 MB” on a pen with 2.86 GB free; fixed in the helper; ON THE PEN'S FLASH, batch `music-6`
+
+The owner uploaded a song after `music-5` and read on the music tab “剩余 2.9 MB”. Read on the pen at
+13:31: `df -k /mnt/sdcard` 3,010,902 KB in all, 2,998,105 KB free (1% used); the hook's `lib-list` said
+`"free":2998105`; the library one line, `m20261218T133048 … 明天会更好 范唱 … 9632958` (the owner had
+taken `cb0ym81i` off and uploaded again: the file's name on the phone is what the list shows now).
+
+- **The cause, in three places that agree:** the page's one `size()` (shared by both tabs) divides by
+  1,048,576; the recorder's list gives `"free"` in bytes from the server (`s_free_bytes`), so that tab
+  is right; `docs/research/music.md` writes `"free":bytes` for `lib-list`. The helper sent what `df -k`
+  says (`free_kb`): 2,998,105 kilobytes read as bytes are 2.9 MB. `tests/test_library.py` held it to
+  `> 0` only, against the Mac's own `df`, so KB and bytes both passed. A unit mismatch of mine from the
+  first day of the feature; not the space, not the upload.
+- **Who else reads it:** the pen's own pages show no free room (`LibraryPage.qml`, `TrackListPage.qml`);
+  `free_kb` beside this serves the room check `[ "$(free_kb)" -ge "$FREE_MIN" ]`, which is the helper's
+  own comparison in kilobytes and is unchanged.
+- The fix: `free_bytes()` beside `free_kb()` (the room × 1024), and `lib-list` tells that. **The pen's
+  `busybox sh` does 64-bit arithmetic**, read on the pen before the fix was trusted: `2998105 * 1024` =
+  `3070059520`, `9223372036854775807` whole — above the 2,147,483,647 a 32-bit shell would overflow at.
+- The test, `tests/test_library.py::test_the_list_s_free_is_in_bytes_as_the_design_and_the_page_say`:
+  a `df` of the test's own through the helper's `DF`, 2,000,000 KB free → `free == 2_000_000 * 1024`;
+  10,000 KB free → `10_000 * 1024`. Red first: `2000000 != 2048000000`. `tests/test_library.py` 27
+  passed; `tests/test_share_music.py` and `tests/test_share_httpd.py` 120 passed; `ruff check` and
+  `ruff format --check` clean.
+- **Every batch that carries the helper was refilled before the suite this time** (`cmp` against the
+  source: `music-1`, `music-2`, `music-4`, `music-5`, `storage-1`, `unified-1`, the new `music-6` —
+  all the same). `music-2` had been left with the server and the page of before `music-5` as well: its
+  `make.sh` filled them from `unified-1` too.
+- 13:49, the batch's pre-flight (`pen-batches/music-6/check.sh`) by hand from `/tmp/pen-batch/music-6`
+  on the pen, the helper from RAM against the real library: `df` 2,998,105 KB free → the helper says
+  `free = 3070059520`, **“剩余 2927 MB”** on the page; `library.tsv` the same before and after.
+- 13:38 to 13:51, the whole suite on `6b8afc2`, into a file of its own (`/tmp/fu-probe/suite-free-unit.txt`):
+  **1444 passed in 756 s, exit 0** — nothing failed, nothing skipped; one test more than the trunk's
+  1443 (the new one). The run's own completion notice (`exec_55ce0d13`) and the file's time were matched
+  before anything was merged.
+- The trunk `poteto/next` fast-forwarded from `6786765` to `ec34291` at 13:52. The pen as it was at
+  13:52:33: the helper the one of `music-5` (`cde87e8f…`), no `music-6` on it, one line in the library.
+- 13:53, the pre-flight from the trunk (`TRANSPORT=usb tools/pen_batch.sh check music-6`): the same
+  numbers, passed.
+- 13:53:44, **`apply music-6`** (tied to the check with `&&`): one file verified on the pen, `lib_once.sh`
+  `533e30f8…`. The old one in `/userdata/vibewand/pen-hub-bak/music-6/` and `pen-backups/music-6/`;
+  **rollback `tools/pen_batch.sh rollback music-6`**, no restart.
+- **The server the owner had opened at 13:29 was gone before the apply**, and not because of it: the
+  hook's last requests are `lib-add.in` and `lib-delete.in` at 13:30 (the upload and a delete), no
+  `lib-share-off` ever came, and `sharehttpd` leaves after ten minutes without a request (its idle
+  time, 600 s): it went at about 13:40. Seen alive at 13:39, gone at 13:55.
+- 13:55 to 13:56, **through the live hook, over the pen's Wi-Fi address**: `POST /lib-share-on` →
+  `{"ok":true,"share":{"on":true,"url":"http://192.168.118.137/15616403/"}}`, the page 200; the music
+  tab's `music/api/list` → `"free":3070059520` = **“剩余 2927 MB”** by the page's own sum
+  (`free / 1048576`); the recorder tab's `api/list` on the same page → `"free":3070059520`; both equal
+  `df`'s 2,998,105 KB × 1024. `POST /lib-share-off` → `{"ok":true,"share":{"on":false}}`, nothing on
+  port 80. The library one line before and after, the owner's `明天会更好 范唱`.
+
+**Not done by a person:** the figure seen on a phone's screen after this batch (the page's sum was
+done by hand from the same number the page is given).
+
+## The keys by a finger and the sound to the microphone (2026-12-19 15:04 to 15:45): the first engine read a held 音量减 as the other key, corrected; the sound pipe is 456 ms
+
+The owner wrote “可以上笔测试了”. The pen was read before anything was done to it: nobody was playing or recording, the stock app was the wrapper's child (wrapper 759 under `sg_launch.sh`, app 907), the newest backup was `music-6`, and the three files the batch shares with other sessions were as the day before (`pen_cmd.sh` 68810245, `CastleHome.qml` b30ea6cd, `dict_once.sh` 19e83ed1). The trunk had moved by ten commits (music-5 and music-6): merged as 25fa4d5, the whole suite on that tree 1759 passed and 1 skipped in its own file, the pre-flight passed on the pen's RAM at 15:23, and the trunk was fast-forwarded to 25fa4d5. The batch was not applied then: two probes of `games.md` §13 were run first, and one of them found the engine wrong.
+
+**P2, the sound pipe (15:11, the pen at 86 %).** `tools/pen_sound_pipe.sh` plays a click on every beat of a 100 BPM score with `latency=0` while the pen's own microphone records; the watcher notes the capture's position against the wall clock and every state the engine writes. 16 of 16 clicks heard: the sound reaches the microphone a median **456 ms** after the engine's clock says so, spread 2.7 ms (452 to 461). With `aplay`'s buffer at 200, 80 and 40 ms (the owner had lowered the volume to 30 %; those clicks are 80 to 140 counts over a room of 20 to 40) the takes give 452, 444 and 454: the time is the pen's own audio chain. The record: `docs/evidence/2026-12-19T1511-soundpipe.txt`. So the default `latency` is 456 now, in the engine, the helper and the three rhythm pages (it was 150, a guess).
+
+**P1, the keys by a finger (15:19 to 15:24: `tools/pen_key_watch.sh 300`, the owner's 23 presses).** 音量加 reads 8 to 11 counts. 音量减 reads 165 to 195: one reading of 173 to 195, then 165 to 170 for the rest of the hold. The channel falls in one reading and rises again in about four; the input layer told the same presses 0 to 99 ms after the channel changed, and said ESC once in the middle of a release. The record: `docs/evidence/2026-12-19T1525-keywatch.log`.
+
+**What this changes.** The first engine put the boundary between the two keys at 171 counts, so every held 音量减 read as 音量加: in 节奏大师 both keys would have been one lane. The device tree read the same day (`/proc/device-tree/adc-keys`) gives each key one voltage, the one it reads when pressed (音量加 17000, 音量减 300000, the home key 624000, the menu key 987000, ESC 1310000 µV, a keyup at 1800000), and the kernel's `adc-keys` gives a reading to the nearest of them; 171 counts is 音量减's own voltage. The engine now does the same: to 90 音量加, to 262 音量减, to 458 the home key, to 653 the menu key, to 884 ESC, above that no key. `pengame` is rebuilt (f321d27d, 22,720 bytes), the finger's trace is a test of its own (the old boundary loses 音量减's note and hits the other key's; the new one hits each), and the tests that were written against the old bands use the finger's counts. Given the same two traces on the pen itself, from RAM, the old binary answers 31 and 31 and the new one 13 and 31 (`docs/evidence/2026-12-19T1540-finger-trace-on-the-pen.txt`). The hold and quit tests of the engine say `latency=150`, the number their presses were timed for.
+
+**The fix's own suite (90036a1, 15:40 to 15:56, two other sessions' suites on the same Mac, load 9 to 11 on ten cores):** 1764 passed, 1 skipped, 1 failed, in its own file — `tests/test_radio.py::test_radio_state_goes_buffering_then_playing_and_the_sound_flows`, six frames of the scope's where 7 to 13 are wanted. Rerun at once, alone (15:56:25) and in its file (1 failed, 33 passed), it failed the same way under the same load. With no other suite running (quiet at 16:14:50): alone 3 of 3 passed (3.8, 3.4 and 5.0 s) and the file 34 passed. The test and everything it reads are the same bytes as the trunk's: nothing under `tests/test_radio.py`, `radio_*.sh` or `pentools` differs between 3966dc5 and 90036a1. So it was the load, and both results stand in the record.
+
+`tools/pen_sound_pipe.sh` had pushed the engine's directory for the engine (only its `take-only` mode had run before), and the analyzer took a full-scale spike of the capture's own for the only click and called the real ones a silent room (a floor of 2000 counts; the pen's clicks peak near 1600 at 86 %): both mended, with tests, and the tool takes `aplay`'s own words to measure a buffer by. Below about 60 % volume its plain threshold is not enough.
+
+**Not verified:** both keys pressed together (what the ladder reads then); the home, menu and ESC keys (in the device tree, probably not on the body); a round of the corrected engine on the pen (the pre-flight and the batch come next); anything played by hand; the voice plays' recognition of a child's voice.
+
+## 2026-12-19 — 首页侧键直达（batch `homekeys-1`）和游戏（batch `games-1`）
+
+- 16:05, **整套测试在合并后的主干树上跑完一遍**：1763 passed, 1 skipped, 0 failed
+  （一次完整运行，读自该次输出末行）。合并 25fa4d5（games 入主干）+ f338411
+  （poteto/homekeys）+ 13b8eb0（重灌 homekeys-1/games-1，pageCount 检查钉到六页）。
+- 16:13:49, **games-1 上笔**：182 个文件逐一 sha256 校验；预检里引擎在笔上真跑完
+  一段谱面（`"phase":"done"`）。笔上原本没有七个游戏页，合并后的首页带它们的卡，
+  所以两批必须一起上，否则首页七张卡点了没反应。
+- 16:15:50, **homekeys-1 上笔**：HomeKeys.qml 4439 字节（cb043320）、CastleHome.qml
+  （e8207e38，六页合并版）、HomeTile.qml（477cae0a）三文件校验；备份在
+  `pen-hub-bak/homekeys-1`、`pen-hub-bak/games-1`；回滚
+  `tools/pen_batch.sh rollback homekeys-1`、`rollback games-1`。
+- 16:17, wrapper 重启：应用单实例，钩子 `{"ok":true}`（127.0.0.1:18791），
+  **qml problems: 0**，面板在画（dpms On、VOP ACTIVE）。
+- 布局证据（笔自己的 Qt 5.9 渲染，按住到六成时的样子）：按住音量加，首页翻到
+  说与听页，语音速记卡点亮、卡片底部金线走到六成
+  （/tmp/homekeys-hold-memo-pen.png）；按住音量减，常用页录音卡同样
+  （/tmp/homekeys-hold-record-pen.png）。
+
+**Not done by a person:** 真手按住音量加约 3 秒进语音速记、按住音量减约 10 秒进录音，
+以及七张游戏卡各进一次——等人在笔上按过才算数。
+
+## The games on the pen's flash with the corrected engine (2026-12-19 16:05 to 16:41): batch `games-1` a second time, after the home keys had brought the first version
+
+**What happened while the fix was tested.** The trunk had been fast-forwarded to 25fa4d5 at 15:23, with the games as they were. The home-keys session took the pen to the trunk between 16:05 and 16:17 (its record is the section before this one): `games-1` at 16:13:49 with the first engine (62dfea11, which read a held 音量减 as the other key, and a latency of 150), `homekeys-1` at 16:15:50, a restart at 16:17, and the trunk fast-forwarded to 188b076. `last:lanes` in the pen's game database says that a round of 小星星 was started in 节奏大师 during that hour. At 16:21 the measured latency, 456, was kept in the pen's game database through the hook (`game-db`), so that the rounds of that hour were judged in time; it stays, for it is the default now.
+
+**The tree that was merged.** The trunk's home-keys change (188b076) was merged into the games branch at 16:19 (f0e055b: one conflict, the two sections of this file). Its whole suite, 16:22:04 to 16:35:53, in its own file: **1769 passed, 1 skipped, 0 failed**; ruff clean. The trunk was fast-forwarded to f0e055b at 16:36, with nothing else on it.
+
+**The write.** The first attempt, over USB at 16:36:37, was refused and wrote nothing: `dict_once.sh` is 62,940 bytes on the pen, over the USB limit, and `tools/pen_batch.sh` looks at a file's size before it looks for the Mac's backup, which had been there since 16:13. So the batch went over Wi-Fi (the pen on the home network with this Mac): `python3 -m http.server` on 9073, started for it and stopped after it, and `tools/pull_server.py` on 9072, the home-keys session's, still running. From 16:38:47 to 16:40:26: **182 files verified on the pen.** Five differ from what was there: `pengame`, `games_once.sh` and the three rhythm pages; the home, the dispatcher and the dictation helper are as the home-keys session left them.
+
+**The restart, 16:40:45 to 16:40:54.** No round was running. The stock app was ended and the wrapper started it again in 9 s: one app, 28347, a child of 28344 under the wrapper 881 and `sg_launch.sh` 759, all in state S; the hook answers; preload goes to `CastleRoot.qml`; **qml problems: 0**; the panel is on (bl_power 0, dpms On, VOP ACTIVE). The volume was at 60 %.
+
+**The engine on the flash** is f321d27d, and given the owner's two traces it answers 13 and 31, where the first engine answered 31 and 31. The record: `docs/evidence/2026-12-19T1640-games-1-on-the-pen.txt`.
+
+**Backups and rollback.** `pen-hub-bak/games-1` on the pen and `pen-backups/games-1` on the Mac hold the three files from before the games (the home b30ea6cd, the dispatcher 68810245, the dictation helper 19e83ed1) and, because this was the batch's second apply, the first version of the 179 others. `rollback games-1` puts the home, the dispatcher and the dictation helper back as they were before the games and the games' files back to their first version; the pen as it stood at 16:17 comes back with `rollback games-1` and then `apply homekeys-1`.
+
+**Open from this.** `tools/pen_batch.sh` should look for the Mac's backup before it judges a file's size: a second apply over USB of a batch that holds a file over 49 KB is refused for nothing. A change to a batch that is on the pen should go into a new batch, so that one command undoes it.
+
+**Not verified:** everything by hand with this engine — the owner has the pen and RG1 to RG8 of `docs/brief.md` §12 are open; both keys pressed together; the home's held-key shortcuts (音量加 for three seconds opens 语音速记, 音量减 for ten opens 录音) beside a game page, whose menus hold a key to start; the voice plays with a child's voice; the latency of 456 by ear.
+
+## The volume page of 设置 (2026-12-19)
+
+The owner asked for a dedicated volume adjuster inside 设置 (“设置里面增加一个专门的调节音量的功能，便于我不知道怎么调节的时候进去调”), and the 设置 card now opens `VolumePage.qml`: − and + as 88 by 68 keys, the level as ten blocks and a number, 更多设置 pushing the stock settings page. The keys adjust on this page (`VolumeKeys.adjusts`: a tap of 音量减 quieter, of 音量加 louder; the page's absolute `setVolume` overrides the factory's own step) and nowhere else changed. The scale is the carved stock one: `configManager.volume` 0 to 10, `devManager.setVolume` ten times it, a 0–100 build stepped ten at a time, as RadioPage's pills do.
+
+- **17:23:24 — volume-1 applied** (2 files: `VolumePage.qml`, `CastleHome.qml`; the pen's home before it differed from the trunk's by exactly the tile line and its comment, diffed first hand). Evidence: `docs/evidence/2026-12-19T1723-volume-1-on-the-pen.txt`.
+- **17:24 — app restarted through the wrapper**: app ×1, hook `{"ok":true}`, qml problems: 0, panel on.
+- **17:26 — the page drawn by the pen's own Qt 5.9.4** (`tools/ui_preview/render_pen.sh 0 … '' VolumePage.qml`, from RAM, nothing under /userdata touched): the level reads **3** — the real `configManager.volume`, live. Evidence: `docs/evidence/2026-12-19T1726-volume-page-on-the-pen.png` (+ -4x).
+- **Observed on the pen at 17:27:** `configManager.volume` 3 while `/userdata/databases/dictpen-Cf.ini` keeps `Volume=1` — the factory persists lazily, as with the radio's volume pill.
+
+**Not verified by a person:** RV1–RV3 of `docs/brief.md` §13 — a finger on the 设置 card, − and + heard to change the sound, the keys tapped on this page, 更多设置 in and back, and whether the level survives an app restart (the pen render only proves the page loads and reads the live value).
+
+## 2026-12-19（晚）— 按住直达并直接开始（batch `homekeys-2`）
+
+- 你 18:0x 说：「我需要的是进入功能直接开始录音，不是只是进入功能的快捷键」。
+- 实现：CastleHome 的 `openAndBegin` 在页面推上顶层后调它的 `beginByKey`；
+  MemoPage.beginByKey 直接 startRecording（松开按键走页面自己的
+  onTalkReleased → stopRecording 存稿；start 的 releasePending 接得住提前松手）；
+  RecorderPage.beginByKey 直接开始，再点一下音量键或页面按钮结束。
+- 18:2x，工作树分支全套测试：第三轮全绿（第一、二轮各挂一条不同的计时测试
+  ——radio、games_once，各自单独跑都过，是套件自身负载抖动）；
+  合并 d382278 后主干树一次全绿 **1783 passed, 1 skipped, 0 failed**（ detached
+  运行自身的日志 EXIT=0）。
+- 18:42:52, **homekeys-2 上笔**（USB 传输；三个 QML 各 10–18 KB，一段一次推完）：
+  三文件 sha256 逐一与批内一致（CastleHome 4d7df58a、MemoPage b6f40e19、
+  RecorderPage 16424c35），备份 `pen-hub-bak/homekeys-2`；回滚
+  `tools/pen_batch.sh rollback homekeys-2`。volume 会话的设置卡原样保留。
+- 18:44, wrapper 重启：应用单实例，钩子 `{"ok":true}`，**qml problems: 0**，
+  面板在画（bl_power=0、dpms On、VOP ACTIVE）。
+- 传输注记：Mac 的 en0 已脱离家中 Wi‑Fi（残留 192.168.50.171 地址），笔到
+  Mac 不通，改走 USB——小批次本来就在 USB 的能力内。
+
+**Not done by a person:** 按住音量加约 3 秒 → 语音速记打开即在听（说话，松手即存）；
+按住音量减约 10 秒 → 录音打开即在录（再点一下停）——等真手按过才算数。
+
+## 2026-12-19 19:04 — 按住反馈的那颗雷（batch `homekeys-3`）
+
+- wifi-icon 会话在笔上日志里发现（17:22:49）：`CastleHome.qml:443
+  ReferenceError: homeKeys is not defined` —— onHoldStarted 引用的
+  `homeKeys` 是 HomeKeys.qml **内部**的 id，CastleHome 里的实例没有 id，
+  运行时解析不到：按住会开页，但翻页和点亮的反馈抛错。三批已上笔的首页
+  （homekeys-1/2 和 volume-1 的版本）都带着它；qml problems: 0 查不出它
+  （它是运行时句柄错误，不是加载错误）。
+- 修复：实例声明处加 `id: homeKeys`（6fcea44），静态测试钉住 id 行；
+  trunk 8590ffd 全套一次全绿 **1783 passed, 0 failed**（EXIT=0）。
+- 19:04:58, **homekeys-3 上笔**（USB，一个文件 CastleHome.qml 17938 字节，
+  sha256 c44bb991 与批内一致），备份 `pen-hub-bak/homekeys-3`；回滚
+  `tools/pen_batch.sh rollback homekeys-3`。19:06 wrapper 重启：应用单实例、
+  钩子 `{"ok":true}`、qml problems: 0、面板在画。
+
+**Not done by a person:** 按住键时看到卡片点亮、金线走满、页面翻开而日志无
+ReferenceError —— 等真手按过才算数。
+
+**What volume-1 missed, and volume-2 mended (19:29:39).** The first apply shipped only the two files it changed; the pen still held the `VolumeKeys.qml` from before `adjusts`, the page's push logged "Cannot assign to non-existent property adjusts" (12 lines, 19:26:54–19:27:01) and the page would not come up — the owner read that as the settings page frozen. volume-2 carries `VolumeKeys.qml` beside the page and the home (its js needed nothing), applied 19:29:39, restart clean, the page drawn again by the pen's Qt, and no such line after the restart. Evidence: `docs/evidence/2026-12-19T1929-volume-2-on-the-pen.txt`. The lesson stands beside the refills: a batch carries every file the feature touches, and a batch on the pen is changed through a new small batch.
+
+**The volume page came off the pen the same day (the owner's call).** The page worked after volume-2, and the owner, having tried it, asked “怎么设置进去就剩个音量设置了，还要再进更多才能进入其他设置？”, noted that the stock settings already has a volume row, and picked “回到原厂那页”: the 设置 card opens the stock settings again, the volume page and its test are gone from the tree (the ui_preview harness keeps the configManager/devManager injection and the showVolumeSlider stub — they serve any page render), and the pen goes back through a new small batch, volume-3 — volume-2's own rollback would have restored the bytes of an older hour (homekeys-4 went to the pen after it), the same trap the games engine walked into. The batch sets the keys and the home to the trunk's and removes the page; trunk and pen carry the same bytes again; the honest ending of RV1–RV3: the finger test that mattered was the owner's, and its answer was to undo the placement.
+
+## 2026-12-19 20:20 — 录音的按住改五秒（batch `homekeys-4`）
+
+- 你 19:1x 说：「录音功能，改成长按 5 秒。改完之后可以合主干，推笔」。
+- HomeKeys.qml 的音量减目标 95→50 百分秒（从原厂"长按"时刻起算，手感约五
+  秒，和 16:15 那次的量法一致）；文档、测试跟着改（行为测试 49 挂 / 50 过）。
+- trunk 11ef16e 上全套一次全绿 **1784 passed, 0 failed**（EXIT=0；前一轮
+  share_music 一条计时抖动，单独跑通过）。期间 wifi-icon 会话把 wifi-icon-2
+  推上 origin/main（ba2158b）——HomeKeys.qml 在两树间零差异，批内字节即
+  全绿套件验过的字节。
+- 20:20:12, **homekeys-4 上笔**（USB，一个文件 4499 字节，sha256 64c4e675
+  一致），备份 `pen-hub-bak/homekeys-4`；回滚
+  `tools/pen_batch.sh rollback homekeys-4`。重启 qml problems: 0，面板在画。
+
+**Not done by a person:** 按住音量减约五秒进录音并已开录——等真手按过才算数。
+
+**20:38:37 — volume-3 put the ending on the pen.** Applied from the trunk after the 20:38:14 green run (1772 passed, 0 failed) on the merge of the revert with homekeys-4 and wifi-icon-2: the pen's `VolumeKeys.qml` and `CastleHome.qml` are the trunk's bytes (b792bb16 / 378ff211), `VolumePage.qml` and its qmlc are removed by the batch's post.sh, restart clean, no assigns-warning from the page since. The 设置 card opens the stock settings again. Evidence: `docs/evidence/2026-12-19T2038-volume-3-on-the-pen.txt`.

@@ -1,0 +1,4 @@
+volume-3 applied 20:38:37 from the trunk f434dec: VolumeKeys.qml + CastleHome.qml verified (pen md5 b792bb16 / 378ff211 == trunk), post.sh removed VolumePage.qml and its qmlc; restart through the wrapper, qml problems: 0, panel drawing.
+Suite: 1772 passed, 0 failed, 20:38:14 run on 2bc1075 (the revert + homekeys-4 + wifi-icon-2); origin/main = f434dec.
+The settings card opens the stock settings again; the volume page is gone from tree and pen; rollback volume-3 restores the volume-2-era bytes if ever needed.
+Side note: 6 "Cannot assign [undefined] to int" lines from RecorderPage.qml:68 at 19:44 (the owner opened the recorder) — rec-state raced a missing sec field; the recorder session owns that page.

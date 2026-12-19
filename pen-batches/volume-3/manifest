@@ -1,0 +1,6 @@
+# The settings card back to the stock page: VolumeKeys.qml and CastleHome.qml
+# as the trunk has them; post.sh removes VolumePage.qml and its qmlc.
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/: do not edit by hand.
+VolumeKeys.qml | /userdata/vibewand/unified/VolumeKeys.qml | 644
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644

@@ -23,6 +23,7 @@ PIECE=32768
 PAGE="${1:?a page: 0 or 1}"
 OUT="${2:?an output png}"
 LIT="${3:-}"
+WHICH="${4:-CastleHome.qml}"   # another page of pen-unified/, drawn instead of the home
 
 sh_() { "$ADB" -s "$SERIAL" shell "$@" </dev/null 2>&1 | tr -d '\r'; }
 quiet() { while pgrep -f '[p]latform-tools/adb -s' >/dev/null; do sleep 2; done; }
@@ -37,9 +38,14 @@ stage() { # stage <local> <remote>: only when the pen has not these bytes alread
     fi
 }
 
-python3 "$HERE/prepare.py" "$BUILD" --fonts pen >/dev/null
-printf 'import QtQuick 2.7\n\nShot { page: "unified/CastleHome.qml"; setup: "loader.item.page = %s%s"; saveTo: "%s/out.png" }\n' \
-    "$PAGE" "${LIT:+; loader.item.lit = '$LIT'}" "$R" >"$BUILD/go.qml"
+python3 "$HERE/prepare.py" "$BUILD" --fonts pen --page "$WHICH" >/dev/null
+if [ "$WHICH" = "CastleHome.qml" ]; then
+    printf 'import QtQuick 2.7\n\nShot { page: "unified/CastleHome.qml"; setup: "loader.item.page = %s%s"; saveTo: "%s/out.png" }\n' \
+        "$PAGE" "${LIT:+; loader.item.lit = '$LIT'}" "$R" >"$BUILD/go.qml"
+else
+    # another page has no page to turn and no tile to light
+    printf 'import QtQuick 2.7\n\nShot { page: "unified/%s"; setup: ""; saveTo: "%s/out.png" }\n' "$WHICH" "$R" >"$BUILD/go.qml"
+fi
 
 quiet
 sh_ "rm -rf $R/out.png; mkdir -p $R/unified $R/stubs $R/assets/home" >/dev/null

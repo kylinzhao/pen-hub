@@ -1,0 +1,8 @@
+# The volume page, the home that opens it, and the keys they speak through: a
+# inside 设置, the stock settings one tap deeper under 更多设置. VolumeKeys.qml is here because the page's adjusts needs it and the pen held the version before it: volume-1 missed it and the push logged Cannot assign to non-existent property adjusts. All
+# are ours; nothing shared changes.
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/: do not edit by hand.
+VolumeKeys.qml | /userdata/vibewand/unified/VolumeKeys.qml | 644
+VolumePage.qml | /userdata/vibewand/unified/VolumePage.qml | 644
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644

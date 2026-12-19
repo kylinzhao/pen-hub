@@ -246,11 +246,11 @@ function logic(src) {
     const answer = () => selectors.every(f => { try { f(); return true; } catch (e) { console.log('     ' + e.message); return false; } });
 
     console.log('-- home');
-    check(same(root.homeItems.map(t => t.label), ['查词典', '对话翻译', '识图朗读', 'AI 聊天', '语音速记', '朗读', '生词本', '历史记录', '设置']), 'the nine items in the required order');
+    check(same(root.homeItems.map(t => t.label), ['查词典', '对话翻译', '识图朗读', 'AI 聊天', '语音速记', '生词本', '历史记录', '设置']), 'the eight items in the required order');
     check(boxes.every(b => b[0] >= 0 && b[1] >= 0 && b[0] + b[2] <= 320 && b[1] + b[3] <= 170), 'every tile is inside 320 by 170');
     check(boxes.every((a, i) => boxes.every((b, j) => i >= j || !overlap(a, b))), 'no two tiles overlap');
     check(boxes[0][2] * boxes[0][3] > Math.max(...boxes.slice(1).map(b => b[2] * b[3])), '查词典 is the largest tile');
-    check(new Set(root.homeItems.map(t => t.key)).size === 9 && root.homeItems.every(t => t.key === 'dict' || t.key === 'translate' || root.pages[t.key] !== undefined), 'nine distinct keys, each one a page or the factory app');
+    check(new Set(root.homeItems.map(t => t.key)).size === 8 && root.homeItems.every(t => t.key === 'dict' || t.key === 'translate' || root.pages[t.key] !== undefined), 'eight distinct keys, each one a page or the factory app');
     snap({ focus: '启动' });
     check(answer() && !root.listPageOpen() && root.talkHeadline() === '', 'every selector answers on home, with nothing to show');
     root.recording = true;
@@ -258,7 +258,7 @@ function logic(src) {
     root.recording = false;
     fresh(); root.openPage('dict'); root.openPage('translate');
     check(same(scope.ws.sent, [{ action: 'switch_stock' }, { action: 'switch_stock' }]) && root.page === 'home', '查词典 and 对话翻译 send switch_stock and stay on home');
-    for (const [key, id, title] of [['read', 'launcher:read', '朗读'], ['words', 'launcher:words:1', '生词本'], ['history', 'launcher:history:1', '历史记录']]) {
+    for (const [key, id, title] of [['words', 'launcher:words:1', '生词本'], ['history', 'launcher:history:1', '历史记录']]) {
         fresh(); root.openPage(key);
         check(root.page === key && same(last(), { action: 'switch_conversation', id: id, title: title }), key + ' opens and asks for page 1 as ' + id);
     }
@@ -268,25 +268,25 @@ function logic(src) {
     }
 
     console.log('-- list pages');
-    root.openPage('read');
+    root.openPage('words');
     snap({ focus: P });
-    check(root.request === 'read' && root.listRows.length === 0 && root.listEmptyLine() === '正在读取...', 'the page waits while the headline is the pending line');
-    snap({ focus: '朗读', last_text: '第 1/3 页', conversations: rows });
+    check(root.request === 'words' && root.listRows.length === 0 && root.listEmptyLine() === '正在读取...', 'the page waits while the headline is the pending line');
+    snap({ focus: '生词本', last_text: '第 1/3 页', conversations: rows });
     check(root.request === '' && same([root.listPage, root.listTotal], [1, 3]) && root.listRows.length === 4, 'the hub answer fills four rows and the pager 1/3');
     fresh(); root.turnPage(-1);
     check(scope.ws.sent.length === 0, 'nothing to send before page 1');
     scope.answerTimer.restarts = 0; root.turnPage(1);
-    check(same(last(), { action: 'switch_conversation', id: 'launcher:read:2', title: '朗读' }) && same([root.listPage, root.listTotal, root.listRows.length], [0, 0, 0]) && scope.answerTimer.restarts === 1, '下一页 asks for launcher:read:2 and clears the page until answered');
-    snap({ focus: P }); snap({ focus: '朗读', last_text: '第 2/3 页', conversations: rows });
+    check(same(last(), { action: 'switch_conversation', id: 'launcher:words:2', title: '生词本' }) && same([root.listPage, root.listTotal, root.listRows.length], [0, 0, 0]) && scope.answerTimer.restarts === 1, '下一页 asks for launcher:words:2 and clears the page until answered');
+    snap({ focus: P }); snap({ focus: '生词本', last_text: '第 2/3 页', conversations: rows });
     fresh(); root.turnPage(1);
-    check(last().id === 'launcher:read:3', '下一页 again asks for launcher:read:3');
-    snap({ focus: '朗读', last_text: '第 3/3 页', conversations: rows });
+    check(last().id === 'launcher:words:3', '下一页 again asks for launcher:words:3');
+    snap({ focus: '生词本', last_text: '第 3/3 页', conversations: rows });
     fresh(); root.turnPage(1); root.turnPage(2);
     check(scope.ws.sent.length === 0, 'nothing to send past the last page');
     fresh(); root.turnPage(1); root.turnPage(-1);
     check(scope.ws.sent.length === 1, 'a second tap while a page is loading sends nothing');
-    snap({ focus: '朗读', last_text: '第 4/9 页', conversations: rows }); root.turnPage(-1);
-    check(last().id === 'launcher:read:3', '上一页 asks for launcher:read:3');
+    snap({ focus: '生词本', last_text: '第 4/9 页', conversations: rows }); root.turnPage(-1);
+    check(last().id === 'launcher:words:3', '上一页 asks for launcher:words:3');
     root.speakRow(rows[2]);
     check(same(last(), { action: 'switch_conversation', id: 'w3', title: 'cat' }), 'a row tap sends the id and title of that row');
 
@@ -299,7 +299,7 @@ function logic(src) {
     snap({ focus: '生词本', conversations: [], last_text: '第 1/1 页' });
     check(root.listEmptyLine() === '这里还是空的', 'a late answer with no rows reads as empty, not as failed');
 
-    root.openPage('read'); snap({ focus: '生词本', conversations: [{ id: 'old' }] }); snap({ focus: P }); snap({ focus: '朗读', last_text: '第 1/1 页', conversations: rows });
+    root.openPage('history'); snap({ focus: '生词本', conversations: [{ id: 'old' }] }); snap({ focus: P }); snap({ focus: '历史记录', last_text: '第 1/1 页', conversations: rows });
     check(root.listRows.length === 4 && root.listTotal === 1, 'a snapshot older than the request does not pin the old rows');
 
     console.log('-- capture');
@@ -350,7 +350,7 @@ function logic(src) {
     check(same(scope.ws.sent[0], { action: 'ptt_down', mode: 'code_input' }) && root.talkBusy() && root.busyLabel() === '正在记下来', '语音速记 press sends ptt_down in code_input and waits under 正在记下来');
     snap({ status: 'idle', focus: '记下了', last_text: '明天带彩笔' });
     check(root.talkHeadline() === '记下了', '语音速记 shows what the hub confirms');
-    root.openPage('read');
+    root.openPage('words');
     check(scope.ws.sent.length > 0 && root.voiceMode === '', 'a list request takes the text away from the talk pages');
     root.applyRms({ type: 'rms', recording: true, rms: 0.25, rec_ms: 300 });
     check(root.rmsLevel === 0.25 && root.recMs === 300, 'an rms frame carries the level and the elapsed time');

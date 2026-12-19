@@ -1,7 +1,7 @@
 [project]
 name = "pen-hub"
 version = "0.0.0"
-description = "Home-server companion for the Sogou TR205 pen: voice assistant, memos and read-aloud over the vibewand wire protocol."
+description = "Home-server companion for the Sogou TR205 pen: voice assistant and memos over the vibewand wire protocol."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

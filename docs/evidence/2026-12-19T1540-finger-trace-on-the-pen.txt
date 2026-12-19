@@ -1,0 +1,17 @@
+The finger's channel given to the old and the new engine on the pen itself, 2026-12-19 15:41 (both from RAM, fast=1, latency=0, pace=0)
+
+pair.json (tests/fixtures/pengame/pair.json) has two notes at 500 ms: the first for 音量减, the second for 音量加.
+Each trace is the channel every 5 ms, as tools/pen_key_watch.sh recorded it at 15:19 to 15:24:
+
+  down: 500 ms 195, 180, 170, 168, 165, 195, 180, 170, 168, 165, then the rise 400, 730, 877, 949, 989; 1018 elsewhere
+  up:   500 ms 9, 10, 11, then the rise 329, 680, 848, 934, 977, 1000; 1018 elsewhere
+
+pengame-old is 25fa4d5's binary (62dfea1155cc: the boundary at 171 counts); pengame is 5242d8e's (f321d27df3d7).
+"notes" of the final state: one digit a note, 1 perfect, 3 missed.
+
+  pengame-old down: 31
+  pengame-old up: 31
+  pengame down: 13
+  pengame up: 31
+
+The old engine lost 音量减's own note and hit the other key's with it: both keys were one lane. The new one hits each note with its own key, and nothing in the rises presses a lane.

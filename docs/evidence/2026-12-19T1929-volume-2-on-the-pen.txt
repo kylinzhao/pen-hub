@@ -1,0 +1,3 @@
+volume-1 applied 17:23:24 shipped only VolumePage.qml + CastleHome.qml; the pen held the VolumeKeys.qml from before adjusts, so the push logged "Cannot assign to non-existent property adjusts" (12 lines, 19:26:54-19:27:01) and the page did not come up — the owner read it as the settings page frozen.
+volume-2 applied 19:29:39 from the trunk (bee9f84): VolumeKeys.qml e437e986 + VolumePage.qml + CastleHome.qml, 3 file(s) verified; restart through the wrapper, qml problems: 0; pen-Qt render drew the page again; zero "Cannot assign" lines after the restart.
+rollback volume-2 (it holds all three files).

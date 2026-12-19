@@ -1,0 +1,10 @@
+# file in this directory | path on the pen | mode
+# Written by make.sh out of unified-1 and home-1: do not edit by hand.
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
+LibraryPage.qml | /userdata/vibewand/unified/LibraryPage.qml | 644
+TrackListPage.qml | /userdata/vibewand/unified/TrackListPage.qml | 644
+PenKit.js | /userdata/vibewand/unified/PenKit.js | 644
+home/glow-library.png | /userdata/vibewand/assets/home/glow-library.png | 644
+home/label-library.png | /userdata/vibewand/assets/home/label-library.png | 644
+home/sig-history.png | /userdata/vibewand/assets/home/sig-history.png | 644
+home/sig-library.png | /userdata/vibewand/assets/home/sig-library.png | 644
