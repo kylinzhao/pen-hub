@@ -1,0 +1,8 @@
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/: do not edit by hand.
+# The hold begins the function: 语音速记 opens already listening, the
+# key's release saves the memo; 录音 opens already recording, a tap of
+# either key ends it. Rides on homekeys-1 (applied 2026-12-19 16:15).
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
+MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644
+RecorderPage.qml | /userdata/vibewand/unified/RecorderPage.qml | 644

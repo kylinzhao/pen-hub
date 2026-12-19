@@ -65,6 +65,14 @@ Item {
         PenSettings.pageStack.pop()
     }
 
+    // A hold of a side key on the home opened the page: the memo begins at
+    // once (the owner, 2026-12-19: the hold goes into the function already
+    // recording, not merely into the page). Letting the key go is this
+    // page's own stop, through its VolumeKeys.
+    function beginByKey() {
+        memo.startRecording()
+    }
+
     // The helper that starts the recording stops the speech first; the page
     // says it listens once arecord really runs.
     function startRecording() {
