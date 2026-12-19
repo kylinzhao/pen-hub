@@ -32,11 +32,11 @@ Item {
     property bool slidePopEnabled: true
     property bool hideStockStatusBar: true
 
-    // The volume as the stock app keeps it: 0 to 10 (page.top 10), or 0 to 100
-    // on a build that keeps the wide scale (page.top 100, stepped ten at a
+    // The volume as the stock app keeps it: 0 to 10 (page.scaleTop 10), or 0 to 100
+    // on a build that keeps the wide scale (page.scaleTop 100, stepped ten at a
     // time). -1 says the stock value was not a number and nothing is known yet.
     property int level: -1
-    property int top: 10
+    property int scaleTop: 10
 
     function goBack() {
         PenSettings.pageStack.pop()
@@ -46,7 +46,7 @@ Item {
         var v = configManager.volume
         if (typeof v === "number" && !isNaN(v)) {
             page.level = Math.round(v)
-            page.top = page.level > 10 ? 100 : 10
+            page.scaleTop = page.level > 10 ? 100 : 10
         }
     }
 
@@ -55,11 +55,11 @@ Item {
     // lands there, whichever key spoke — and is written to the stock app the
     // moment a finger or a key says otherwise.
     function stepVolume(delta) {
-        var step = page.top === 100 ? 10 : 1
-        var at = page.level < 0 ? (page.top === 100 ? 50 : 3) : page.level + delta * step
-        at = Math.max(0, Math.min(page.top, at))
+        var step = page.scaleTop === 100 ? 10 : 1
+        var at = page.level < 0 ? (page.scaleTop === 100 ? 50 : 3) : page.level + delta * step
+        at = Math.max(0, Math.min(page.scaleTop, at))
         page.level = at
-        devManager.setVolume(page.top === 100 ? at : at * 10)
+        devManager.setVolume(page.scaleTop === 100 ? at : at * 10)
         configManager.volume = at
     }
 
@@ -67,7 +67,7 @@ Item {
     function blocksLit() {
         if (page.level < 0)
             return 0
-        return Math.round(page.level * 10 / page.top)
+        return Math.round(page.level * 10 / page.scaleTop)
     }
 
     Component.onCompleted: page.readVolume()
@@ -171,7 +171,7 @@ Item {
         height: 68
         radius: 12
         color: moreArea.pressed ? "#303a72" : "#1a214a"
-        border.color: page.level >= page.top ? "#38417a" : "#cfa85a"
+        border.color: page.level >= page.scaleTop ? "#38417a" : "#cfa85a"
         border.width: 2
 
         Text {
@@ -179,7 +179,7 @@ Item {
             text: "+"
             font.pixelSize: 30
             font.bold: true
-            color: page.level >= page.top ? "#8a82aa" : "#f9e7b0"
+            color: page.level >= page.scaleTop ? "#8a82aa" : "#f9e7b0"
         }
 
         MouseArea {

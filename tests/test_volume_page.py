@@ -145,7 +145,7 @@ var sets = []
 var configManager = { volume: 5 }
 var devManager = { setVolume: function (v) { sets.push(v) } }
 var PenSettings = { pageStack: { pops: 0, pop: function () { PenSettings.pageStack.pops += 1 } } }
-var page = { level: -1, top: 10 }
+var page = { level: -1, scaleTop: 10 }
 %s
 """
 
@@ -156,7 +156,7 @@ def test_the_volume_is_read_and_stepped_on_both_scales():
         HARNESS % functions()
         + """
 page.readVolume()
-same([page.level, page.top], [5, 10], "a value of 5 is the native scale")
+same([page.level, page.scaleTop], [5, 10], "a value of 5 is the native scale")
 page.stepVolume(1)
 same([page.level, configManager.volume, sets[sets.length - 1]], [6, 6, 60],
     "louder: 6 kept, and setVolume takes ten times it")
@@ -178,7 +178,7 @@ def test_a_wide_scale_is_stept_ten_at_a_time_and_set_as_it_is_kept():
         + """
 configManager.volume = 30
 page.readVolume()
-same([page.level, page.top], [30, 100], "a value over 10 is the wide scale")
+same([page.level, page.scaleTop], [30, 100], "a value over 10 is the wide scale")
 same(page.blocksLit(), 3, "three of ten blocks")
 page.stepVolume(1)
 same([page.level, configManager.volume, sets[sets.length - 1]], [40, 40, 40],

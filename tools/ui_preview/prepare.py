@@ -91,6 +91,20 @@ def stage(build: Path, mac: bool, page: str = "CastleHome.qml") -> None:
         text = STOCK_IMPORT.sub(
             'import "../stubs"\n', (ROOT / "pen-unified" / page).read_text("utf-8")
         )
+        # The stock app hands the page configManager and devManager as context
+        # objects, and a qmldir cannot declare a lowercase singleton to stand in
+        # for them; they become properties of the page's root, as the home's
+        # globalManager does. A volume of 3 lights three blocks of the level.
+        if "configManager" in text or "devManager" in text:
+            found = re.search(r"\n    id: \w+\n", text)
+            if found:
+                harness = (
+                    "\n    property QtObject configManager: QtObject { property int volume: 3 }"
+                    "\n    property QtObject devManager: QtObject {"
+                    '\n        function setVolume(v) { console.log("HARNESS volume " + v) }'
+                    "\n    }"
+                )
+                text = text[: found.end()] + harness + text[found.end() :]
         (build / "unified" / page).write_text(text, "utf-8")
         for name in PAGE_PARTS:
             if (ROOT / "pen-unified" / name).is_file():
