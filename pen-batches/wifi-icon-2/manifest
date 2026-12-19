@@ -1,0 +1,5 @@
+# The Wi-Fi mark's picture redrawn for its 14 pixels: three flat cream arcs
+# over a point, drawn at four times and Lanczos-ed to 14 by the build script.
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-ui/assets/home/: do not edit by hand.
+sig-wifi.png | /userdata/vibewand/assets/home/sig-wifi.png | 644
