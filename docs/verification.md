@@ -1762,3 +1762,14 @@ The owner wrote “可以上笔测试了”. The pen was read before anything wa
 **Open from this.** `tools/pen_batch.sh` should look for the Mac's backup before it judges a file's size: a second apply over USB of a batch that holds a file over 49 KB is refused for nothing. A change to a batch that is on the pen should go into a new batch, so that one command undoes it.
 
 **Not verified:** everything by hand with this engine — the owner has the pen and RG1 to RG8 of `docs/brief.md` §12 are open; both keys pressed together; the home's held-key shortcuts (音量加 for three seconds opens 语音速记, 音量减 for ten opens 录音) beside a game page, whose menus hold a key to start; the voice plays with a child's voice; the latency of 456 by ear.
+
+## The volume page of 设置 (2026-12-19)
+
+The owner asked for a dedicated volume adjuster inside 设置 (“设置里面增加一个专门的调节音量的功能，便于我不知道怎么调节的时候进去调”), and the 设置 card now opens `VolumePage.qml`: − and + as 88 by 68 keys, the level as ten blocks and a number, 更多设置 pushing the stock settings page. The keys adjust on this page (`VolumeKeys.adjusts`: a tap of 音量减 quieter, of 音量加 louder; the page's absolute `setVolume` overrides the factory's own step) and nowhere else changed. The scale is the carved stock one: `configManager.volume` 0 to 10, `devManager.setVolume` ten times it, a 0–100 build stepped ten at a time, as RadioPage's pills do.
+
+- **17:23:24 — volume-1 applied** (2 files: `VolumePage.qml`, `CastleHome.qml`; the pen's home before it differed from the trunk's by exactly the tile line and its comment, diffed first hand). Evidence: `docs/evidence/2026-12-19T1723-volume-1-on-the-pen.txt`.
+- **17:24 — app restarted through the wrapper**: app ×1, hook `{"ok":true}`, qml problems: 0, panel on.
+- **17:26 — the page drawn by the pen's own Qt 5.9.4** (`tools/ui_preview/render_pen.sh 0 … '' VolumePage.qml`, from RAM, nothing under /userdata touched): the level reads **3** — the real `configManager.volume`, live. Evidence: `docs/evidence/2026-12-19T1726-volume-page-on-the-pen.png` (+ -4x).
+- **Observed on the pen at 17:27:** `configManager.volume` 3 while `/userdata/databases/dictpen-Cf.ini` keeps `Volume=1` — the factory persists lazily, as with the radio's volume pill.
+
+**Not verified by a person:** RV1–RV3 of `docs/brief.md` §13 — a finger on the 设置 card, − and + heard to change the sound, the keys tapped on this page, 更多设置 in and back, and whether the level survives an app restart (the pen render only proves the page loads and reads the live value).
