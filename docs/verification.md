@@ -1833,3 +1833,5 @@ ReferenceError —— 等真手按过才算数。
   `tools/pen_batch.sh rollback homekeys-4`。重启 qml problems: 0，面板在画。
 
 **Not done by a person:** 按住音量减约五秒进录音并已开录——等真手按过才算数。
+
+**20:38:37 — volume-3 put the ending on the pen.** Applied from the trunk after the 20:38:14 green run (1772 passed, 0 failed) on the merge of the revert with homekeys-4 and wifi-icon-2: the pen's `VolumeKeys.qml` and `CastleHome.qml` are the trunk's bytes (b792bb16 / 378ff211), `VolumePage.qml` and its qmlc are removed by the batch's post.sh, restart clean, no assigns-warning from the page since. The 设置 card opens the stock settings again. Evidence: `docs/evidence/2026-12-19T2038-volume-3-on-the-pen.txt`.
