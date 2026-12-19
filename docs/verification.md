@@ -1706,3 +1706,25 @@ taken `cb0ym81i` off and uploaded again: the file's name on the phone is what th
 
 **Not done by a person:** the figure seen on a phone's screen after this batch (the page's sum was
 done by hand from the same number the page is given).
+
+## 2026-12-19 — 首页侧键直达（batch `homekeys-1`）和游戏（batch `games-1`）
+
+- 16:05, **整套测试在合并后的主干树上跑完一遍**：1763 passed, 1 skipped, 0 failed
+  （一次完整运行，读自该次输出末行）。合并 25fa4d5（games 入主干）+ f338411
+  （poteto/homekeys）+ 13b8eb0（重灌 homekeys-1/games-1，pageCount 检查钉到六页）。
+- 16:13:49, **games-1 上笔**：182 个文件逐一 sha256 校验；预检里引擎在笔上真跑完
+  一段谱面（`"phase":"done"`）。笔上原本没有七个游戏页，合并后的首页带它们的卡，
+  所以两批必须一起上，否则首页七张卡点了没反应。
+- 16:15:50, **homekeys-1 上笔**：HomeKeys.qml 4439 字节（cb043320）、CastleHome.qml
+  （e8207e38，六页合并版）、HomeTile.qml（477cae0a）三文件校验；备份在
+  `pen-hub-bak/homekeys-1`、`pen-hub-bak/games-1`；回滚
+  `tools/pen_batch.sh rollback homekeys-1`、`rollback games-1`。
+- 16:17, wrapper 重启：应用单实例，钩子 `{"ok":true}`（127.0.0.1:18791），
+  **qml problems: 0**，面板在画（dpms On、VOP ACTIVE）。
+- 布局证据（笔自己的 Qt 5.9 渲染，按住到六成时的样子）：按住音量加，首页翻到
+  说与听页，语音速记卡点亮、卡片底部金线走到六成
+  （/tmp/homekeys-hold-memo-pen.png）；按住音量减，常用页录音卡同样
+  （/tmp/homekeys-hold-record-pen.png）。
+
+**Not done by a person:** 真手按住音量加约 3 秒进语音速记、按住音量减约 10 秒进录音，
+以及七张游戏卡各进一次——等人在笔上按过才算数。

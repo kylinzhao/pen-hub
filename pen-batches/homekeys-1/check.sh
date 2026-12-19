@@ -22,4 +22,4 @@ grep -q 'onMemoRequested: home.open("memo")' "$b/CastleHome.qml" || { echo "the 
 grep -q 'onRecordRequested: home.open("record")' "$b/CastleHome.qml" || { echo "the staged home holds no 录音"; exit 1; }
 grep -q "property real hold: 0" "$b/HomeTile.qml" || { echo "the staged card has no gold line of the hold"; exit 1; }
 grep -q "readonly property int pageCount: 6" "$b/CastleHome.qml" || { echo "the staged home has not four pages"; exit 1; }
-echo "the home holds a key for 语音速记 and one for 录音, four pages kept"
+echo "the home holds a key for 语音速记 and one for 录音, six pages kept"
