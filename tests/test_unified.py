@@ -475,12 +475,13 @@ homeKeys._tick()
 same([fired.memo, fired.record, fired.ended, homeKeys.holding, homeKeys.held],
      [1, 0, 1, "", 0], "25 hundredths: the memo opens and the hold is over")
 same(PenSettings.showVolumeSlider, true, "the slider comes back")
-// 音量减, held ten seconds: 95 hundredths more.
+// 音量减, held five seconds: 50 hundredths more (the owner, 2026-12-19
+// evening: the first ten was too long).
 homeKeys._begin("down")
-for (i = 0; i < 94; i++) homeKeys._tick()
-same(fired.record, 0, "94 hundredths of down: not yet")
+for (i = 0; i < 49; i++) homeKeys._tick()
+same(fired.record, 0, "49 hundredths of down: not yet")
 homeKeys._tick()
-same([fired.record, fired.memo], [1, 1], "95 hundredths: the recorder opens")
+same([fired.record, fired.memo], [1, 1], "50 hundredths: the recorder opens")
 // Let go early and nothing opens, and the slider comes back.
 homeKeys._begin("up")
 homeKeys._tick()

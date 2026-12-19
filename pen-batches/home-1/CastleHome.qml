@@ -471,7 +471,7 @@ Item {
     }
 
     // The pen's side keys on the home: 音量加 held three seconds opens
-    // 语音速记 already listening, 音量减 held ten the 录音 already recording
+    // 语音速记 already listening, 音量减 held five the 录音 already recording
     // (the owner, 2026-12-19: 进入功能直接开始录音). The hold turns to the
     // page of the card it opens and lights it, so the child sees what is
     // coming and how much is left; released early, nothing opens.
