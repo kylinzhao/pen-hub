@@ -1814,3 +1814,5 @@ The owner asked for a dedicated volume adjuster inside 设置 (“设置里面�
 
 **Not done by a person:** 按住键时看到卡片点亮、金线走满、页面翻开而日志无
 ReferenceError —— 等真手按过才算数。
+
+**What volume-1 missed, and volume-2 mended (19:29:39).** The first apply shipped only the two files it changed; the pen still held the `VolumeKeys.qml` from before `adjusts`, the page's push logged "Cannot assign to non-existent property adjusts" (12 lines, 19:26:54–19:27:01) and the page would not come up — the owner read that as the settings page frozen. volume-2 carries `VolumeKeys.qml` beside the page and the home (its js needed nothing), applied 19:29:39, restart clean, the page drawn again by the pen's Qt, and no such line after the restart. Evidence: `docs/evidence/2026-12-19T1929-volume-2-on-the-pen.txt`. The lesson stands beside the refills: a batch carries every file the feature touches, and a batch on the pen is changed through a new small batch.
