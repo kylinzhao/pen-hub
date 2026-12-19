@@ -1796,3 +1796,21 @@ The owner asked for a dedicated volume adjuster inside 设置 (“设置里面�
 
 **Not done by a person:** 按住音量加约 3 秒 → 语音速记打开即在听（说话，松手即存）；
 按住音量减约 10 秒 → 录音打开即在录（再点一下停）——等真手按过才算数。
+
+## 2026-12-19 19:04 — 按住反馈的那颗雷（batch `homekeys-3`）
+
+- wifi-icon 会话在笔上日志里发现（17:22:49）：`CastleHome.qml:443
+  ReferenceError: homeKeys is not defined` —— onHoldStarted 引用的
+  `homeKeys` 是 HomeKeys.qml **内部**的 id，CastleHome 里的实例没有 id，
+  运行时解析不到：按住会开页，但翻页和点亮的反馈抛错。三批已上笔的首页
+  （homekeys-1/2 和 volume-1 的版本）都带着它；qml problems: 0 查不出它
+  （它是运行时句柄错误，不是加载错误）。
+- 修复：实例声明处加 `id: homeKeys`（6fcea44），静态测试钉住 id 行；
+  trunk 8590ffd 全套一次全绿 **1783 passed, 0 failed**（EXIT=0）。
+- 19:04:58, **homekeys-3 上笔**（USB，一个文件 CastleHome.qml 17938 字节，
+  sha256 c44bb991 与批内一致），备份 `pen-hub-bak/homekeys-3`；回滚
+  `tools/pen_batch.sh rollback homekeys-3`。19:06 wrapper 重启：应用单实例、
+  钩子 `{"ok":true}`、qml problems: 0、面板在画。
+
+**Not done by a person:** 按住键时看到卡片点亮、金线走满、页面翻开而日志无
+ReferenceError —— 等真手按过才算数。
