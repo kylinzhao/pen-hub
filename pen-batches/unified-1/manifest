@@ -37,6 +37,7 @@ ChordPage.qml | /userdata/vibewand/unified/ChordPage.qml | 644
 DictationPage.qml | /userdata/vibewand/unified/DictationPage.qml | 644
 DictationRunPage.qml | /userdata/vibewand/unified/DictationRunPage.qml | 644
 DictButton.qml | /userdata/vibewand/unified/DictButton.qml | 644
+HomeKeys.qml | /userdata/vibewand/unified/HomeKeys.qml | 644
 HomeTile.qml | /userdata/vibewand/unified/HomeTile.qml | 644
 LibraryPage.qml | /userdata/vibewand/unified/LibraryPage.qml | 644
 MemoPage.qml | /userdata/vibewand/unified/MemoPage.qml | 644

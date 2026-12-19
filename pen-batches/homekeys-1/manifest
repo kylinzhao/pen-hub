@@ -1,0 +1,8 @@
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/: do not edit by hand.
+# The side keys of the home: a held 音量加 of about three seconds opens
+# 语音速记, a held 音量减 of about ten the 录音, with the card lit and a
+# gold line for how much is left; a tap keeps the factory's volume.
+HomeKeys.qml | /userdata/vibewand/unified/HomeKeys.qml | 644
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
+HomeTile.qml | /userdata/vibewand/unified/HomeTile.qml | 644
