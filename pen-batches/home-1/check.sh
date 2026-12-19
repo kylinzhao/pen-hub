@@ -8,7 +8,7 @@
 # on the first and four on each of the others (the owner, 2026-12-15 and
 # 2026-12-17).
 echo "staged CastleHome.qml: $(sha256sum "$b/CastleHome.qml" | cut -c1-16), $(wc -c <"$b/CastleHome.qml" | tr -d ' ') bytes"
-grep -q 'readonly property int pageCount: 4' "$b/CastleHome.qml" || { echo "the staged home has not four pages"; exit 1; }
+grep -q 'readonly property int pageCount: 6' "$b/CastleHome.qml" || { echo "the staged home has not four pages"; exit 1; }
 n=0
 for p in RecorderPage.qml TunerPage.qml OctaveHome.qml VoiceFxPage.qml RadioPage.qml \
          DictationPage.qml DictationRunPage.qml DictButton.qml Dictation.js; do

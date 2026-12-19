@@ -77,13 +77,18 @@ def stage(build: Path, mac: bool, page: str = "CastleHome.qml") -> None:
     shutil.copy2(HERE / "Shot.qml", build / "Shot.qml")
     (build / "assets").symlink_to(ROOT / "pen-ui" / "assets")
     (build / "unified" / "CastleHome.qml").write_text(patched(QML.read_text(), mac), "utf-8")
-    for part in sorted((ROOT / "pen-unified").glob("HomeTile.qml")) + sorted(
-        (ROOT / "pen-unified").glob("Spell*")
+    for part in (
+        sorted((ROOT / "pen-unified").glob("HomeTile.qml"))
+        + sorted((ROOT / "pen-unified").glob("HomeKeys.qml"))
+        + sorted((ROOT / "pen-unified").glob("VolumeKeys.js"))
+        + sorted((ROOT / "pen-unified").glob("Spell*"))
     ):
         text = part.read_text("utf-8")
         if mac:
             for pen, mac_name in MAC_FAMILIES.items():
                 text = text.replace(f'"{pen}"', f'"{mac_name}"')
+        # a part carries the stock imports too: they go to the stubs as well
+        text = STOCK_IMPORT.sub('import "../stubs"\n', text)
         (build / "unified" / part.name).write_text(text, "utf-8")
     if page != "CastleHome.qml":
         # A page of ours: the stock imports go to the stubs, and nothing else of

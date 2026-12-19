@@ -17,7 +17,7 @@ for f in DictationPage.qml DictationRunPage.qml DictButton.qml Dictation.js Cast
   [ -s "$b/$f" ] || { echo "MISSING in the batch: $f"; exit 1; }
 done
 echo "staged CastleHome.qml: $(sha256sum "$b/CastleHome.qml" | cut -c1-16), $(wc -c <"$b/CastleHome.qml" | tr -d ' ') bytes"
-grep -q 'readonly property int pageCount: 4' "$b/CastleHome.qml" || { echo "the staged home has not four pages"; exit 1; }
+grep -q 'readonly property int pageCount: 6' "$b/CastleHome.qml" || { echo "the staged home has not four pages"; exit 1; }
 grep -q "z: 1" "$b/CastleHome.qml" && echo "the pager is lifted above the area of the drag" || { echo "the pager would not take a tap"; exit 1; }
 for p in HomeTile.qml SpellLook.js; do
   [ -s "/userdata/vibewand/unified/$p" ] || { echo "MISSING on flash: /userdata/vibewand/unified/$p, a part of the home (apply home-1 first)"; exit 1; }

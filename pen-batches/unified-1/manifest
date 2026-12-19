@@ -43,6 +43,7 @@ DancingLinePage.qml | /userdata/vibewand/unified/DancingLinePage.qml | 644
 DictationPage.qml | /userdata/vibewand/unified/DictationPage.qml | 644
 DictationRunPage.qml | /userdata/vibewand/unified/DictationRunPage.qml | 644
 DictButton.qml | /userdata/vibewand/unified/DictButton.qml | 644
+HomeKeys.qml | /userdata/vibewand/unified/HomeKeys.qml | 644
 HomeTile.qml | /userdata/vibewand/unified/HomeTile.qml | 644
 IdiomChainPage.qml | /userdata/vibewand/unified/IdiomChainPage.qml | 644
 KeyMenu.qml | /userdata/vibewand/unified/KeyMenu.qml | 644
