@@ -68,6 +68,7 @@ def c_string_define(source: str, name: str) -> str:
     [
         "CastleRoot.qml",
         "CastleHome.qml",
+        "HomeKeys.qml",
         "VolumeKeys.qml",
         "VolumePage.qml",
         "TranslatePage.qml",
@@ -211,6 +212,17 @@ def home_tables():
     found = re.search(r"readonly property var tiles: (\[.*?\n    \])", text, re.S)
     assert found, "tiles"
     return found.group(1)
+
+
+def keys_functions(wanted):
+    """Functions of HomeKeys.qml as JavaScript 5 text, to run outside QML."""
+    text = read("HomeKeys.qml")
+    out = []
+    for function in wanted:
+        found = re.search(rf"\n    function {function}\([^)]*\) {{.*?\n    \}}\n", text, re.S)
+        assert found, function
+        out.append(found.group(0))
+    return "".join(out)
 
 
 # A card as the table states it: key, name, page, x, y, w, h, sigil, kind, target.
@@ -422,6 +434,137 @@ same(chime.stops, opened.length,
         check=True,
     )
     assert done.stdout == ""
+
+
+def test_the_home_keys_open_memo_and_record_on_a_hold():
+    # The owner, 2026-12-19: on the home, 音量加 held three seconds opens
+    # 语音速记, 音量减 held ten the 录音. The count starts at the moment
+    # DevManager calls the press long (about 0.48 s in), so the goal is the
+    # rest of the hold in hundreds of a second: 25 and 95.
+    script = """
+var fired = { memo: 0, record: 0, started: [], moved: 0, ended: 0 }
+var Holders = { holders: 0 }
+var PenSettings = { showVolumeSlider: true }
+var homeKeys = { active: true, holding: "", held: 0, part: 0, _sliderWasShown: true }
+homeKeys.memoRequested = function() { fired.memo++ }
+homeKeys.recordRequested = function() { fired.record++ }
+homeKeys.holdStarted = function(key) { fired.started.push(key) }
+homeKeys.holdMoved = function(part) { fired.moved++ }
+homeKeys.holdEnded = function() { fired.ended++ }
+%s
+homeKeys.goalOf = goalOf; homeKeys.targetOf = targetOf
+homeKeys._begin = _begin; homeKeys._tick = _tick; homeKeys._fire = _fire
+homeKeys._end = _end; homeKeys._released = _released
+function same(got, want, what) {
+    if (JSON.stringify(got) !== JSON.stringify(want))
+        throw new Error(what + ": " + JSON.stringify(got) + " is not " + JSON.stringify(want))
+}
+// 音量加, held: the factory slider goes away while the hold lasts, and after
+// 25 hundredths the 语音速记 opens — the 25th tick is the first that opens.
+homeKeys._begin("up")
+same([fired.started, PenSettings.showVolumeSlider, Holders.holders], [["up"], false, 1],
+    "a hold takes the slider away while it lasts")
+var i
+for (i = 0; i < 24; i++) homeKeys._tick()
+same([fired.memo, homeKeys.held, Math.round(homeKeys.part * 100)], [0, 24, 96],
+    "24 hundredths of up: not yet")
+homeKeys._tick()
+same([fired.memo, fired.record, fired.ended, homeKeys.holding, homeKeys.held],
+     [1, 0, 1, "", 0], "25 hundredths: the memo opens and the hold is over")
+same(PenSettings.showVolumeSlider, true, "the slider comes back")
+// 音量减, held ten seconds: 95 hundredths more.
+homeKeys._begin("down")
+for (i = 0; i < 94; i++) homeKeys._tick()
+same(fired.record, 0, "94 hundredths of down: not yet")
+homeKeys._tick()
+same([fired.record, fired.memo], [1, 1], "95 hundredths: the recorder opens")
+// Let go early and nothing opens, and the slider comes back.
+homeKeys._begin("up")
+homeKeys._tick()
+homeKeys._tick()
+homeKeys._released("up")
+same([fired.memo, homeKeys.holding, PenSettings.showVolumeSlider, Holders.holders],
+     [1, "", true, 0], "an early release opens nothing")
+// A second key while one is held waits; the first one's page wins, and the
+// other key's release ends nothing.
+homeKeys._begin("up")
+homeKeys._begin("down")
+same(homeKeys.holding, "up", "a second key does not take the hold")
+homeKeys._released("down")
+same(homeKeys.holding, "up", "the other key's release ends nothing")
+for (i = 0; i < 25; i++) homeKeys._tick()
+same(fired.memo, 2, "the first key still opens its page")
+// The keys act only while the home is the page shown: under a page — the
+// memo's own VolumeKeys is talking then — the home hears nothing.
+homeKeys.active = false
+homeKeys._begin("down")
+same([homeKeys.holding, Holders.holders], ["", 0], "under a page the home takes nothing")
+"""
+    done = subprocess.run(
+        [
+            "node",
+            "-e",
+            script
+            % keys_functions(
+                ("goalOf", "targetOf", "_begin", "_tick", "_fire", "_end", "_released")
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert done.stdout == ""
+
+
+def test_the_home_holds_a_side_key_and_leaves_a_tap_to_the_factory():
+    keys = read("HomeKeys.qml")
+    # The keys arrive as DevManager's signals; only the long ones are ours.
+    for kept in [
+        "Connections {",
+        "target: devManager",
+        "onLongVolUpPressed:",
+        "onLongVolDownPressed:",
+        "onLongVolUpReleased:",
+        "onLongVolDownReleased:",
+    ]:
+        assert kept in keys, kept
+    # A tap steps the volume as the factory does: the home never announces one
+    # and never sets a level of its own.
+    assert "onVolDown:" not in keys and "onVolUp:" not in keys
+    assert "devManager.setVolume" not in keys
+    # The keys act only while the home is the page shown, which the factory
+    # stack shows as the page's own visibility.
+    assert "readonly property bool active: page !== null && page.visible" in keys
+    # The factory slider stays away only while a hold lasts, through the same
+    # count of holders the pages' VolumeKeys keeps.
+    assert "PenSettings.showVolumeSlider = false" in keys
+    assert "PenSettings.showVolumeSlider = homeKeys._sliderWasShown" in keys
+    assert "Holders.holders += 1" in keys and "Holders.holders -= 1" in keys
+    # The hold ticks only while a key is down and the home is the page shown.
+    assert 'running: homeKeys.active && homeKeys.holding !== ""' in keys
+    # What a hold opens, said where the child can see it.
+    assert "音量加" in keys and "语音速记" in keys
+    assert "音量减" in keys and "录音" in keys
+
+    home = read("CastleHome.qml")
+    assert "HomeKeys {\n        page: home\n" in home
+    assert 'onMemoRequested: home.open("memo")' in home
+    assert 'onRecordRequested: home.open("record")' in home
+    # The hold turns to the page of the card it opens and lights it, so the
+    # child sees what is coming from wherever the home stands.
+    assert "onHoldStarted:" in home
+    assert "home.goTo(home.pageOf(homeKeys.targetOf(key)))" in home
+    assert "home.lit = homeKeys.targetOf(key)" in home
+    assert "property real hold: 0" in home
+    assert "hold: home.lit === tile[0] ? home.hold : 0" in home
+
+    tile = read("HomeTile.qml")
+    # The gold line of the hold, along the foot of the card it opens, there
+    # only while the hold lasts.
+    assert "property real hold: 0" in tile
+    assert "visible: tileItem.hold > 0" in tile
+    assert "Look.palette.gold" in tile
 
 
 def test_the_root_is_the_stock_main_with_the_castle_first():

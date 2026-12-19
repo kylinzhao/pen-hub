@@ -33,7 +33,7 @@ Item {
     property var levels: []
     property string hint: "light"
     property var best: ({})
-    property int latency: 150
+    property int latency: 456
     property int bias: 0
     property bool calibrated: false
     property string notice: ""
@@ -121,7 +121,7 @@ Item {
             if (!data || !data.ok)
                 return
             var v = data.values
-            latency = Game.num(v.latency, 150)
+            latency = Game.num(v.latency, 456)
             calibrated = v.latency !== null && v.latency !== undefined
             if (v.hint === "ears" || v.hint === "light" || v.hint === "full")
                 hint = v.hint

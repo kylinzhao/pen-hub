@@ -1706,3 +1706,59 @@ taken `cb0ym81i` off and uploaded again: the file's name on the phone is what th
 
 **Not done by a person:** the figure seen on a phone's screen after this batch (the page's sum was
 done by hand from the same number the page is given).
+
+## The keys by a finger and the sound to the microphone (2026-12-19 15:04 to 15:45): the first engine read a held 音量减 as the other key, corrected; the sound pipe is 456 ms
+
+The owner wrote “可以上笔测试了”. The pen was read before anything was done to it: nobody was playing or recording, the stock app was the wrapper's child (wrapper 759 under `sg_launch.sh`, app 907), the newest backup was `music-6`, and the three files the batch shares with other sessions were as the day before (`pen_cmd.sh` 68810245, `CastleHome.qml` b30ea6cd, `dict_once.sh` 19e83ed1). The trunk had moved by ten commits (music-5 and music-6): merged as 25fa4d5, the whole suite on that tree 1759 passed and 1 skipped in its own file, the pre-flight passed on the pen's RAM at 15:23, and the trunk was fast-forwarded to 25fa4d5. The batch was not applied then: two probes of `games.md` §13 were run first, and one of them found the engine wrong.
+
+**P2, the sound pipe (15:11, the pen at 86 %).** `tools/pen_sound_pipe.sh` plays a click on every beat of a 100 BPM score with `latency=0` while the pen's own microphone records; the watcher notes the capture's position against the wall clock and every state the engine writes. 16 of 16 clicks heard: the sound reaches the microphone a median **456 ms** after the engine's clock says so, spread 2.7 ms (452 to 461). With `aplay`'s buffer at 200, 80 and 40 ms (the owner had lowered the volume to 30 %; those clicks are 80 to 140 counts over a room of 20 to 40) the takes give 452, 444 and 454: the time is the pen's own audio chain. The record: `docs/evidence/2026-12-19T1511-soundpipe.txt`. So the default `latency` is 456 now, in the engine, the helper and the three rhythm pages (it was 150, a guess).
+
+**P1, the keys by a finger (15:19 to 15:24: `tools/pen_key_watch.sh 300`, the owner's 23 presses).** 音量加 reads 8 to 11 counts. 音量减 reads 165 to 195: one reading of 173 to 195, then 165 to 170 for the rest of the hold. The channel falls in one reading and rises again in about four; the input layer told the same presses 0 to 99 ms after the channel changed, and said ESC once in the middle of a release. The record: `docs/evidence/2026-12-19T1525-keywatch.log`.
+
+**What this changes.** The first engine put the boundary between the two keys at 171 counts, so every held 音量减 read as 音量加: in 节奏大师 both keys would have been one lane. The device tree read the same day (`/proc/device-tree/adc-keys`) gives each key one voltage, the one it reads when pressed (音量加 17000, 音量减 300000, the home key 624000, the menu key 987000, ESC 1310000 µV, a keyup at 1800000), and the kernel's `adc-keys` gives a reading to the nearest of them; 171 counts is 音量减's own voltage. The engine now does the same: to 90 音量加, to 262 音量减, to 458 the home key, to 653 the menu key, to 884 ESC, above that no key. `pengame` is rebuilt (f321d27d, 22,720 bytes), the finger's trace is a test of its own (the old boundary loses 音量减's note and hits the other key's; the new one hits each), and the tests that were written against the old bands use the finger's counts. Given the same two traces on the pen itself, from RAM, the old binary answers 31 and 31 and the new one 13 and 31 (`docs/evidence/2026-12-19T1540-finger-trace-on-the-pen.txt`). The hold and quit tests of the engine say `latency=150`, the number their presses were timed for.
+
+**The fix's own suite (90036a1, 15:40 to 15:56, two other sessions' suites on the same Mac, load 9 to 11 on ten cores):** 1764 passed, 1 skipped, 1 failed, in its own file — `tests/test_radio.py::test_radio_state_goes_buffering_then_playing_and_the_sound_flows`, six frames of the scope's where 7 to 13 are wanted. Rerun at once, alone (15:56:25) and in its file (1 failed, 33 passed), it failed the same way under the same load. With no other suite running (quiet at 16:14:50): alone 3 of 3 passed (3.8, 3.4 and 5.0 s) and the file 34 passed. The test and everything it reads are the same bytes as the trunk's: nothing under `tests/test_radio.py`, `radio_*.sh` or `pentools` differs between 3966dc5 and 90036a1. So it was the load, and both results stand in the record.
+
+`tools/pen_sound_pipe.sh` had pushed the engine's directory for the engine (only its `take-only` mode had run before), and the analyzer took a full-scale spike of the capture's own for the only click and called the real ones a silent room (a floor of 2000 counts; the pen's clicks peak near 1600 at 86 %): both mended, with tests, and the tool takes `aplay`'s own words to measure a buffer by. Below about 60 % volume its plain threshold is not enough.
+
+**Not verified:** both keys pressed together (what the ladder reads then); the home, menu and ESC keys (in the device tree, probably not on the body); a round of the corrected engine on the pen (the pre-flight and the batch come next); anything played by hand; the voice plays' recognition of a child's voice.
+
+## 2026-12-19 — 首页侧键直达（batch `homekeys-1`）和游戏（batch `games-1`）
+
+- 16:05, **整套测试在合并后的主干树上跑完一遍**：1763 passed, 1 skipped, 0 failed
+  （一次完整运行，读自该次输出末行）。合并 25fa4d5（games 入主干）+ f338411
+  （poteto/homekeys）+ 13b8eb0（重灌 homekeys-1/games-1，pageCount 检查钉到六页）。
+- 16:13:49, **games-1 上笔**：182 个文件逐一 sha256 校验；预检里引擎在笔上真跑完
+  一段谱面（`"phase":"done"`）。笔上原本没有七个游戏页，合并后的首页带它们的卡，
+  所以两批必须一起上，否则首页七张卡点了没反应。
+- 16:15:50, **homekeys-1 上笔**：HomeKeys.qml 4439 字节（cb043320）、CastleHome.qml
+  （e8207e38，六页合并版）、HomeTile.qml（477cae0a）三文件校验；备份在
+  `pen-hub-bak/homekeys-1`、`pen-hub-bak/games-1`；回滚
+  `tools/pen_batch.sh rollback homekeys-1`、`rollback games-1`。
+- 16:17, wrapper 重启：应用单实例，钩子 `{"ok":true}`（127.0.0.1:18791），
+  **qml problems: 0**，面板在画（dpms On、VOP ACTIVE）。
+- 布局证据（笔自己的 Qt 5.9 渲染，按住到六成时的样子）：按住音量加，首页翻到
+  说与听页，语音速记卡点亮、卡片底部金线走到六成
+  （/tmp/homekeys-hold-memo-pen.png）；按住音量减，常用页录音卡同样
+  （/tmp/homekeys-hold-record-pen.png）。
+
+**Not done by a person:** 真手按住音量加约 3 秒进语音速记、按住音量减约 10 秒进录音，
+以及七张游戏卡各进一次——等人在笔上按过才算数。
+
+## The games on the pen's flash with the corrected engine (2026-12-19 16:05 to 16:41): batch `games-1` a second time, after the home keys had brought the first version
+
+**What happened while the fix was tested.** The trunk had been fast-forwarded to 25fa4d5 at 15:23, with the games as they were. The home-keys session took the pen to the trunk between 16:05 and 16:17 (its record is the section before this one): `games-1` at 16:13:49 with the first engine (62dfea11, which read a held 音量减 as the other key, and a latency of 150), `homekeys-1` at 16:15:50, a restart at 16:17, and the trunk fast-forwarded to 188b076. `last:lanes` in the pen's game database says that a round of 小星星 was started in 节奏大师 during that hour. At 16:21 the measured latency, 456, was kept in the pen's game database through the hook (`game-db`), so that the rounds of that hour were judged in time; it stays, for it is the default now.
+
+**The tree that was merged.** The trunk's home-keys change (188b076) was merged into the games branch at 16:19 (f0e055b: one conflict, the two sections of this file). Its whole suite, 16:22:04 to 16:35:53, in its own file: **1769 passed, 1 skipped, 0 failed**; ruff clean. The trunk was fast-forwarded to f0e055b at 16:36, with nothing else on it.
+
+**The write.** The first attempt, over USB at 16:36:37, was refused and wrote nothing: `dict_once.sh` is 62,940 bytes on the pen, over the USB limit, and `tools/pen_batch.sh` looks at a file's size before it looks for the Mac's backup, which had been there since 16:13. So the batch went over Wi-Fi (the pen on the home network with this Mac): `python3 -m http.server` on 9073, started for it and stopped after it, and `tools/pull_server.py` on 9072, the home-keys session's, still running. From 16:38:47 to 16:40:26: **182 files verified on the pen.** Five differ from what was there: `pengame`, `games_once.sh` and the three rhythm pages; the home, the dispatcher and the dictation helper are as the home-keys session left them.
+
+**The restart, 16:40:45 to 16:40:54.** No round was running. The stock app was ended and the wrapper started it again in 9 s: one app, 28347, a child of 28344 under the wrapper 881 and `sg_launch.sh` 759, all in state S; the hook answers; preload goes to `CastleRoot.qml`; **qml problems: 0**; the panel is on (bl_power 0, dpms On, VOP ACTIVE). The volume was at 60 %.
+
+**The engine on the flash** is f321d27d, and given the owner's two traces it answers 13 and 31, where the first engine answered 31 and 31. The record: `docs/evidence/2026-12-19T1640-games-1-on-the-pen.txt`.
+
+**Backups and rollback.** `pen-hub-bak/games-1` on the pen and `pen-backups/games-1` on the Mac hold the three files from before the games (the home b30ea6cd, the dispatcher 68810245, the dictation helper 19e83ed1) and, because this was the batch's second apply, the first version of the 179 others. `rollback games-1` puts the home, the dispatcher and the dictation helper back as they were before the games and the games' files back to their first version; the pen as it stood at 16:17 comes back with `rollback games-1` and then `apply homekeys-1`.
+
+**Open from this.** `tools/pen_batch.sh` should look for the Mac's backup before it judges a file's size: a second apply over USB of a batch that holds a file over 49 KB is refused for nothing. A change to a batch that is on the pen should go into a new batch, so that one command undoes it.
+
+**Not verified:** everything by hand with this engine — the owner has the pen and RG1 to RG8 of `docs/brief.md` §12 are open; both keys pressed together; the home's held-key shortcuts (音量加 for three seconds opens 语音速记, 音量减 for ten opens 录音) beside a game page, whose menus hold a key to start; the voice plays with a child's voice; the latency of 456 by ear.

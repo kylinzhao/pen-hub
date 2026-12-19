@@ -554,7 +554,7 @@ static void begin(pg_score_t *sc, void (*press)(int, double, double), void (*sta
     g.fs = g_fs;
     g.piece = g_fs / (1000 / PG_PIECE_MS);
     g.block = g_fs / 50;
-    g.latency = arg_num("latency", 150.0) / 1000.0;
+    g.latency = arg_num("latency", 456.0) / 1000.0;
     g.pw = arg_num("pw", 60.0) / 1000.0;
     g.gw = arg_num("gw", 140.0) / 1000.0;
     g.quit_ms = arg_num("quit_ms", 1000.0);

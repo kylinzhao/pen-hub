@@ -69,6 +69,34 @@ def test_a_silent_room_has_no_clicks():
     assert (got["clicks_heard"], got["matched"]) == (0, 0)
 
 
+def test_the_capture_s_opening_transient_is_not_a_click():
+    """The take of 2026-12-19 opened with a full-scale spike of the capture's own."""
+    opened = bytearray(recording(HEARD))
+    spike = struct.pack(f"<{RATE // 10}h", *([32000] * (RATE // 10)))
+    opened[: len(spike)] = spike
+    got = sp.report(bytes(opened), watch(WALL + 1.0), BPM, BEATS)
+    assert (got["clicks_heard"], got["matched"]) == (BEATS, BEATS), got
+    assert abs(got["pipe_median_ms"] - 150) < 3, got
+
+
+def test_the_pen_s_own_clicks_are_heard_above_their_room():
+    """The take of 2026-12-19 at 86 %: a room near forty counts with a burst of 126,
+    clicks from 800 to 1600 (a floor of 2000 called this take a silent room)."""
+    out = [int(59 * math.sin(i / 5) * math.sin(i / 97)) for i in range(int(10.5 * RATE))]
+    burst = int(7.5 * RATE)
+    out[burst : burst + 320] = [
+        int(126 * math.sin(2 * math.pi * 300 * i / RATE)) for i in range(320)
+    ]
+    for n, at in enumerate(HEARD):
+        top = 1612 if n % 4 == 0 else 900 + n
+        start = int(at * RATE)
+        for i in range(RATE // 50):
+            out[start + i] = int(top * math.exp(-i / 300) * math.sin(2 * math.pi * 1000 * i / RATE))
+    got = sp.report(struct.pack(f"<{len(out)}h", *out), watch(WALL + 1.0), BPM, BEATS)
+    assert (got["clicks_heard"], got["matched"]) == (BEATS, BEATS), got
+    assert abs(got["pipe_median_ms"] - 150) < 3, got
+
+
 def test_no_state_lines_compares_nothing():
     got = sp.report(recording(HEARD), "rate 16000", BPM, BEATS)
     assert (got["matched"], got["state_lines"]) == (0, 0)

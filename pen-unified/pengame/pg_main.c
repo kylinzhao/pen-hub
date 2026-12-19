@@ -2,13 +2,13 @@
  *
  *   pengame health
  *          {"ok":true,"pengame":"0.1"}
- *   pengame run score=FILE [keys=adc] [adc=PATH] [grab=1] [latency=150] [o=STATE]
+ *   pengame run score=FILE [keys=adc] [adc=PATH] [grab=1] [latency=456] [o=STATE]
  *            [r=16000] [pace=0.2] [pw=60] [gw=140] [quit_ms=1000] [hold_ms=1500]
  *            [events=FILE] [fast=1]
  *          A round: the score's sound on stdout for aplay, the keys read, the
  *          state file rewritten while it runs. Exit 2 and no sound when the
  *          score is refused or there is nothing to read the keys with.
- *   pengame calib [bpm=100] [seconds=10] [latency=150] [keys=adc] [adc=PATH] [grab=1]
+ *   pengame calib [bpm=100] [seconds=10] [latency=456] [keys=adc] [adc=PATH] [grab=1]
  *            [o=STATE] [events=FILE] [fast=1]
  *          Clicks for the calibration; at the end the state says how far the
  *          presses were from the beats.

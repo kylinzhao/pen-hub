@@ -123,9 +123,9 @@ own entry point, argument parsing and game. **`pentools` stays byte for byte
 what it is**: the four plays and the other sessions' tests depend on it.
 
 ```
-pengame run score=FILE [keys=/dev/input/event2] [grab=1] [latency=150] [o=STATE]
+pengame run score=FILE [keys=/dev/input/event2] [grab=1] [latency=456] [o=STATE]
                 [r=16000] [pace=0.2] [pw=60] [gw=140] [quit_ms=1000] [hold_ms=1500] [events=FILE] [fast=1]
-pengame calib [bpm=100] [seconds=10] [latency=150] [keys=…] [grab=1] [o=STATE] [events=FILE] [fast=1]
+pengame calib [bpm=100] [seconds=10] [latency=456] [keys=…] [grab=1] [o=STATE] [events=FILE] [fast=1]
 pengame health                                            {"ok":true,"pengame":"0.1"}
 ```
 
@@ -135,13 +135,21 @@ pengame health                                            {"ok":true,"pengame":"
 - **Where the keys come from.** The kernel reports the side keys only every
   100 ms (§1), which a rhythm game cannot judge on, so the engine reads the
   keys' ADC channel itself (`keys=adc`, the default; `adc=PATH` names another):
-  a read every 500 µs, a key down when three samples in a row fall in its band,
-  up when three in a row read 1024 or more, and the moment of the press is the
-  first of the three, in the engine's own monotonic clock. The bands, from the
-  device tree's thresholds: below 171 音量加 (lane 1), 171 to 354 音量减 (lane
-  0), 355 to 560 中译外, 561 to 745 外译中, 746 to 1023 ESC, 1024 and above no
-  key. The last three change nothing in the state and do not count towards the
-  quit. `keys=<an evdev device>` is still accepted for a device that reports at
+  a read every 500 µs, a key down when three samples in a row read nearest to
+  it, up when three in a row read nearest to no key, and the moment of the
+  press is the first of the three, in the engine's own monotonic clock. The
+  key a reading is nearest to, by counts: the device tree (`/proc/device-tree/
+  adc-keys`, read on the pen on 2026-12-19) gives every key one voltage, the
+  one it reads when pressed — 音量加 17000, 音量减 300000, the home key (412)
+  624000, the menu key (407) 987000, ESC 1310000 µV, and a keyup at 1800000 —
+  and the kernel gives a reading to the nearest of them: to 90 音量加 (lane 1),
+  to 262 音量减 (lane 0), to 458 the home key, to 653 the menu key, to 884 ESC,
+  above that no key. A finger read 音量加 at 8 to 11 and 音量减 at 165 to 195
+  (§13, P1). The first engine took the keys' own voltages for the boundaries —
+  171 counts is 音量减's — and read a held 音量减 as the other key; corrected
+  before anything went on flash. The last three keys change nothing in the
+  state and do not count towards the quit. `keys=<an evdev device>` is still
+  accepted for a device that reports at
   once: `poll` on it, and the engine's own clock at the read, never the event's
   time, which on this kernel is the wall clock.
 - `grab=1`: event2 is opened and taken with `ioctl(EVIOCGRAB)` for the life of
@@ -155,9 +163,12 @@ pengame health                                            {"ok":true,"pengame":"
   `k` is at score position `(n + (k − m) · rate / 1000) / rate − latency / 1000`
   seconds, in beats after the count-in. `latency` is the sound pipe (what
   `aplay`, dmix, the relay and the codec hold) and the player's own bias
-  together, in milliseconds: probe P2 measures the pipe, the calibration page
-  (§5) trims the whole. Until then the default is 150, the number
-  `OctaveBeatPage.qml` guesses.
+  together, in milliseconds. The default is 456, what P2 measured on
+  2026-12-19 (§13): sixteen clicks reached the pen's own microphone a median
+  456 ms after the engine's clock said so, spread 2.7 ms, and no smaller
+  buffer of `aplay` changed it. The helper and the three pages use the same
+  number when nothing is saved; the calibration page (§5) trims a player's
+  own bias from it.
 - **Judging.** A judged note waits for a key-down in its lane (2 takes either)
   from `t − gw` to `t + gw`: inside `pw` it is 1 (perfect), else 2 (good). At
   `t + gw` with no key it is 3 (miss). A key-down with no open note in its lane
@@ -401,8 +412,8 @@ On the Mac, as `tests/test_octave.py` and `tests/test_dictation.py` are:
 
 | # | Probe | Go / no-go |
 | --- | --- | --- |
-| P1 | the keys while a round runs. **Done in part, 2026-12-17 21:52 to 22:05 (`tools/keyprobe`, from RAM, the pen at volume 0):** the grab is granted beside the factory app, and with it held the app logged no key and stepped no volume; a written press is handed over only at the next 100 ms tick and never to another process while the grab holds, which is why the engine reads the ADC (§4); the channel reads in 52 µs and sits at 1015 to 1023 at rest. **Open, for a finger:** `keyprobe W` watches the channel beside event2; with the owner's presses it will say what each key reads when pressed, how long a press bounces, and how late the input layer reports it | a press seen within 5 ms of the ADC's first change; the bands of §4 hold, or are corrected from the log |
-| P2 | the sound pipe. **The tool is ready, not yet run with sound (it needs the volume above zero):** `tools/pen_sound_pipe.sh DIR` records the microphone in periods of 64 frames while `pengame` plays a click a beat with `latency=0`, a watcher notes the capture's position against the wall clock (card 0's `pcm1c`: the microphone is `plughw:0,1` behind `default`), and `scripts/analyze_soundpipe.py DIR` gives the distance from the engine's clock to the microphone, click by click. Its `take-only` mode ran on the pen on 2026-12-17: a 13 s take whole, 249 clock lines | the constant to within 20 ms; else the judge's windows grow |
+| P1 | the keys while a round runs. **Done in part, 2026-12-17 21:52 to 22:05 (`tools/keyprobe`, from RAM, the pen at volume 0):** the grab is granted beside the factory app, and with it held the app logged no key and stepped no volume; a written press is handed over only at the next 100 ms tick and never to another process while the grab holds, which is why the engine reads the ADC (§4); the channel reads in 52 µs and sits at 1015 to 1023 at rest. **Done with a finger, 2026-12-19 15:19 to 15:24 (`tools/pen_key_watch.sh 300`, the owner's 23 presses: `docs/evidence/2026-12-19T1525-keywatch.log`):** the channel falls in one reading and rises again in about four, so no boundary is crossed slowly; 音量加 reads 8 to 11; 音量减 reads 165 to 195 (one reading of 173 to 195, then 165 to 170); the input layer told the same presses 0 to 99 ms after the channel changed, and said ESC once in the middle of a release. The bands of §4 were wrong until then and were corrected from this log with the device tree's own numbers. Not seen: both keys together | a press seen within 5 ms of the ADC's first change (the engine dates it at the first of three samples, 1 ms) ✓; the bands of §4 corrected from the log ✓ |
+| P2 | the sound pipe. **Done 2026-12-19 15:11 at 86 % volume (`docs/evidence/2026-12-19T1511-soundpipe.txt`): 16 of 16 clicks heard, the sound reaches the microphone a median 456 ms after the engine's clock says so, spread 2.7 ms (452 to 461).** With `aplay`'s buffer at 200, 80 and 40 ms (the pen at 30 %, its clicks 80 to 140 counts) the same three takes give 452, 444 and 454: the time is the pen's own audio chain, not `aplay`'s. `tools/pen_sound_pipe.sh DIR [play] [aplay's words]` records the microphone in periods of 64 frames while `pengame` plays a click a beat with `latency=0`; `scripts/analyze_soundpipe.py DIR` compares. Its first run pushed the engine's directory for the engine and read a full-scale spike of the capture's own as a click; both are mended, and below about 60 % volume the clicks sit too near the room for it | the constant to within 20 ms ✓ (2.7 ms); 456 is the default `latency` |
 | P3 | the tip as a key: on a RAM page without `textScanEnabled`, a tip press — does the scan page open, does event3 reach the engine | no page change and the press seen: the tip is the confirm key; else the menus stay on the two keys |
 | P4 | a clap and a knock on the microphone beside a playing round (R7 of `octave.md`, never run) | nine of ten heard and at most two false in quiet: the clap mode; else it is dropped |
 | P5 | each page rendered off screen by the pen's Qt, then used by a hand: keys, sound, the screen kept lit | a picture in `docs/evidence`, then the owner's word |

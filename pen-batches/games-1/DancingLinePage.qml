@@ -29,7 +29,7 @@ Item {
     property var index: []
     property var stages: []
     property var best: ({})
-    property int latency: 150
+    property int latency: 456
     property string notice: ""
     property string playing: ""
     // The stage's track as the page draws it: the cell, the grid, a cell a beat.
@@ -128,7 +128,7 @@ Item {
             if (!data || !data.ok)
                 return
             var v = data.values
-            latency = Game.num(v.latency, 150)
+            latency = Game.num(v.latency, 456)
             best = {}
             for (var i = 0; i < stages.length; i++)
                 if (typeof v["best:" + stages[i].id] === "object")

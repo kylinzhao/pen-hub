@@ -1,0 +1,22 @@
+The sound pipe on the pen, 2026-12-19 (tools/pen_sound_pipe.sh, pengame with latency=0, the pen's own microphone)
+
+== 15:11, volume 86 %: scripts/analyze_soundpipe.py
+16 of 16 clicks heard, 16 compared; heard 601.0 ms apart (the beat is 600 ms)
+the sound reaches the microphone 456 ms after the engine's clock says so (mean 456, spread 2.7, 452 to 461); 230 clock lines, the capture's slope 1.0000
+
+== 15:15 to 15:16, volume 30 % (the owner had lowered it): aplay's buffer at 200, 80 and 40 ms.
+The clicks are 80 to 140 counts over a room of 20 to 40, too near it for the analyzer's plain
+threshold; each beat's onset was looked for only near where the engine's clock put it (+-120 ms),
+a rise above 70 counts that stays. Variant 1 (--buffer-time=200000 --period-time=40000):
+pipe-b1: 6 of 16 clicks, pipe [449, 450, 451, 453, 456, 457]
+   median 452 ms, spread 3.0
+Variant 2 (--buffer-time=80000 --period-time=20000):
+pipe-b2: 10 of 16 clicks, pipe [439, 441, 441, 442, 443, 444, 444, 446, 448, 448]
+   median 444 ms, spread 2.9
+Variant 3 (--buffer-time=40000 --period-time=10000):
+pipe-b3: 10 of 16 clicks, pipe [451, 452, 453, 454, 455, 456, 415, 459, 460, 460]
+   median 454 ms, spread 12.5
+
+The same finder on the 86 % take, for comparison:
+pipe-2: 16 of 16 clicks, pipe [452, 453, 453, 454, 454, 455, 455, 456, 457, 457, 458, 458, 459, 459, 460, 461]
+   median 456 ms, spread 2.6

@@ -34,7 +34,7 @@ Item {
     property var songs: []
     property string density: "normal"
     property var best: ({})
-    property int latency: 150
+    property int latency: 456
     property string hint: "light"
     property string notice: ""
     property string playing: ""
@@ -131,7 +131,7 @@ Item {
             if (!data || !data.ok)
                 return
             var v = data.values
-            lanes.latency = Game.num(v.latency, 150)
+            lanes.latency = Game.num(v.latency, 456)
             if (v.hint === "ears" || v.hint === "light" || v.hint === "full")
                 lanes.hint = v.hint
             lanes.best = {}
