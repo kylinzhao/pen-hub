@@ -1,0 +1,8 @@
+# The home's Wi-Fi mark lit by our own minute probe: housekeeping.sh writes
+# net.json (Wi-Fi holds an address, the hub answers healthz), CastleHome.qml
+# reads it through the hook at /state/net once a minute and keeps the factory
+# signals as the fallback. Both files are shared with other sessions.
+# file in this directory | path on the pen | mode
+# Written by make.sh from pen-unified/ and pen-scripts/: do not edit by hand.
+CastleHome.qml | /userdata/vibewand/unified/CastleHome.qml | 644
+housekeeping.sh | /userdata/vibewand/housekeeping.sh | 755

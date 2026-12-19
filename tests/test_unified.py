@@ -277,7 +277,12 @@ def test_the_home_has_six_pages_with_room_round_every_card():
     assert "x: home.width * tile[2] + tile[3]" in home
     assert "x: -home.page * home.width + home.dragX" in home
     assert "property bool hideStockStatusBar: true" in home
-    assert "Timer" not in home, "nothing runs on its own at rest"
+    # Nothing runs on its own at rest — with one exception the owner asked for
+    # on 2026-12-19: the Wi-Fi mark's minute read of the net probe
+    # (housekeeping.sh's net.json through the hook), interval 60000 and no
+    # other Timer anywhere on the home.
+    assert home.count("Timer {") == 1, "only the net probe's minute read runs on its own"
+    assert "interval: 60000" in home
     assert home.count("RecorderPage.qml") == 1
     assert not re.search(r"Rectangle \{\n        x: 42\n        y: 3\n", home), "no pill"
     # The pager takes its own touches: it is declared with z: 1, and the area
@@ -686,7 +691,8 @@ def test_the_home_opens_with_the_three_the_owner_named_and_groups_the_rest():
     art = (ROOT / "scripts" / "build_home_art.py").read_text(encoding="utf-8")
     assert 'TITLES = ("常用", "说与听", "记录与设置", "音乐", "游戏", "背一背")' in art
     assert "property bool slidePopEnabled: false" in home
-    assert "Timer" not in home, "nothing runs on its own at rest"
+    # One Timer only: the Wi-Fi mark's minute read (the owner, 2026-12-19).
+    assert home.count("Timer {") == 1, "nothing else runs on its own at rest"
 
 
 def test_each_card_opens_the_stock_page_or_our_own_page():
@@ -1574,10 +1580,51 @@ def test_our_pages_ask_the_pen_only_and_never_the_stock_speech():
 
 
 def test_the_home_wifi_icon_lights_up_on_any_connected_ssid_not_just_home_portal():
+    """The factory's own signals stay empty at boot — it fills connectSsid and
+    netAvailable only inside its manual connect-Wi-Fi flow, so on the
+    auto-joined pen the mark sat dim for days while Wi-Fi was up (found by the
+    owner on 2026-12-19). The mark therefore reads the minute probe first
+    (housekeeping.sh writes net.json, the hook serves it at /state/net) and
+    keeps the factory signals as the fallback, so a connect made in the stock
+    settings lights it at once."""
     home = read("CastleHome.qml")
 
     assert 'wifiManager.connectSsid !== ""' in home
     assert "home.wifiConnected" in home
+    assert (
+        'readonly property bool wifiConnected: netUp || (wifiManager.connectSsid !== "") '
+        "|| globalManager.netAvailable" in home
+    )
+    assert 'Kit.readState("net", function(frame) {' in home
+    assert "home.netUp = frame.wifi === 1 || frame.wifi === true" in home
+    assert "home.hubSeen = frame.hub === 1 || frame.hub === true" in home
+    assert "readonly property bool hubUp: hubSeen || globalManager.netAvailable" in home
+    assert "interval: 60000" in home, "one read a minute"
+    assert "triggeredOnStart: true" in home
+    assert 'import "PenKit.js" as Kit' in home
+
+
+def test_housekeeping_writes_the_net_probe_for_the_wifi_mark():
+    """The probe housekeeping.sh runs once a minute: Wi-Fi is 'wlan0 holds an
+    address', the hub is the healthz answer of config.json's api_url — the same
+    check the voice path makes. It is written in the background (a curl away
+    from home waits up to two seconds, and the supervise loop calls
+    housekeeping about three times a second) and moved into place at once, so
+    the home never reads half a file."""
+    script = UNIFIED.parent / "pen-scripts" / "housekeeping.sh"
+    subprocess.run(["sh", "-n", str(script)], check=True)
+    text = script.read_text(encoding="utf-8")
+
+    assert "[ $((now - last)) -ge 60 ] || exit 0" in text, "the probe runs inside the minute gate"
+    assert text.index("[ $((now - last)) -ge 60 ] || exit 0") < text.index("net.json.new")
+    assert 'ifconfig wlan0 2>/dev/null | grep -q "inet addr" && wifi_up=1' in text
+    assert '"$hub_url/healthz"' in text
+    assert (
+        'printf \'{"wifi":%s,"hub":%s}\\n\' "$wifi_up" "$hub_up" '
+        ">/tmp/vibewand-pen-cmd/net.json.new" in text
+    )
+    assert "mv -f /tmp/vibewand-pen-cmd/net.json.new /tmp/vibewand-pen-cmd/net.json" in text
+    assert ") >/dev/null 2>&1 </dev/null &\nexit 0" in text, "the probe never blocks the loop"
 
 
 HOME_ART = ROOT / "pen-ui" / "assets" / "home"
