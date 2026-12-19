@@ -1816,3 +1816,18 @@ The owner asked for a dedicated volume adjuster inside 设置 (“设置里面�
 ReferenceError —— 等真手按过才算数。
 
 **What volume-1 missed, and volume-2 mended (19:29:39).** The first apply shipped only the two files it changed; the pen still held the `VolumeKeys.qml` from before `adjusts`, the page's push logged "Cannot assign to non-existent property adjusts" (12 lines, 19:26:54–19:27:01) and the page would not come up — the owner read that as the settings page frozen. volume-2 carries `VolumeKeys.qml` beside the page and the home (its js needed nothing), applied 19:29:39, restart clean, the page drawn again by the pen's Qt, and no such line after the restart. Evidence: `docs/evidence/2026-12-19T1929-volume-2-on-the-pen.txt`. The lesson stands beside the refills: a batch carries every file the feature touches, and a batch on the pen is changed through a new small batch.
+
+## 2026-12-19 20:20 — 录音的按住改五秒（batch `homekeys-4`）
+
+- 你 19:1x 说：「录音功能，改成长按 5 秒。改完之后可以合主干，推笔」。
+- HomeKeys.qml 的音量减目标 95→50 百分秒（从原厂"长按"时刻起算，手感约五
+  秒，和 16:15 那次的量法一致）；文档、测试跟着改（行为测试 49 挂 / 50 过）。
+- trunk 11ef16e 上全套一次全绿 **1784 passed, 0 failed**（EXIT=0；前一轮
+  share_music 一条计时抖动，单独跑通过）。期间 wifi-icon 会话把 wifi-icon-2
+  推上 origin/main（ba2158b）——HomeKeys.qml 在两树间零差异，批内字节即
+  全绿套件验过的字节。
+- 20:20:12, **homekeys-4 上笔**（USB，一个文件 4499 字节，sha256 64c4e675
+  一致），备份 `pen-hub-bak/homekeys-4`；回滚
+  `tools/pen_batch.sh rollback homekeys-4`。重启 qml problems: 0，面板在画。
+
+**Not done by a person:** 按住音量减约五秒进录音并已开录——等真手按过才算数。
