@@ -3,8 +3,9 @@
 On 2026-12-16 the owner asked whether the pen can make a Wi‑Fi of its own, for
 other devices to join and read what is on it: the recordings, the memos. This
 file holds what was read on the pen, what was built before the first real
-test, and what the real pen said that evening (§4). The design decision on how
-the hotspot is opened is the owner's (§5).
+test, and what the real pen said that evening (§4), and how the hotspot went
+on the pen's flash (§4.6). The design decision on how the hotspot is opened is
+the owner's (§5).
 
 ## 1. What the pen offers (read on the real pen, 2026-12-16, 15:57 to 16:10, read-only)
 
@@ -226,8 +227,43 @@ boot script: `kill $(pidof hostapd) $(pidof dnsmasq)`, `ip addr flush dev
 wlan0`, `ip link set wlan0 down && ip link set wlan0 up`,
 `/usr/sbin/wpa_supplicant -B -D nl80211 -i wlan0 -c /userdata/cfg/wpa_supplicant.conf`
 (`/data/cfg/` is the same file: `/data` is a link to `/userdata`), then
-`dhcpcd wlan0`. The last resort is a restart of the pen: nothing of the hotspot
-is on flash, and the boot script starts the Wi‑Fi as at every start.
+`dhcpcd wlan0`. The last resort is a restart of the pen: nothing of a running
+hotspot is on flash (the helper and the key are, since §4.6), and the boot
+script starts the Wi‑Fi as at every start.
+
+### 4.6 On the pen's flash (2026-12-20)
+
+The branch met the trunk of 2026-12-19 on `poteto/hotspot-merge` (another
+session held the hotspot's worktree): the dispatcher is the trunk's plus the
+`ap-*` case, which stands before `cards-*` because the one-line cases are kept
+in alphabetical order; the recorder page carries the hotspot's panel over
+`beginByKey`; the batches that hold the dispatcher are refilled. The suite on
+that tree: 1790 passed, 0 failed (23:44:58 to 00:00:01). The run before said
+one thing, that the case had stood after `lib-*`.
+
+Before the merge the helper ran from RAM once more (23:19): `ap-on` in two
+seconds; the pen asking its own hotspot address for the page and the list; a
+Mac on the hotspot in nine seconds with the same page, the list and a memo
+whose sha1 is the pen's; a wrong address 404; `ap-off`, the pen back on its
+Wi‑Fi in one second. Two runs before that were the test's fault, and the
+helper ended both as designed: one `ap-on` without `UNIFIED=` named found no
+recorder helper beside the three staged files (`no_server`, after hostapd had
+said `AP-ENABLED`; the pen back on its Wi‑Fi in the same second); one was
+closed by a script that read JSON `true` as `False`. A Mac whose default route
+is on its Wi‑Fi (so on 2026-12-19; on 2026-12-16 it was on a cable) is off the
+Internet from the join to `ap-off`: twenty seconds here, with a detached
+watchdog that would have put it back at 270 s.
+
+`hotspot-1` went on the pen at 00:04:00 from the trunk 451b7f8 (three files,
+verified; backups on the pen and on the Mac; `rollback hotspot-1` turns a
+hotspot off first). Through the hook afterwards, the way the page asks:
+`ap-state` off; `ap-on`, the page (200) and the list on `10.201.126.1`, a
+download equal to the file on flash, 404 on a wrong address; `ap-off`, the pen
+back on its address after one second. The first `ap-on` made
+`/userdata/vibewand/hotspot.key` (20 bytes, mode 600).
+
+Still not done by a person: §4.5, steps 1 and 2. The evidence:
+`docs/evidence/2026-12-20T0004-hotspot-1-on-the-pen.txt`.
 
 ## 5. For the owner to decide
 

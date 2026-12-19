@@ -1,0 +1,85 @@
+hotspot-1 applied 2026-12-20 00:04:00 from the trunk 451b7f8 (the merge of poteto/hotspot-merge: the hotspot of 2026-12-16, poteto/hotspot, brought up to date on 66d7312 in 75f72da and cdbd93e): three files, verified on the pen.
+  hotspot_once.sh  sha256 d6519c067f596570  (new on the pen)
+  pen_cmd.sh       sha256 3575ded7cac5fa72  (the pen held e3cbab0203fc10f6, the trunk's 66d7312)
+  RecorderPage.qml sha256 cd8d1a0f1e6cb782  (the pen held 16424c35e624433e, the trunk's 66d7312)
+backups: /userdata/vibewand/pen-hub-bak/hotspot-1 on the pen, sogou-wand/pen-backups/hotspot-1 on the Mac. Rollback: tools/pen_batch.sh rollback hotspot-1 (it turns a hotspot off first, puts the 66d7312 dispatcher and recorder page back and takes hotspot_once.sh away; hotspot.key stays).
+the app restarted through the wrapper at 00:05: 9 s, app x1, hook {"ok":true}, qml problems: 0, panel bl_power=0 dpms=On enabled=enabled vop=ACTIVE.
+
+== suite
+1790 passed, 0 failed, 1 skipped, 2026-12-19 23:44:58 to 00:00:01, on cdbd93e (tree 294168a2), the tree of the trunk's merge 451b7f8. The run before, 23:20:22 to 23:36:14 on 75f72da: 1 failed, 1789 passed: tests/test_voice_plays.py holds the dispatcher's one-line cases in alphabetical order, and ap-* stood after lib-* (cdbd93e puts it before cards-*).
+
+== before the merge, from RAM: 2026-12-19 23:19:10 to 23:19:32, the third run (the helper staged by pen_batch.sh check, nothing on flash, the key in RAM; password and token masked)
+[23:19:10] before: mac en0 192.168.50.171; pen inet 192.168.50.87
+[23:19:12] ap-on: {"ok":true,"ap":{"on":true,"ssid":"TR205-6031","pass":"xxxxxxxx","url":"http://10.201.126.1/<token>/","stations":0}}
+[23:19:12] parsed: ok=true ssid=TR205-6031 url=http://10.201.126.1/<token>/, password of 8 characters
+[23:19:12] pen: 	ssid TR205-6031;	type AP;inet 10.201.126.1
+[23:19:12] hostapd log: wlan0: interface state UNINITIALIZED->ENABLED;wlan0: AP-ENABLED ;
+[23:19:12] pen asks the page on its hotspot address: 200 20327
+[23:19:12] pen asks the list: {"ok":true,"count":5,"total_bytes":70848,"free":3069980672,"recordings":[{"id":"memo-20261219T194544-a86b82db45072fdb","file":"memo-20261219T194544-a86b82db45072fdb.mp3","t":1797680744,"dur":2,"bytes":9360},{"id":"20261219T194505","file":"2
+[23:19:12] pen takes memo-20261219T194544-a86b82db45072fdb through the hotspot address: 24f45ba445bcbc698b201d69eec618f284105c85; on flash sha1sum: /mnt/sdcard/vibewand/recordings
+[23:19:12] mac joins TR205-6031 (it leaves moppyhome for this)
+[23:19:21] mac on the hotspot: 10.201.126.63
+[23:19:21] mac asks the page: 200 20327
+[23:19:21] mac asks the list: {"ok":true,"count":5,"total_bytes":70848,"free":3069980672,"recordings":[{"id":"memo-20261219T194544-a86b82db45072fdb","file":"memo-20261219T194544-a86b82db45072fdb.mp3","t":1797680744,"dur":2,"bytes":9360},{"id":"20261219T194505","file":"2
+[23:19:21] mac downloads memo-20261219T194544-a86b82db45072fdb: 9360 bytes in 0 s, sha1 24f45ba445bcbc698b201d69eec618f284105c85
+[23:19:22] mac asks a wrong address: 404
+[23:19:22] ap-state with the mac on: {"ok":true,"ap":{"on":true,"ssid":"TR205-6031","pass":"xxxxxxxx","url":"http://10.201.126.1/<token>/","stations":1},"wifi":{"on":false}}
+[23:19:30] ap-off: {"ok":true,"ap":{"on":false},"wifi":{"on":true}}
+[23:19:30] pen after: inet 192.168.50.87 after 1 s; hostapd [] dnsmasq [] sharehttpd []
+[23:19:31] pen state: {"ok":true,"ap":{"on":false},"wifi":{"on":true}}
+[23:19:32] mac back on moppyhome: 192.168.50.171, gateway ping ok
+[23:19:32] after: mac en0 192.168.50.171, route  interface: en0
+the memo on flash: sha1 24f45ba445bcbc698b201d69eec618f284105c85, 9360 bytes (read at 23:20).
+
+== the two runs before, the test's fault, both ended by the helper as designed
+[23:12:08] before: mac en0 192.168.50.171; pen inet 192.168.50.87
+[23:12:17] ap-on: {"ok":false,"error":"no_server","log":"wlan0: AP-ENABLED ","ap":{"on":false},"wifi":{"on":true}}
+[23:12:17] parsed: ok=false ssid= url=, password of 0 characters
+[23:12:17] pen: 	ssid moppyhome;	type managed;inet 192.168.50.87
+[23:12:17] hostapd log: tail: cannot open '/tmp/pen-batch/hotspot-1/work/ap-hostapd.log' for reading: No such file or directory;
+[23:12:17] ap-on did not succeed: nothing to close
+[23:12:17] mac back on moppyhome: 192.168.50.171, gateway ping ok
+  (ap-on without UNIFIED= named: the RAM staging holds three files and no recorder helper beside them, so the share server could not start; the pen was back on its Wi-Fi in the same second, and its scan worked afterwards)
+[23:14:59] before: mac en0 192.168.199.156; pen inet 192.168.50.87
+[23:15:01] ap-on: {"ok":true,"ap":{"on":true,"ssid":"TR205-6031","pass":"xxxxxxxx","url":"http://10.201.126.1/<token>/","stations":0}}
+[23:15:01] parsed: ok=true ssid=TR205-6031 url=http://10.201.126.1/<token>/, password of 8 characters
+[23:15:01] pen: 	ssid TR205-6031;	type AP;inet 10.201.126.1
+[23:15:01] hostapd log: wlan0: interface state UNINITIALIZED->ENABLED;wlan0: AP-ENABLED ;
+[23:15:01] ap-on did not succeed: nothing to close
+[23:15:11] mac back on moppyhome: 192.168.50.171, gateway ping ok
+  (ap-on was fine; the script read JSON true as False and closed the hotspot at once)
+
+== after the apply, through the hook on the pen (127.0.0.1:18791 -> pen_cmd.sh -> hotspot_once.sh), the way the page asks
+[00:06:00] hashes on the pen: d6519c067f596570  hotspot_once.sh;3575ded7cac5fa72  pen_cmd.sh;cd8d1a0f1e6cb782  RecorderPage.qml;
+[00:06:01] state through the hook: {"ok":true,"ap":{"on":false},"wifi":{"on":true}}
+[00:06:05] ap-on through the hook: {"ok":true,"ap":{"on":true,"ssid":"TR205-6031","pass":"xxxxxxxx","url":"http://10.201.126.1/<token>/","stations":0}}
+[00:06:05] pen: 	ssid TR205-6031;	type AP;inet 10.201.126.1
+[00:06:05] pen asks the page on its hotspot address: 200 20327
+[00:06:05] pen asks the list: {"ok":false,"error":"not_found"}
+[00:06:06] state while on: {"ok":true,"ap":{"on":true,"ssid":"TR205-6031","pass":"xxxxxxxx","url":"http://10.201.126.1/<token>/","stations":0},"wifi":{"on":false}}
+[00:06:11] ap-off through the hook: {"ok":true,"ap":{"on":false},"wifi":{"on":true}}
+[00:06:11] pen after: inet 192.168.50.87 after 1 s; hostapd [] dnsmasq [] sharehttpd []
+[00:06:11] state after: {"ok":true,"ap":{"on":false},"wifi":{"on":true}}
+[00:06:11] key file on flash: -rw------- root 20 Dec 20 00:06 /userdata/vibewand/hotspot.key
+[00:06:12] scan: exit 0
+  (the list said not_found because the test's address had a doubled slash: see the next run)
+[00:07:06] ap-on through the hook: {"ok":true,"ap":{"on":true,"ssid":"TR205-6031","pass":"xxxxxxxx","url":"http://10.201.126.1/<token>/","stations":0}}
+[00:07:06] pen: 	ssid TR205-6031;	type AP;inet 10.201.126.1
+[00:07:06] pen asks the page: 200 20327
+[00:07:06] pen asks the list: {"ok":true,"count":5,"total_bytes":70848,"free":3069980672,"recordings":[{"id":"memo-20261219T194544-a86b82db45072fdb","file":"memo-20261219T194544-a86b82db45072fdb.mp3","t":1797680744,"dur":2,"bytes":9360},{"id":"20261219T194505"
+[00:07:07] pen takes memo-20261219T194544-a86b82db45072fdb.mp3 through the hotspot address: sha1 24f45ba445bcbc698b201d69eec618f284105c85; on flash 24f45ba445bcbc698b201d69eec618f284105c85 (9360 bytes): EQUAL
+[00:07:08] a wrong address: 404
+[00:07:08] state while on: {"ok":true,"ap":{"on":true,"ssid":"TR205-6031","pass":"xxxxxxxx","url":"http://10.201.126.1/<token>/","stations":0},"wifi":{"on":false}}
+[00:07:13] ap-off through the hook: {"ok":true,"ap":{"on":false},"wifi":{"on":true}}
+[00:07:13] pen after: inet 192.168.50.87 after 1 s; hostapd [] dnsmasq [] sharehttpd []
+[00:07:13] state after: {"ok":true,"ap":{"on":false},"wifi":{"on":true}}
+[00:07:14] scan: exit 0
+
+== the Mac
+On 2026-12-16 its default route was on en5; on 2026-12-19 it is on en0, its Wi-Fi, so the join took it off the Internet from 23:19:12 to 23:19:32. A detached watchdog would have put it back on its Wi-Fi at 270 s. The Mac moves by itself between two networks it knows (192.168.50.x and 192.168.199.x), both with Internet.
+
+== not done by a person
+传到手机 by a finger on a pen that is on no Wi-Fi (the three lines on the real screen; docs/evidence/2026-12-19T2316-recorder-hotspot-on.png is the page drawn by the pen's Qt from RAM), 关闭热点 by a finger; the owner's phone on the page after the fix of 6dee746. At home the pen is on Wi-Fi and 传到手机 shares over it, as before: the hotspot is asked for only where the pen has no Wi-Fi (shareVerb() in RecorderPage.qml).
+
+== known
+tests/test_hotspot.py leaves its stub wpa_supplicant and dhcpcd (sleeps under pytest's tmp) running after a suite: eight after each full run tonight, ended by hand. The recorder's page warns 'Cannot assign [undefined] to int' on a rec-state frame without its sec field (the volume session's note of 2026-12-19 19:44); not this batch's.
