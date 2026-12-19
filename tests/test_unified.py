@@ -554,8 +554,12 @@ def test_the_home_holds_a_side_key_and_leaves_a_tap_to_the_factory():
 
     home = read("CastleHome.qml")
     assert "HomeKeys {\n        page: home\n" in home
-    assert 'onMemoRequested: home.open("memo")' in home
-    assert 'onRecordRequested: home.open("record")' in home
+    assert 'onMemoRequested: home.openAndBegin("memo")' in home
+    assert 'onRecordRequested: home.openAndBegin("record")' in home
+    # The hold goes into the function already recording, not merely into the
+    # page (the owner, 2026-12-19): the page the card opens is told to begin.
+    assert "function openAndBegin(key)" in home
+    assert "top.beginByKey()" in home
     # The hold turns to the page of the card it opens and lights it, so the
     # child sees what is coming from wherever the home stands.
     assert "onHoldStarted:" in home
@@ -570,6 +574,65 @@ def test_the_home_holds_a_side_key_and_leaves_a_tap_to_the_factory():
     assert "property real hold: 0" in tile
     assert "visible: tileItem.hold > 0" in tile
     assert "Look.palette.gold" in tile
+
+
+def test_the_pages_a_hold_opens_begin_at_once():
+    # 语音速记 begins at once and its own key idiom ends it: letting the key
+    # go fires onTalkReleased → stopRecording. 录音 begins at once and a tap
+    # of either key or the page's own button ends it.
+    memo = read("MemoPage.qml")
+    assert "function beginByKey()" in memo
+    assert "memo.startRecording()" in memo
+    assert "onTalkReleased: memo.stopRecording()" in memo
+    record = read("RecorderPage.qml")
+    assert "function beginByKey()" in record
+    assert "recorder.toggle()" in record
+    assert "onTalkReleased" not in record
+
+
+def test_the_home_opens_and_begins_a_hold_target():
+    # The page the hold opens is pushed like a card's tap, and the page's
+    # beginByKey is called once the stack has put it on top; a page without a
+    # beginByKey (the stock pages) is opened only.
+    script = """
+var pushed = [], begun = 0, popped = 0
+var Qt = { resolvedUrl: function(url) { return url }, callLater: function(f) { f() } }
+var PenSettings = { pageStack: {
+    push: function(page) { pushed.push(String(page)) },
+    pushPage: function(page) { pushed.push(page) },
+    currentItem: { beginByKey: function() { begun++ } }
+} }
+var home = { pageCount: 4, page: 0, pressX: 0, dragX: 0, dragging: false, lit: "" }
+// The home's melody: whatever opens from the home silences it.
+var chime = { stops: 0, stop: function() { chime.stops++ } }
+home.tiles = %s
+%s
+home.open = open
+home.openAndBegin = openAndBegin
+function same(got, want, what) {
+    if (JSON.stringify(got) !== JSON.stringify(want))
+        throw new Error(what + ": " + JSON.stringify(got) + " is not " + JSON.stringify(want))
+}
+home.openAndBegin("memo")
+same(pushed.slice(-1), ["MemoPage.qml"], "the memo page is pushed like a card's tap")
+same([begun, chime.stops], [1, 1], "the memo begins and the melody is silenced")
+home.openAndBegin("record")
+same(pushed.slice(-1), ["RecorderPage.qml"], "the recorder page is pushed")
+same(begun, 2, "the recorder begins")
+// A stock page has no beginByKey of its own: opened only, nothing breaks.
+PenSettings.pageStack.currentItem = {}
+home.openAndBegin("dictation")
+same(pushed.slice(-1), ["DictationPage.qml"], "our own page without a begin opens")
+same(begun, 2, "nothing was called on it")
+"""
+    done = subprocess.run(
+        ["node", "-e", script % (home_tables(), home_functions(("open", "openAndBegin")))],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert done.stdout == ""
 
 
 def test_the_root_is_the_stock_main_with_the_castle_first():

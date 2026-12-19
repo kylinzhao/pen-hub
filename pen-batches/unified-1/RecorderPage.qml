@@ -82,6 +82,14 @@ Item {
         PenSettings.pageStack.pop()
     }
 
+    // A hold of a side key on the home opened the page: the recorder begins
+    // at once (the owner, 2026-12-19: the hold goes into the function already
+    // recording, not merely into the page). A tap of either key or of the
+    // page's own button ends it, as ever.
+    function beginByKey() {
+        recorder.toggle()
+    }
+
     function toggle() {
         if (recorder.busy || recorder.shareOn)
             return
